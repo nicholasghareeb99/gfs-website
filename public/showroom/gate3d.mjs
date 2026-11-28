@@ -151,7 +151,7 @@ function band(c, u, hw, box) {
 }
 
 export function createGateScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'gate', label: 'The gate, rail side' }, { id: 'latch', label: 'At the latch', yaw0: Math.PI }], soilDepth: 6 });
+  const st = createStage(host, { views: [{ id: 'gate', label: 'The gate' }, { id: 'latch', label: 'At the latch', yaw0: Math.PI }], soilDepth: 6 });
   const R = st.root;
   const tag = (o, what, unit) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; if (unit) c.userData.unit = unit; } }); return o; };
   const conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2), slump = surfaceMaterial(THREE, 'soil', 0x5a4636);

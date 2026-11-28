@@ -34,7 +34,7 @@ export function createWindScene(host, { specs } = {}) {
   const st = createStage(host, { views: [{ id: 'main' }], soilDepth: 12, width: 320, back: 160, home: { yaw: -.4, pitch: .1 } });
   const R = st.root;
   let built = null, field = null, fkey = '', smokeFor = '', S = null, live = true, clock = 0;
-  const concrete = new THREE.MeshStandardMaterial({ color: 0xa9a7a1, roughness: .95 }), holeMat = new THREE.MeshBasicMaterial({ color: 0x1d140c }), stubMat = new THREE.MeshStandardMaterial({ color: 0x3f2c1d, roughness: 1 }), rotFace = new THREE.MeshStandardMaterial({ color: 0x5b4027, roughness: 1 }), clodMat = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x96938b, roughness: .97 }), holeMat = new THREE.MeshBasicMaterial({ color: 0x1d140c }), stubMat = new THREE.MeshStandardMaterial({ color: 0x3f2c1d, roughness: 1 }), rotFace = new THREE.MeshStandardMaterial({ color: 0x5b4027, roughness: 1 }), clodMat = new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 });
   // ── how the fence moves ──
   // Every post has its own angle from plumb and its own speed. Standing, a post is a stiff spring that
   // follows the wind's push, gusts and all (about half a degree at the top for 6 ft privacy in a 58 mph
@@ -157,6 +157,9 @@ export function createWindScene(host, { specs } = {}) {
     if (post === 'store') for (const b of posts) {
       const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
       const plug = new THREE.Mesh(new THREE.CylinderGeometry(5 * IN, 5 * IN, 2, 20).translate(0, -1, 0), concrete); plug.position.set(cx, -.01, cz); plug.castShadow = plug.receiveShadow = true; plug.userData.noCheck = true; plug.userData.post = Math.round((Z0 - cz) / bay); g.add(plug); plugs.push(plug);
+      // a footing pulled from the ground comes out caked in the dirt it was set in, cleanest at the top
+      const caked = new THREE.Mesh(new THREE.CylinderGeometry(5.2 * IN, 5.5 * IN, 1.35, 20, 1, true).translate(0, -1.325, 0), clodMat); caked.userData.noCheck = true; caked.castShadow = true; plug.add(caked);
+      const bottom = new THREE.Mesh(new THREE.CircleGeometry(5.5 * IN, 20).rotateX(Math.PI / 2).translate(0, -2.001, 0), clodMat); bottom.userData.noCheck = true; plug.add(bottom);
       // sod and dirt thrown up where the heel of the footing kicked out, on the side the wind came from
       for (let c = 0; c < 6; c++) { const cl = new THREE.Mesh(new THREE.IcosahedronGeometry((1.1 + ((c * 37) % 10) / 10 * 1.4) * IN, 0), clodMat); cl.position.set(cx - (5 + ((c * 53) % 10)) * IN, .5 * IN, cz + (((c * 29) % 11) - 5) * 1.3 * IN); cl.rotation.set(c, c * 2, c * 3); cl.userData.noCheck = true; cl.castShadow = true; holes.add(cl); }
       const hole = new THREE.Mesh(new THREE.CircleGeometry(5.4 * IN, 20).rotateX(-Math.PI / 2), holeMat); hole.position.set(cx, .02, cz); hole.userData.noCheck = true; holes.add(hole);
@@ -278,9 +281,10 @@ export function createWindScene(host, { specs } = {}) {
     L.push.set(`${fmt1(load.p)} lb per sq ft`); L.push.move(V3(built.face - Math.min(4.2, .35 + load.p * .16) * Math.max(.7, h / 6) * .5, h * .02));
     L.post.set(down ? { tips: 'Posts and footings tipped out of the ground', snaps: load.side === 'rail' ? 'Rotted posts snapped, rails pulled out' : 'Rotted posts snapped, whole run down', bends: 'Leaning. Steel posts and boxes intact' }[load.fail.mode] : `${Math.round(load.perPost).toLocaleString()} lb on each post`); L.post.show(!down); L.down.set(L.post.el.textContent); L.down.show(down); L.down.move(V3(load.h * .55, .5, Z0 - built.bay));
     L.push.show(!flat); L.post.move(V3((built.face + built.back) / 2, built.top + .15, Z0 - built.bay));
-    L.over.move(V3(h * 1.3, h * 1.6)); L.over.show(field.open < .5 && !flat);
-    L.swirl.move(V3(h * 1.9, h * .5)); L.swirl.show(field.swirl > .5);
-    L.slow.move(V3(h * 1.9, h * .45)); L.slow.show(field.swirl <= .5 && !flat);
+    const nar = (host.clientWidth || innerWidth) < 700;      // on a phone the picture is narrower: keep these labels inside it
+    L.over.move(V3(h * (nar ? 1.05 : 1.3), h * 1.6)); L.over.show(field.open < .5 && !flat);
+    L.swirl.move(V3(h * (nar ? 1.45 : 1.9), h * .5)); L.swirl.show(field.swirl > .5);
+    L.slow.move(V3(h * (nar ? 1.45 : 1.9), h * .45)); L.slow.show(field.swirl <= .5 && !flat);
     // closer on a phone, so the fence reads; and once the fence is on the ground the picture moves in on
     // what is left of it, so the damage can be seen
     const phone = (host.clientWidth || innerWidth) < 700;

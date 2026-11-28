@@ -260,10 +260,10 @@ function wind(body) {
         <div class="lab-label">Yard</div>
         ${seg('exposure', [['B', 'Houses and trees around'], ['C', 'Open field']], st.exposure)}
         <div class="readouts">
+          <div id="rFailW" class="wide"><b id="rFail"></b><small id="rFailS"></small></div>
           <div><b class="mono" id="rP"></b><small>lb per sq ft on the fence</small></div>
           <div><b class="mono" id="rF"></b><small>lb per running foot</small></div>
-          <div><b class="mono" id="rM"></b><small>lb·ft trying to bend each post at the ground</small></div>
-          <div id="rFailW"><b id="rFail"></b><small id="rFailS"></small></div>
+          <div class="wide"><b class="mono" id="rM"></b><small>lb·ft trying to bend each post at the ground</small></div>
         </div>
       </div>
     </div>

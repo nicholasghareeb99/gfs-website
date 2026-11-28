@@ -34,7 +34,7 @@ gl_Position = projectionMatrix * mvPosition;`);
 }
 
 export function createVinylScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'big', label: 'Big-box: .135 in wall, set in concrete', tone: 'bad' }, { id: 'gfs', label: 'GFS: .150 in wall over steel driven 4 ft', tone: 'good' }], soilDepth: 7, width: 80, back: 120, home: { yaw: -.42, pitch: .14 } });
+  const st = createStage(host, { views: [{ id: 'big', label: 'Big-box vinyl', tone: 'bad' }, { id: 'gfs', label: 'GFS vinyl on steel', tone: 'good' }], soilDepth: 7, width: 80, back: 120, home: { yaw: -.42, pitch: .14 } });
   const R = st.root, conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2);
   const F = {}, U = {};
   for (const id of ['big', 'gfs']) {

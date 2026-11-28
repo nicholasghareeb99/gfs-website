@@ -315,3 +315,31 @@ Each is self-contained and has a clear finish line.
    tool while dragging; tune grass count and shadow size until every tool holds 50+.
 4. **Source audit.** For each row in the table above, re-derive the headline number from
    the cited source and report any mismatch. No code changes without a failing test first.
+
+## Damage physics (Wind and 25 years)
+
+What the research says, and what the Lab now draws:
+
+- Decayed wood fails "brash": short and square across the grain, where sound wood splinters. Rotted
+  posts in Wind and in the 25-year tool now break flat and crumbly, no long splinters.
+- Field reports: posts rotted at the soil line snap in wind; rails pull loose from the posts next to a
+  broken one; pickets come loose from rails. Matches what Nick sees.
+
+How the fall is worked out (wind3d.mjs, `stepOnce`), every frame in 1/240 s steps:
+
+- One 6×8 ft bay of wood privacy ≈ 62 kg; each post's run turns about the ground line (or the break,
+  2 in up, when snapped). Push from the wind falls off as cos²θ as the panel tips; weight takes over.
+- A tipped footing's soil holds until about 15° of turn, then lets go. A snapped post holds nothing.
+- Three 2×4 rails tie each post to the next: ≈9,000 N·m per radian of twist between them, so a post
+  that lets go drags the next one. Posts let go a beat apart (closer together in harder gusts).
+- One small bounce on landing, then the run lies on its own posts and stubs, a degree or two uneven.
+  Rotted fences shed a few pickets when they land. Grass under the run is pressed flat.
+- Results: a section takes about 0.3–0.6 s to go over; the top edge lands at 24–35 mph; the most two
+  neighbouring posts differ on the way down is 2–8°.
+- Standing fences sway with one gust for the whole run (gusts are longer than the fence).
+- Footings that tip out come up caked in dirt and leave a hole and kicked-up sod.
+
+Picture versus calculation: fall time, landing speed and when each fence gives way are calculated;
+which pickets come loose, the exact lie on the ground and the dirt on the footings are drawn to look
+right, not calculated. GFS steel posts are never drawn failing: past their limit they lean 2–6°, box
+and post intact.

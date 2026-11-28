@@ -15,7 +15,7 @@ const MODELS = {
 const XS = { butt: -14, bob: 14 }, ZR = -1;
 
 export function createWoodScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'butt', label: 'Dog-ear privacy: boards side by side', tone: 'bad' }, { id: 'bob', label: 'Board-on-board: boards overlap', tone: 'good' }], soilDepth: 3, width: 80, back: 120, home: { yaw: .18, pitch: .04 } });
+  const st = createStage(host, { views: [{ id: 'butt', label: 'Dog-ear privacy', tone: 'bad' }, { id: 'bob', label: 'Board-on-board', tone: 'good' }], soilDepth: 3, width: 80, back: 120, home: { yaw: .18, pitch: .04 } });
   const R = st.root;
   let built = null, res = null;
   const M = new THREE.Matrix4(), T1 = new THREE.Matrix4(), T2 = new THREE.Matrix4(), Sm = new THREE.Matrix4();
