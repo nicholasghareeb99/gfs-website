@@ -140,3 +140,18 @@ function trace(F, x, z, x1, zMax, closed) {
   }
   return pts;
 }
+
+// How far a fence leans once its footings have reached the ground's limit. The ground does not let go
+// of a footing: past its limit it keeps pushing back about as hard (Broms' ultimate resistance) while
+// the footing turns in place, about a point 0.7 of the way down, shoving soil up on the downwind side
+// and opening a gap on the upwind side. As the fence leans, the wind catches less of it (cos²θ) and
+// its own weight pulls it further over (sin θ). It stops where wind and weight together fall back to
+// what the ground holds:  r·cos²θ + c·sin θ = 1,  r = (gust / gust at the limit)², c = the panel's
+// weight about the ground line over the ground's limit. It stays leaning once the gust has passed.
+export const PIVOT = .7;
+export function footingLean(r, c) {
+  if (r <= 1) return 0;
+  let lo = 0, hi = Math.PI / 2;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (r * Math.cos(m) ** 2 + c * Math.sin(m) - 1 > 0) lo = m; else hi = m; }
+  return lo;
+}

@@ -115,7 +115,7 @@ Next, in order of how much they change the picture:
   store fence is given longer than that. Ours is shown gray, with "a picket or two may need
   replacing", still standing on steel. Numbers in `build-plan.mjs` (`lean`, `fallen`, `LOOSE`).
 - **Wind shows posts giving way.** A choice of post under the picture, each with the gust it
-  holds to for the fence and yard chosen: a typical 4×4 two feet deep tips out of the ground
+  holds to for the fence and yard chosen: a typical 4×4 two feet deep gives in the ground
   (about 70 mph for 6 ft privacy among houses); GFS steel driven 4 ft holds until the pipe bends
   (about 90 mph). Past its limit the 3D fence goes down, or bends over. Method and assumptions
   are in the tool's math section and in `lab.mjs` above `postLimit()`.
@@ -166,8 +166,8 @@ Next, in order of how much they change the picture:
   the post next to a broken one.
 - **So the tool now has a third post: "Typical 4×4, rotted".** Assumption, stated in the math: rot
   has taken half the wood at the soil line, and a square core with half the area has (1/√2)³ = 35%
-  of the bending strength. That post snaps before it tips, at about 55 mph for 6 ft privacy among
-  houses (the new post tips at about 70).
+  of the bending strength. That post snaps before its footing gives, at about 55 mph for 6 ft privacy among
+  houses (the new post's footing gives at about 70).
 - **The two sides fail differently with rotted posts.** Rail side: the panel is blown away from its
   posts, so the two end posts are left standing with the rails pulled out and the run between them
   down. Picket side: boards and rails are pressed onto the posts and can't pull away, so the whole
@@ -329,7 +329,7 @@ How the fall is worked out (wind3d.mjs, `stepOnce`), every frame in 1/240 s step
 
 - One 6×8 ft bay of wood privacy ≈ 62 kg; each post's run turns about the ground line (or the break,
   2 in up, when snapped). Push from the wind falls off as cos²θ as the panel tips; weight takes over.
-- A tipped footing's soil holds until about 15° of turn, then lets go. A snapped post holds nothing.
+- A snapped post holds nothing; only snapped (rotted) fences fall.
 - Three 2×4 rails tie each post to the next: ≈9,000 N·m per radian of twist between them, so a post
   that lets go drags the next one. Posts let go a beat apart (closer together in harder gusts).
 - One small bounce on landing, then the run lies on its own posts and stubs, a degree or two uneven.
@@ -337,9 +337,28 @@ How the fall is worked out (wind3d.mjs, `stepOnce`), every frame in 1/240 s step
 - Results: a section takes about 0.3–0.6 s to go over; the top edge lands at 24–35 mph; the most two
   neighbouring posts differ on the way down is 2–8°.
 - Standing fences sway with one gust for the whole run (gusts are longer than the fence).
-- Footings that tip out come up caked in dirt and leave a hole and kicked-up sod.
+- Footings stay in the ground (see below).
 
 Picture versus calculation: fall time, landing speed and when each fence gives way are calculated;
 which pickets come loose, the exact lie on the ground and the dirt on the footings are drawn to look
 right, not calculated. GFS steel posts are never drawn failing: past their limit they lean 2–6°, box
 and post intact.
+
+## Footings stay in the ground (Nick: "Footings almost never come out of ground")
+
+The earlier picture pulled the concrete footings out of the ground. Wrong, and fixed:
+
+- Past the ground's limit (Broms, 1,500 psf firm ground: 321 lb per post for 6 ft privacy, about
+  70 mph among houses) a footing turns in place about a point roughly 0.7 of its depth down. Soil
+  heaves up on the downwind side and a gap opens on the upwind side. The footing never leaves.
+- The ground keeps pushing back about as hard as it turns (its ultimate resistance), while a leaning
+  fence catches less wind (cos²θ) and its weight pulls it further over (sin θ). It stops where
+  r·cos²θ + c·sin θ = 1 (r = (gust ÷ limit gust)², c = panel weight moment ÷ the ground's limit,
+  0.39 for 6 ft privacy). Lean: 29° at 72 mph, 35° at 75, 41° at 80, 49° at 90, 60° at 115.
+  It stays leaning after the gust (`footingLean` in wind-plan.mjs, tested).
+- Checks on the limits: the wood would need about 830 lb per post to snap (4,600 psi average No. 2
+  southern pine bending strength), so a new post gives in the ground long before it breaks. In
+  sandier ground Broms gives a higher limit (600–700 lb), still under the wood's. The IBC pole
+  formula (1807.3.2.1) gives far less (about 35–50 lb allowable): it is a design formula with big
+  margins and half an inch of movement, not a failure load, so it isn't used for "when it gives".
+- Only a rotted post that snaps lets a fence fall flat.

@@ -35,7 +35,7 @@ test('wind: a fence under 70% solid is an open framework (ASCE 7 Fig. 29.4-1), f
   const lo = windLoad({ V: 90, h: 6, exposure: 'B', style: { eps: () => .699, bay: 8 } }), hi = windLoad({ V: 90, h: 6, exposure: 'B', style: { eps: () => .7, bay: 8 } });
   assert.ok(Math.abs(lo.p / hi.p - 1) < .05, `${lo.p} vs ${hi.p}`);
 });
-test('wind: a typical 4×4 two feet deep tips out of the ground; steel driven 4 ft holds until the pipe bends', () => {
+test('wind: a typical 4×4 two feet deep gives in the ground first; steel driven 4 ft holds until the pipe bends', () => {
   const arm = .55 * 6, store = postLimit(WPOSTS.store, arm), gfs = postLimit(WPOSTS.gfs, arm);
   assert.equal(store.mode, 'tips'); assert.equal(gfs.mode, 'bends');
   near(store.lb, 320, 15);                                   // Broms, 10 in footing 2 ft deep, 1,500 psf ground
@@ -275,4 +275,15 @@ test('offline: the background download lists every file the 3D Lab imports', asy
   for (const f of fs.readdirSync(dir).filter(x => /3d\.mjs$/.test(x))) walk(path.join(dir, f));
   // every imported file is either in the list or already in the service worker's core list
   for (const f of seen) assert.ok(have.has(f) || sw.includes(`'${path.basename(f)}'`), `covered: ${path.relative(dir, f)}`);
+});
+
+test('wind: a footing that gives turns in place and the fence leans, it does not fall flat', async () => {
+  const { footingLean } = await import('../public/showroom/wind-plan.mjs');
+  const deg = x => x * 180 / Math.PI;
+  assert.equal(footingLean(.9, .39), 0);                       // under the limit: no lean
+  near(deg(footingLean((72 / 69.8) ** 2, .39)), 29, 2);       // just past it
+  near(deg(footingLean((90 / 69.8) ** 2, .39)), 49, 2);
+  assert.ok(deg(footingLean((115 / 69.8) ** 2, .39)) < 65);   // even at Ohio's design gust it is leaning, not down
+  // the balance holds where it stops: r·cos²θ + c·sinθ = 1
+  const r = 1.6, c = .39, t = footingLean(r, c); near(r * Math.cos(t) ** 2 + c * Math.sin(t), 1, 1e-6);
 });

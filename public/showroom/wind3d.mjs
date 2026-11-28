@@ -8,7 +8,7 @@
 // where it's fast. Dashes move along them at the local speed, slowed way down.
 // Red arrows on the face show the push from ASCE 7; their length goes with lb per sq ft.
 import { THREE, IN, createStage, fence, reveal, solids, overlaps } from './lab3d.mjs';
-import { flowField, streamlines } from './wind-plan.mjs';
+import { flowField, streamlines, footingLean, PIVOT } from './wind-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
 // the app models drawn for each style in the Wind tool
@@ -44,7 +44,7 @@ export function createWindScene(host, { specs } = {}) {
   // and the top edge lands at 25 to 30 mph, so it bounces once and settles. The posts don't all go in
   // the same instant: one goes, and the load it drops onto its neighbours takes them a moment later,
   // so the run twists as it falls. Boards between two posts take the angle between theirs.
-  const DEG = Math.PI / 180, DOWN = 84 * DEG, SOIL_LETS_GO = .26, BOUNCE = .18, ORDER = [.11, 0, .05, .16];
+  const DEG = Math.PI / 180, DOWN = 84 * DEG, BOUNCE = .18, ORDER = [.11, 0, .05, .16];
   // Three 2×4 rails tie each post to the next. Bent the weak way over an 8 ft section they pass about
   // 16 lb per inch each (12·E·I/L³, E 1.2 million psi, I 0.98 in⁴); at 1, 3 and 5 ft up that is about
   // 9,000 N·m for every radian one post turns past its neighbour. So a post that lets go drags the
@@ -58,34 +58,37 @@ export function createWindScene(host, { specs } = {}) {
     if (!f) return .25 * DEG * Math.min(1.5, (S ? S.V / 58 : 0) ** 2);
     if (!f.down) return 1.4 * DEG * Math.min(1, f.frac) ** 2;
     if (f.mode === 'bends') return (2 + 4 * Math.min(1, (f.frac - 1) / .35)) * DEG;
+    if (f.mode === 'tips') return footingLean(f.frac * f.frac, weightRatio());      // footings turn in the ground; the fence leans and stays
     return b.partial && (i === 0 || i === BAYS) ? 1.4 * DEG : DOWN - LIE[i % LIE.length] * DEG;
   }
+  // the panel's weight about the ground line, over what the ground holds at its limit (both per post)
+  function weightRatio() { const hM = S.h * .3048, m = 62 * (S.h / 6) * (built.bay / 8), f = S.fail; return m * 9.81 * hM / 2 / (S.perPost / (f.frac * f.frac) * 4.448 * .55 * hM); }
   function stepPosts(dt) {
     let moving = false;
     for (let left = Math.min(dt, .1); left > 1e-6; left -= STEP) if (stepOnce(Math.min(STEP, left))) moving = true;
     return moving;
   }
   function stepOnce(dt) {
-    const b = built, f = S?.fail, flat = !!f?.down && f.mode !== 'bends'; clock += dt;
+    const b = built, f = S?.fail, flat = !!f?.down && f.mode === 'snaps'; clock += dt;
     // one gust for the whole run: a gust is far longer than three sections of fence
     const gust = 1 + .38 * Math.sin(clock * 2.3) * Math.sin(clock * .71 + 1) + .05 * Math.sin(clock * 21);
     const hM = S.h * .3048, m = 62 * (S.h / 6) * (b.bay / 8), I = m * hM * hM / 3, tg = m * 9.81 * hM / 2;
-    const tw = S.perPost * 4.448 * .55 * hM, tu = f ? tw / (f.frac * f.frac) : 0;
+    const tw = S.perPost * 4.448 * .55 * hM;
     const falls = i => flat && !(b.partial && (i === 0 || i === BAYS)), free = i => i >= 0 && i <= BAYS && falls(i) && b.go[i] >= 0 && clock >= b.go[i] && !b.hit[i];      // once a post has hit the ground its rails have given
     let moving = false;
     for (let i = 0; i <= BAYS; i++) {
       if (!falls(i)) {
         b.go[i] = -1;
-        const want = restAngle(i) * (f?.down && f.mode === 'bends' ? 1 + (gust - 1) * .25 : gust);
+        const settled = f?.down && f.mode !== 'snaps';      // a bent pipe or a turned footing stays where the gust left it, and only rocks a little
+        const want = restAngle(i) * (settled ? 1 + (gust - 1) * (f.mode === 'tips' ? .04 : .25) : gust);
         b.om[i] += (90 * (want - b.th[i]) - 11 * b.om[i]) * dt;
       } else {
         if (b.go[i] < 0) b.go[i] = clock + ORDER[i % ORDER.length] / (f.frac * f.frac);      // the harder the gust, the closer together they go
         if (clock < b.go[i]) b.om[i] += (90 * (1.4 * DEG * gust - b.th[i]) - 11 * b.om[i]) * dt;
         else if (b.th[i] < DOWN - LIE[i % LIE.length] * DEG || b.om[i] !== 0) {
-          const hold = f.mode === 'tips' ? tu * Math.max(0, 1 - b.th[i] / SOIL_LETS_GO) : 0;      // a snapped post holds nothing; soil lets go as the footing turns
           let rails = 0;      // the rails to each neighbour that is also on its way down
           if (!b.hit[i]) for (const j of [i - 1, i + 1]) if (free(j)) rails += RAIL_K * (b.th[j] - b.th[i]) + RAIL_C * (b.om[j] - b.om[i]);
-          b.om[i] += (tw * Math.cos(b.th[i]) ** 2 + tg * Math.sin(b.th[i]) - hold + rails) / I * dt;
+          b.om[i] += (tw * Math.cos(b.th[i]) ** 2 + tg * Math.sin(b.th[i]) + rails) / I * dt;      // a snapped post holds nothing
         }
       }
     }
@@ -112,7 +115,9 @@ export function createWindScene(host, { specs } = {}) {
   // put every part where its posts' angles say: turned about the ground line (or about the break, 2 in
   // up, when the posts have snapped)
   function pose() {
-    const b = built, py = S?.fail?.mode === 'snaps' && S.fail.down ? 2 * IN : 0, touched = new Set();
+    // a post in a footing turns with it, about a point 0.7 of the way down; a snapped post turns about
+    // its break, 2 in up; steel bends at the ground line
+    const b = built, f = S?.fail, foot = b.plugs.length > 0, py = f?.down && f.mode === 'snaps' ? 2 * IN : foot ? -PIVOT * 2 : 0, touched = new Set();
     for (const p of b.parts) {
       let a, skew = 0;
       if (p.post >= 0) a = b.th[p.post];
@@ -129,7 +134,17 @@ export function createWindScene(host, { specs } = {}) {
     // the grass under a run lying on the lawn is pressed flat (once it has landed; it stands again when the fence does)
     const down = b.hit.some(Boolean);
     if (down !== !!b.pressed) { b.pressed = down; if (down) st.ground.pressGrass(b.face - .2, b.face + S.h + .3, Z0 - BAYS * b.bay, Z0); else st.ground.pressGrass(); }
-    b.plugs.forEach((pl, i) => { pl.rotation.z = -b.th[pl.userData.post]; });
+    // footings turn with their posts about the same point; while the posts stand they stay in the ground.
+    // Turning, each shoves the soil up on its downwind side and opens a gap on its upwind side.
+    const snapped = f?.down && f.mode === 'snaps';
+    for (const pl of b.plugs) {
+      const t = snapped ? 0 : b.th[pl.userData.post], q = -PIVOT * 2, ry = -.01 - q;
+      pl.rotation.z = -t; pl.position.x = pl.userData.x * Math.cos(t) + ry * Math.sin(t); pl.position.y = q - pl.userData.x * Math.sin(t) + ry * Math.cos(t);      // about the same line the posts turn on
+      const lean = Math.max(0, t - 2 * DEG), sh = Math.min(1, lean / (30 * DEG));
+      pl.userData.heave.visible = pl.userData.gap.visible = lean > 0;
+      pl.userData.heave.scale.set(.7 + .8 * sh, .12 + .45 * sh, .9 + .4 * sh); pl.userData.heave.position.x = pl.position.x + (4 + 4 * sh) * IN;
+      pl.userData.gap.scale.set(.3 + 1.2 * sh, 1, 1); pl.userData.gap.position.x = pl.position.x - (5.2 + .6 * sh) * IN;
+    }
   }
   // ── the fence ──
   // side: which face of the fence the wind hits, 'picket' or 'rail'. The wind always blows the same way
@@ -151,18 +166,18 @@ export function createWindScene(host, { specs } = {}) {
     g.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(F.group);
     const posts = F.parts.filter(p => POSTISH.test(p.kind || '')).map(p => flip ? new THREE.Box3(new THREE.Vector3(-p.box.max.x, p.box.min.y, 2 * zc - p.box.max.z), new THREE.Vector3(-p.box.min.x, p.box.max.y, 2 * zc - p.box.min.z)) : p.box);
-    // ordinary posts stand in a 10 in concrete plug 2 ft deep. It is under the lawn until the fence goes
-    // over; then it comes out of the ground with its post, and leaves its hole behind.
+    // ordinary posts stand in a 10 in concrete plug 2 ft deep. Footings almost never come out of the
+    // ground: past the ground's limit a footing turns in place with its post, shoving soil up on the
+    // downwind side and opening a gap on the side the wind came from.
     const holes = new THREE.Group(), plugs = []; holes.visible = false; R.add(holes);
     if (post === 'store') for (const b of posts) {
       const cx = (b.min.x + b.max.x) / 2, cz = (b.min.z + b.max.z) / 2;
-      const plug = new THREE.Mesh(new THREE.CylinderGeometry(5 * IN, 5 * IN, 2, 20).translate(0, -1, 0), concrete); plug.position.set(cx, -.01, cz); plug.castShadow = plug.receiveShadow = true; plug.userData.noCheck = true; plug.userData.post = Math.round((Z0 - cz) / bay); g.add(plug); plugs.push(plug);
-      // a footing pulled from the ground comes out caked in the dirt it was set in, cleanest at the top
-      const caked = new THREE.Mesh(new THREE.CylinderGeometry(5.2 * IN, 5.5 * IN, 1.35, 20, 1, true).translate(0, -1.325, 0), clodMat); caked.userData.noCheck = true; caked.castShadow = true; plug.add(caked);
-      const bottom = new THREE.Mesh(new THREE.CircleGeometry(5.5 * IN, 20).rotateX(Math.PI / 2).translate(0, -2.001, 0), clodMat); bottom.userData.noCheck = true; plug.add(bottom);
-      // sod and dirt thrown up where the heel of the footing kicked out, on the side the wind came from
-      for (let c = 0; c < 6; c++) { const cl = new THREE.Mesh(new THREE.IcosahedronGeometry((1.1 + ((c * 37) % 10) / 10 * 1.4) * IN, 0), clodMat); cl.position.set(cx - (5 + ((c * 53) % 10)) * IN, .5 * IN, cz + (((c * 29) % 11) - 5) * 1.3 * IN); cl.rotation.set(c, c * 2, c * 3); cl.userData.noCheck = true; cl.castShadow = true; holes.add(cl); }
-      const hole = new THREE.Mesh(new THREE.CircleGeometry(5.4 * IN, 20).rotateX(-Math.PI / 2), holeMat); hole.position.set(cx, .02, cz); hole.userData.noCheck = true; holes.add(hole);
+      const plug = new THREE.Mesh(new THREE.CylinderGeometry(5 * IN, 5 * IN, 2, 20).translate(0, -1, 0), concrete); plug.position.set(cx, -.01, cz); plug.castShadow = plug.receiveShadow = true; plug.userData.noCheck = true; plug.userData.post = Math.round((Z0 - cz) / bay); plug.userData.x = cx; g.add(plug); plugs.push(plug);
+      // soil heaved up in a low mound where the footing's top pushes downwind, split by a few cracks
+      const heave = new THREE.Mesh(new THREE.SphereGeometry(6 * IN, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), clodMat); heave.position.set(cx, 0, cz); heave.userData.noCheck = true; heave.receiveShadow = true; heave.visible = false; g.add(heave);
+      // and a gap where it pulls away from the soil on the upwind side
+      const gap = new THREE.Mesh(new THREE.BoxGeometry(1 * IN, .04, 9 * IN), holeMat); gap.position.set(cx, .005, cz); gap.userData.noCheck = true; gap.visible = false; g.add(gap);
+      plug.userData.heave = heave; plug.userData.gap = gap;
     }
     // Rotted posts snap at the soil line and leave their stubs. Which way the wind came from decides the
     // rest. On the rail side the panel is blown away from its posts, so where a post holds (here the two
@@ -212,7 +227,7 @@ export function createWindScene(host, { specs } = {}) {
       const y = h * [.22, .5, .78][i], z = zS() + .02;
       const x = built.face - .06 - .21;
       a.position.set(x, y, z); a.userData.s.scale.set(len, 1, 1); a.userData.s.position.x = -len - .21; a.userData.c.position.x = 0;
-      a.visible = p > .05 && !(S.fail?.down && S.fail.mode !== 'bends');
+      a.visible = p > .05 && !(S.fail?.down && S.fail.mode === 'snaps');
     });
   }
 
@@ -267,7 +282,7 @@ export function createWindScene(host, { specs } = {}) {
     const was = built?.k; build(load.style, load.h, load.bay, load.fail?.post, load.side);
     // A fence that has gone over no longer stands in the wind's way. Steel posts don't go over: past
     // their limit they lean (the pipe bends a little and stays in one piece, box and all).
-    const down = !!load.fail?.down, flat = down && load.fail.mode !== 'bends';
+    const down = !!load.fail?.down, flat = down && load.fail.mode === 'snaps';      // only a snapped fence goes over; a footing that gives just lets it lean
     built.holes.visible = flat; built.partial = flat && load.fail.mode === 'snaps' && load.side === 'rail';
     for (const o of built.holes.children) if (o.userData.end) o.visible = !built.partial;
     // a different fence starts where it ends up; the same fence gets there by the physics
@@ -279,7 +294,7 @@ export function createWindScene(host, { specs } = {}) {
     placeArrows(load.p);
     const h = load.h;
     L.push.set(`${fmt1(load.p)} lb per sq ft`); L.push.move(V3(built.face - Math.min(4.2, .35 + load.p * .16) * Math.max(.7, h / 6) * .5, h * .02));
-    L.post.set(down ? { tips: 'Posts and footings tipped out of the ground', snaps: load.side === 'rail' ? 'Rotted posts snapped, rails pulled out' : 'Rotted posts snapped, whole run down', bends: 'Leaning. Steel posts and boxes intact' }[load.fail.mode] : `${Math.round(load.perPost).toLocaleString()} lb on each post`); L.post.show(!down); L.down.set(L.post.el.textContent); L.down.show(down); L.down.move(V3(load.h * .55, .5, Z0 - built.bay));
+    L.post.set(down ? { tips: 'Footings turned in the ground, fence leaning', snaps: load.side === 'rail' ? 'Rotted posts snapped, rails pulled out' : 'Rotted posts snapped, whole run down', bends: 'Leaning. Steel posts and boxes intact' }[load.fail.mode] : `${Math.round(load.perPost).toLocaleString()} lb on each post`); L.post.show(!down); L.down.set(L.post.el.textContent); L.down.show(down); L.down.move(V3(load.h * .55, .5, Z0 - built.bay));
     L.push.show(!flat); L.post.move(V3((built.face + built.back) / 2, built.top + .15, Z0 - built.bay));
     const nar = (host.clientWidth || innerWidth) < 700;      // on a phone the picture is narrower: keep these labels inside it
     L.over.move(V3(h * (nar ? 1.05 : 1.3), h * 1.6)); L.over.show(field.open < .5 && !flat);
