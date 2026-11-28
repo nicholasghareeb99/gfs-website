@@ -73,8 +73,9 @@ export function createBuildScene(host, { specs } = {}) {
         // in two pieces, so it can break where it rots: the part in the ground, and the part above it
         lifted.add(tag(squarePost(wood, 3.5, 3.5, .75, -set.postBotIn), 'store post', 'pre' + k));
         o.up = tag(squarePost(wood, 3.5, 3.5, (panelTop - gy(x)) / IN, .75), 'store post', 'pre' + k);
-        // the break: splinters standing on the stub and hanging from the piece that came away
-        const spikes = dir => { const sg = new THREE.Group(); for (let i = 0; i < 7; i++) { const hh = (.6 + ((i * 37 + k * 11) % 10) / 10 * 2.1) * IN, c = new THREE.Mesh(new THREE.ConeGeometry(.42 * IN, hh, 4).translate(0, hh / 2, 0), splinter); c.position.set((((i * 53) % 7) / 6 - .5) * 2.6 * IN, 0, (((i * 29) % 5) / 4 - .5) * 2.6 * IN); c.rotation.set(dir < 0 ? Math.PI : 0, i, 0); c.userData.noCheck = true; c.castShadow = true; sg.add(c); } sg.position.y = .75 * IN; sg.visible = false; return sg; };
+        // the break. Rotted wood breaks short and square across the grain (a "brash" break), not in long
+        // splinters: both faces are left nearly flat, dark and crumbly, with bits no taller than ½ in.
+        const spikes = dir => { const sg = new THREE.Group(); for (let i = 0; i < 9; i++) { const hh = (.12 + ((i * 37 + k * 11) % 10) / 10 * .38) * IN, w = (.5 + ((i * 13) % 5) / 5 * .5) * IN, c = new THREE.Mesh(new THREE.BoxGeometry(w, hh, w).translate(0, dir * hh / 2, 0), splinter); c.position.set(((i % 3) - 1) * 1.1 * IN, 0, (Math.floor(i / 3) - 1) * 1.1 * IN); c.rotation.y = i * .7; c.userData.noCheck = true; c.castShadow = true; sg.add(c); } sg.position.y = .75 * IN; sg.visible = false; return sg; };
         o.splitDown = spikes(1); lifted.add(o.splitDown); o.splitUp = spikes(-1); o.up.add(o.splitUp);
       }
       else {

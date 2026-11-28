@@ -183,6 +183,7 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
   const group = new THREE.Group(); group.userData.noCheck = true;
   const rnd = (() => { let a = 20261127; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; })();
   const uClear = { value: Array.from({ length: GRASS_CLEAR }, () => new THREE.Vector3(0, 0, 0)) }; let nClear = 0;
+  const uPress = { value: new THREE.Vector4(0, 0, 0, 0) };      // grass pressed flat under something lying on it: x0, x1, z0, z1
   const uSnow = { value: 0 };
   let grassGeo = null, aY = null, P = null;
   if (on) {
@@ -204,13 +205,14 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
     grassGeo.instanceCount = N;
     const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, side: THREE.DoubleSide, envMapIntensity: .15 });
     m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, { uHoles: lawnU.uHoles, uClear, uSnow, uBox: { value: new THREE.Vector3(x0, x1, z0) } });
-      sh.vertexShader = 'uniform vec3 uBox;\n#define uEdge (smoothstep(0.0, 3.0, aP.x - uBox.x) * smoothstep(0.0, 3.0, uBox.y - aP.x) * smoothstep(0.0, 4.0, aP.y - uBox.z))\nattribute vec4 aP; attribute vec2 aC; attribute float aY; uniform vec4 uHoles[' + SECTION_HOLES + ']; uniform vec3 uClear[' + GRASS_CLEAR + ']; uniform float uSnow; varying vec3 vBlade;\n' + sh.vertexShader
+      Object.assign(sh.uniforms, { uHoles: lawnU.uHoles, uClear, uPress, uSnow, uBox: { value: new THREE.Vector3(x0, x1, z0) } });
+      sh.vertexShader = 'uniform vec3 uBox;\n#define uEdge (smoothstep(0.0, 3.0, aP.x - uBox.x) * smoothstep(0.0, 3.0, uBox.y - aP.x) * smoothstep(0.0, 4.0, aP.y - uBox.z))\nattribute vec4 aP; attribute vec2 aC; attribute float aY; uniform vec4 uHoles[' + SECTION_HOLES + ']; uniform vec3 uClear[' + GRASS_CLEAR + ']; uniform vec4 uPress; uniform float uSnow; varying vec3 vBlade;\n' + sh.vertexShader
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', `
           float hgt = aP.z * (1.0 - uSnow * .93) * uEdge;
           for (int i = 0; i < ${SECTION_HOLES}; i++) { vec4 h = uHoles[i]; if (h.w > .5 && distance(aP.xy, h.xy) < h.z + .03) hgt = 0.0; }
           for (int i = 0; i < ${GRASS_CLEAR}; i++) { vec3 h = uClear[i]; if (h.z > 0.0 && distance(aP.xy, h.xy) < h.z) hgt = 0.0; }
+          if (aP.x > uPress.x && aP.x < uPress.y && aP.y > uPress.z && aP.y < uPress.w) hgt *= .1;
           float wd = (.0052 + .0034 * aC.x) * (.4 + .6 * uEdge);
           vec3 q = vec3(position.x * wd * 6.0, position.y * hgt, position.z * wd * 6.0);
           float bend = position.y * position.y * hgt;
@@ -295,6 +297,7 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
   return {
     group, regrade,
     clear(x, z, r) { if (nClear < GRASS_CLEAR) uClear.value[nClear++].set(x, z, r); },
+    press(x0, x1, z0, z1) { uPress.value.set(x0, x1, z0, z1); },
     snow(k) { uSnow.value = k; }
   };
 }
@@ -747,6 +750,8 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     snow(k) { G.lawn.userData.u.uSnow.value = clamp(k, 0, 1); scenery.snow(clamp(k, 0, 1)); skyMat.uniforms.uCloud.value = .42 + .58 * clamp(k * 1.6, 0, 1); skyMat.uniforms.bot.value.copy(farGreen).lerp(farSnow, clamp(k, 0, 1)); dirty(); },
     // keep grass off something that sits in the lawn (a concrete collar): centre x, z and radius, ft
     clearGrass(x, z, r) { scenery.clear(x, z, r); dirty(); },
+    // press the grass flat under something lying on the lawn (a fence on the ground); no arguments lets it stand again
+    pressGrass(x0 = 0, x1 = 0, z0 = 0, z1 = 0) { scenery.press(Math.min(x0, x1), Math.max(x0, x1), Math.min(z0, z1), Math.max(z0, z1)); dirty(); },
     subsoil(hex) { const ref = surfaceMaterial(THREE, 'soil', hex); G.clay.color.copy(ref.color); ref.dispose(); dirty(); }
   };
 
