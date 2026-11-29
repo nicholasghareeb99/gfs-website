@@ -4,7 +4,7 @@
 // through its bottom and top rails; the split between them puts the push's centre at 0.55 of the
 // height, as ASCE 7 does for walls. Each post is a cantilever held at the ground:
 //  • big-box: a 5 in vinyl post with a .135 in wall, standing alone in a concrete footing;
-//  • GFS: a Homeland 5 in post with a .150 in wall, sleeved over GFS's 2⅜ in steel post (Schedule 40)
+//  • GFS: a Homeland 5 in post with a .150 in wall, sleeved over GFS's 2⅜ in SS20 steel post (0.095 in wall)
 //    driven 4 ft, with 4 ft of steel above the ground. Up to the top of the steel the two bend
 //    together (steel adapters tie them); above it the vinyl carries on by itself.
 // Rigid PVC: modulus about 2,700 MPa (392,000 psi) in bending, about 50 MPa (7,250 psi) at yield in
