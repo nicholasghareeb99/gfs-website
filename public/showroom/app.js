@@ -2,7 +2,9 @@
 import { $, $$, toast, vt, canVT, modal, esc, asset, pageImg, icons } from './ui.mjs';
 import { openHelp, helpOnce } from './help.mjs';
 
-const VERSION = 'showroom-1.3 (2026-11-26)';
+const VERSION = 'showroom-1.7 (2026-11-27)';
+// Start downloading the brochure page that will open, while the rest of the app is still loading.
+try { const h = location.hash.match(/^#brochure-(\d+)/), other = /^#(styles|ar|permits|lab)/.test(location.hash); if (!other) new Image().src = pageImg(Math.max(1, +(h?.[1] || localStorage.getItem('gfs-showroom-page') || 1))); } catch {}
 const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';
 const modes = {};
 const loaders = {
@@ -175,18 +177,18 @@ function settings() {
   const d = app.data, online = navigator.onLine;
   const { close } = modal(`
     <div class="row"><h2>Showroom</h2><button class="iconbtn" data-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
-    <p style="margin:0;color:var(--dim)">Save the brochure, photos and 3D files to this iPad or iPhone so the showroom works in yards with no signal.</p>
+    <p style="margin:0;color:var(--dim)">Save the brochure, photos and 3D to this device so the showroom works with no signal.</p>
     <div class="meter"><i id="offMeter"></i></div>
     <div class="row"><span class="mono" id="offText" style="font-size:13px;color:var(--dim)">Not saved yet</span><button class="btn primary sm" id="offGo">Save for offline</button></div>
     <dl class="kv">
       <dt>Connection</dt><dd>${online ? 'Online' : 'Offline'}</dd>
-      <dt>Style catalog</dt><dd>${esc(app.live.from)} · ${(app.live.names || d.models).length} models</dd>
+      <dt>3D models</dt><dd>${(app.live.names || d.models).length}</dd>
       <dt>Brochure</dt><dd>${d.pages.length} pages</dd>
-      <dt>Style photos (Exec App)</dt><dd>${Object.values(app.live.photos || {}).reduce((n, l) => n + l.length, 0)}</dd>
-      <dt>Fence rules checked</dt><dd>${esc(d.rulesChecked)}</dd>
+      <dt>Style photos</dt><dd>${Object.values(app.live.photos || {}).reduce((n, l) => n + l.length, 0)}</dd>
+      <dt>Town rules checked</dt><dd>${esc(d.rulesChecked)}</dd>
       <dt>Version</dt><dd>${esc(VERSION)}${canVT ? '' : ' · Safari mode'}</dd>${lastError ? `<dt>Last problem</dt><dd style="word-break:break-word">${esc(lastError.slice(0, 160))}</dd>` : ''}
     </dl>
-    <div class="row"><span><b>Presentation mode</b><br><small style="color:var(--dim)">Hides this menu so a customer can flip through on their own. To exit, press and hold the logo for 2 seconds.</small></span><button class="btn sm" id="presentGo">Turn on</button></div>
+    <div class="row"><span><b>Hand-off mode</b><br><small style="color:var(--dim)">Hides this menu so someone else can flip through freely. To exit, press and hold the logo for 2 seconds.</small></span><button class="btn sm" id="presentGo">Turn on</button></div>
     <p class="src" style="margin:0">The brochure pages and style photos also save to this device on their own when it's online, so most of the showroom works with no signal.</p>
     <button class="btn ghost sm" id="replay">Replay intro</button>`, {
     onOpen: (m) => {
@@ -213,6 +215,7 @@ async function saveOffline(progress, { lite = false } = {}) {
   const cache = await caches.open('gfs-showroom-media-v1'), list = [...urls]; let done = 0, failed = 0;
   const worker = async () => { while (list.length) { const u = list.shift(); try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: u.includes('firebasestorage') ? 'no-cors' : u.startsWith('http') ? 'cors' : 'same-origin' }); if (r.ok || r.type === 'opaque') await cache.put(u, r); else failed++; } } catch { failed++; } progress(++done, urls.size); } };
   await Promise.all(Array.from({ length: lite ? 3 : 6 }, worker));
+  if (!lite && navigator.serviceWorker?.controller && !(await fetchLab())) failed++;
   try { localStorage.setItem(lite ? 'gfs-showroom-offline-auto' : 'gfs-showroom-offline', lite ? String(Date.now()) : new Date().toLocaleDateString()); } catch {}
   return failed === 0;
 }
@@ -223,17 +226,32 @@ function splash(replay = false) {
   s.onclick = () => s.classList.add('done');
 }
 
-// Presentation mode: no menu, so a customer can flip through on their own.
+// Hand-off mode: no menu, so someone else can flip through freely.
 function present(on) {
   document.body.classList.toggle('present', on);
   try { on ? localStorage.setItem('gfs-showroom-present', '1') : localStorage.removeItem('gfs-showroom-present'); } catch {}
-  toast(on ? 'Presentation mode on. Hold the logo for 2 seconds to exit.' : 'Presentation mode off');
+  toast(on ? 'Hand-off mode on. Hold the logo for 2 seconds to exit.' : 'Hand-off mode off');
 }
 function bindPresentExit() {
   const logo = $('.top .brand'); let t = 0;
   const down = () => { if (!document.body.classList.contains('present')) return; t = setTimeout(() => present(false), 2000); };
   const up = () => clearTimeout(t);
   logo.addEventListener('pointerdown', down); logo.addEventListener('pointerup', up); logo.addEventListener('pointerleave', up); logo.addEventListener('pointercancel', up);
+}
+// Everything the 3D Fence Lab needs. Fetched quietly after the app opens, so every Lab tool opens
+// fast and still works in a yard with no signal. The service worker keeps each file as it passes.
+export const LAB3D_FILES = ['lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
+  'vendor/exec/fence-engine.mjs', 'vendor/exec/real-surfaces.mjs', 'vendor/exec/fence-layers.mjs', 'vendor/exec/model-review.mjs', 'vendor/exec/studio-rendering.mjs', 'vendor/exec/audited-model-corrections.mjs', 'vendor/exec/ranch-model-contract.mjs',
+  '/gfs/vendor/three.module.js', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/gfs/audited-model-corrections.mjs', '/gfs/ranch-model-contract.mjs'];
+async function fetchLab() { let ok = true; for (const u of LAB3D_FILES) { try { const url = new URL(u, location.href).href; if (!(await caches.match(url))) { const r = await fetch(url); ok = ok && r.ok; } } catch { ok = false; } } return ok; }
+function warmLab() {
+  if (warmLab.ran) return;
+  if (!navigator.onLine || !('caches' in window) || !navigator.serviceWorker || navigator.connection?.saveData) return;
+  // on the very first visit the service worker isn't in charge yet: wait for it, or nothing would be kept
+  if (!navigator.serviceWorker.controller) { navigator.serviceWorker.addEventListener('controllerchange', warmLab, { once: true }); return; }
+  warmLab.ran = true;
+  const go = () => fetchLab().catch(() => {});
+  ('requestIdleCallback' in window) ? setTimeout(() => requestIdleCallback(go, { timeout: 15000 }), 6000) : setTimeout(go, 8000);
 }
 // Save the brochure and photos on their own about once a week while online.
 function autoOffline() {
@@ -286,7 +304,7 @@ async function boot() {
   setBar(1);
   const wait = Math.max(0, 1900 - (performance.now() - t0));
   setTimeout(() => $('#splash').classList.add('done'), wait);
-  addEventListener('showroom:catalog', autoOffline, { once: true }); setTimeout(autoOffline, 30000);
+  addEventListener('showroom:catalog', autoOffline, { once: true }); setTimeout(autoOffline, 30000); warmLab();
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js', { scope: './' }).catch(e => console.info('[Showroom] service worker:', e.message));
 }
 boot();

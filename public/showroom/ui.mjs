@@ -12,6 +12,11 @@ export const pageImg = (n, hi = false) => `/assets/brochure/${hi ? 'hires' : 'pa
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export const icons = {
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.2" fill="currentColor"/><circle cx="4.5" cy="12" r="1.2" fill="currentColor"/><circle cx="4.5" cy="18" r="1.2" fill="currentColor"/></svg>',
+  onePage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="7" y="4" width="10" height="16" rx="1.5"/></svg>',
+  twoPage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="9" height="14" rx="1.5"/><rect x="12" y="5" width="9" height="14" rx="1.5"/></svg>',
+  fullOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+  fullOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
   help: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.6"/><path d="M12 17h.01"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11 12 4l8 7"/><path d="M6 10v10h12V10"/></svg>',
   grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>',
@@ -143,4 +148,20 @@ export function gesture(kind) {
   const two = kind === 'pinchin' || kind === 'pinchout';
   if (kind === 'look') return `<span class="gest g-look" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span>`;
   return `<span class="gest g-${kind}" aria-hidden="true">${kind === 'slide' ? '<s></s>' : ''}${kind === 'type' ? '<s></s>' : ''}<i></i>${two ? '<i class="b"></i>' : ''}</span>`;
+}
+
+// A dug post, the way GFS sets one: a 10 in hole 36 in deep, the 4×4 set 32 in down, concrete to
+// three-quarters of the hole (27 in), and dirt tamped over it up to the lawn. The fence goes on the
+// same day. Driven posts: an 8 ft pipe, 4 ft in the ground.
+export const DIG = { holeIn: 10, depthIn: 36, postDepthIn: 32, concShare: .75, swell: 1.3, lbPerFt3: 110, barrowFt3: 6, bagLb: 80, bagFt3: 0.6, postIn: 3.5, spacingFt: 8, pipeOdIn: 2.375, pipeWallIn: .154, pipeLenIn: 96, drivenIn: 48 };
+export function digNumbers(lengthFt, k = DIG) {
+  const posts = Math.ceil(lengthFt / k.spacingFt) + 1;
+  const r = k.holeIn / 2 / 12, d = k.depthIn / 12;
+  const hole = Math.PI * r * r * d;                          // cu ft of dirt out of each hole, in the ground
+  const capIn = k.depthIn * (1 - k.concShare), post = (k.postIn / 12) ** 2;          // the top of the hole, filled with tamped dirt
+  const conc = hole * k.concShare - post * (k.postDepthIn - capIn) / 12;               // concrete under and around the 4×4
+  const back = Math.PI * r * r * capIn / 12 - post * capIn / 12;                       // dirt tamped back in over the concrete
+  const dirt = (hole - back) * posts, loose = dirt * k.swell;                          // what is left on the lawn
+  return { posts, hole, capIn, concFt3: conc, backFt3: back, dirtFt3: dirt, dirtYd3: dirt / 27, looseFt3: loose, looseYd3: loose / 27, lb: dirt * k.lbPerFt3,
+    barrows: loose / k.barrowFt3, bags: Math.ceil(conc * posts / k.bagFt3), concLb: Math.ceil(conc * posts / k.bagFt3) * k.bagLb };
 }
