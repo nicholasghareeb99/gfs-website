@@ -586,6 +586,10 @@ body.present .top .brand{cursor:default}
 .view.on,.tile,.rv-card,.flow .card{backface-visibility:hidden;-webkit-backface-visibility:hidden}
 @media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 .ar-row .chip{flex:none}
+.ar-coach .coach{margin:4px 0 18px;padding:0 4px 0 22px;display:grid;gap:12px;font:500 15px/1.45 var(--sans,inherit);color:var(--ink,inherit)}
+.ar-coach .coach b{color:var(--blue-lt,inherit)}
+.ar-coach .sheet{padding-bottom:calc(20px + var(--sab,0px))}
+.ar-row [hidden]{display:none}
 .ar-row{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 28px),transparent);padding-right:24px}
 @media (max-width:440px){.ar-go{gap:6px}.ar-go .btn{padding:0 10px;font-size:14px}.ar-go .btn svg{display:none}}
 @media (max-width:999px){.p-card{max-height:min(46dvh,calc(100dvh - var(--dock-clear,120px) - var(--top) - var(--sat) - 80px))}}
