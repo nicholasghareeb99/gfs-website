@@ -402,3 +402,9 @@ winter (about 18 in) and could feel enough pull to move past roughly 20–28 in 
 seen a driven post lift, so the Lab keeps GFS steel holding in both winters, and the math note says
 so and gives the reason (a quarter of the side area per foot of a 10 in plug). Penner & Burn (CBD-128):
 a footing below the frost line is not by itself proof against heave, so this rests on field record.
+
+## Wood movement tool removed (Nick: "Eliminate the wood gap lab")
+
+Taken out of the Lab: list entry, home card drawing, tool code, `wood3d.mjs`, offline file list,
+brochure page links (pp. 10 and 27) and its tests. Old `#lab-wood` links land on the Lab home.
+The Lab is now 8 tools. The Gate sag tool still uses Wood Handbook shrinkage for brace pockets.

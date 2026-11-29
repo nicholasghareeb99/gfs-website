@@ -11,8 +11,8 @@
 //    pulled lengthwise. The NDS (National Design Specification for Wood Construction) gives smooth
 //    nails a quarter of their hold in wood that dries out after it's built, and two-thirds again when
 //    toe-nailed; when a gate asks more of them than that, this treats the brace as letting go over the
-//    first three years. As treated pine dries, its rails shrink across the grain (USDA Wood Handbook, loblolly pine,
-//    the same numbers as the Wood movement tool), so the pockets a wood brace is cut to fit open up
+//    first three years. As treated pine dries, its rails shrink across the grain (USDA Wood Handbook, loblolly pine),
+//    so the pockets a wood brace is cut to fit open up
 //    a little, and the gate drops that much before the brace bears again;
 //  • the hinge post bending under the pull of the top hinge (beam formulas; wood also creeps);
 //  • frost lifting posts set in concrete, from the Frost & posts model (Toledo clay, typical winters).

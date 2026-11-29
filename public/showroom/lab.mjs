@@ -41,9 +41,6 @@ const TOOLS = [
   { id: 'wind', more: true, name: 'Wind', line: 'How hard wind pushes on each style',
     how: [['tap', 'Pick a <b>style</b> and a <b>height</b>.'], ['slide', 'Slide <b>Gust speed</b>, or tap a storm, to see the push on each post.'], ['look', 'Watch the air: solid fences make a swirl behind them, open ones just slow it.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
     take: 'Solid, tall fences catch the most wind, so post strength and depth matter most on privacy fences.' },
-  { id: 'wood', more: true, name: 'Wood movement', line: 'Why gaps open between boards',
-    how: [['tap', 'Pick a <b>wood</b>.'], ['slide', 'Slide the moisture <b>when built</b> and <b>later</b> to watch the gaps open.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
-    take: 'All wood shrinks as it dries. Styles that overlap the boards, like board-on-board, hide the gaps.' }
 ];
 
 // Small line drawings for the Lab home cards.
@@ -54,7 +51,6 @@ const PICT = {
   vinyl: '<rect x="10" y="10" width="16" height="30" rx="1"/><rect x="38" y="10" width="16" height="30" rx="1" class="cu"/><rect x="41" y="13" width="10" height="24" class="cu"/><rect x="12" y="12" width="12" height="26" class="mute"/>',
   wind: '<path d="M44 8v34"/><path d="M8 14h22M8 22h28M8 30h22" class="cu"/><path d="M30 10l4 4-4 4M36 18l4 4-4 4M30 26l4 4-4 4" class="cu"/>',
   life: '<path d="M8 38h48"/><rect x="10" y="26" width="10" height="12"/><rect x="24" y="18" width="10" height="20"/><rect x="38" y="10" width="10" height="28" class="cu"/>',
-  wood: '<path d="M8 12h10v28H8zM21 12h10v28H21zM34 12h10v28H34z"/><path d="M47 12h10v28H47z" class="mute"/><path d="M18.5 16v20M31.5 16v20M44.5 16v20" class="cu"/>',
   frost: '<path d="M4 18h56"/><path d="M4 30h56" class="cu dash"/><path d="M14 10v14M30 10v18M48 10v30"/>',
   gate: '<path d="M8 8v34"/><rect x="12" y="12" width="42" height="26"/><path d="M12 38L54 12" class="cu"/>'
 };
@@ -102,7 +98,7 @@ export function hide() { visible = false; stop?.(); stop = null; }
 export const where = () => ({ opts: { tool: current || 'home' }, label: current && current !== 'home' ? `Fence Lab · ${TOOLS.find(x => x.id === current).name}` : 'Fence Lab', short: current && current !== 'home' ? TOOLS.find(x => x.id === current).name : 'Lab' });
 export const help = () => { const t = TOOLS.find(x => x.id === current); return t ? { key: 'lab-' + t.id, extra: { title: t.name, steps: t.how, note: 'Tap <b>All tools</b> to see the other tools, or ‹ › to go to the next one.' } } : { key: 'lab' }; };
 
-const RENDER = { dig, build, grade: gradeTool, vinyl, wind, life, wood, frost, gate };
+const RENDER = { dig, build, grade: gradeTool, vinyl, wind, life, frost, gate };
 function select(id, force) {
   if (id !== 'home' && !RENDER[id]) id = 'home';
   if (id === current && !force && (stop || id === 'home')) return;
@@ -453,80 +449,6 @@ function life(body) {
     const host = $('.life-3d', body); host.hidden = false;
     import('./life3d.mjs').then(x => { if (!live) return; $('.l3d-wait', host).remove(); scene = x.createLifeScene(host, { specs: app.live?.specs }); body.__life = scene; update(); })
       .catch(() => { if (!live) return; host.hidden = true; scene = null; });
-  }
-  return () => { live = false; scene?.dispose(); scene = null; };
-}
-
-// ═════════════════════════════════════════════════════════════════
-// 3. WOOD MOVEMENT — USDA Wood Handbook shrinkage
-// ═════════════════════════════════════════════════════════════════
-// Green-to-ovendry shrinkage, flat-sawn (tangential) and quartersawn (radial), %.
-// USDA Forest Products Laboratory, Wood Handbook, Table 4-3. Southern pine uses loblolly,
-// the most common treated pine species.
-const SPECIES = [
-  { id: 'pt', name: 'Treated pine', T: 7.4, R: 4.8, wet: 30, note: 'Treated lumber often leaves the yard soaked, above 30% moisture, so it shrinks the most after it goes up.' },
-  { id: 'wrc', name: 'Western Red Cedar', T: 5.0, R: 2.4, wet: 18, note: 'Cedar shrinks about a third less than pine and is usually drier when it arrives.' },
-  { id: 'nwc', name: 'Northern White Cedar', T: 4.9, R: 2.2, wet: 18, note: 'Shrinks even less than Western Red Cedar as it dries.' }
-];
-const FSP = 30; // fiber saturation point, % (Wood Handbook uses 30 for this estimate)
-export function shrink(sp, width, mcFrom, mcTo, grain = 'T') {
-  const S0 = sp[grain] / 100, a = Math.min(mcFrom, FSP), b = Math.min(mcTo, FSP);
-  return width * S0 * (a - b) / FSP; // inches; positive = shrinks
-}
-const frac16 = v => { const n = Math.round(Math.abs(v) * 16); if (!n) return '0'; const w = Math.floor(n / 16), r = n % 16; let f = ''; if (r) { let a = r, d = 16; while (a % 2 === 0) { a /= 2; d /= 2; } f = `${a}/${d}`; } return (v < 0 ? '−' : '') + [w || '', f].filter(Boolean).join(' ') + '″'; };
-function wood(body) {
-  let sp = SPECIES[0], from = sp.wet, to = 12, width = 5.5;
-  body.innerHTML = `
-    <div class="wood-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the boards in 3D…</div></div>
-    <div class="lab-ctl vs-ctl">
-      ${slider('from', 'Moisture when built', 8, 40, 1, from, '%')}
-      ${slider('to', 'Moisture later (Ohio summer is about 12%)', 6, 30, 1, to, '%')}
-    </div>
-    <div class="lab-grid">
-      <div class="lab-vis wood-vis"><svg class="wood-svg" viewBox="0 0 400 230" aria-label="Pickets seen from above"></svg>
-        <div class="vis-note">Looking down on six pickets. Gap drawn 4× bigger so you can see it.</div></div>
-      <div class="lab-ctl">
-        <div class="lab-label">Wood</div>
-        ${seg('sp', SPECIES.map(s => [s.id, s.name]), sp.id)}
-        <p class="lab-note" id="wdNote"></p>
-        <div class="readouts">
-          <div><b class="mono" id="wdGap"></b><small>each 1×6 picket gets this much narrower, so that much gap opens between boards set side by side</small></div>
-          <div><b class="mono" id="wdLap"></b><small>overlap left on board-on-board, so nothing shows through</small></div>
-          <div><b class="mono" id="wdCup"></b><small>flat-sawn shrinks this many times more than quartersawn, which is what makes boards cup</small></div>
-        </div>
-      </div>
-    </div>
-    <div class="lab-card"><p class="lab-note">This is why GFS builds board-on-board with overlapping boards: a gap opening as the wood dries stays covered. On a butted privacy fence, pine leaves the bigger gaps.</p></div>
-    ${math(`<p><b>Shrinkage below the fiber saturation point</b> (USDA Wood Handbook, Ch. 4): S = S<sub>0</sub> · (M<sub>1</sub> − M<sub>2</sub>) / 30, where S<sub>0</sub> is green-to-ovendry shrinkage and moisture above 30% (free water) causes no shrinking. <span class="mono" id="wdEq"></span></p>
-      <p>S<sub>0</sub> from Wood Handbook Table 4-3: loblolly pine 7.4% flat-sawn, 4.8% quartersawn; Western redcedar 5.0% and 2.4%; Northern white-cedar 4.9% and 2.2%.</p>
-      <p class="src">Fence pickets are mostly flat-sawn, so the flat-sawn number is used. A 1×6 picket is 5½″ wide. The 3D boards are the Executive App's dog-ear privacy and board-on-board models, drawn true size; each board changes width about its middle, where it's nailed. Cedar is drawn with the app's cedar model for both cedars. Board-on-board boards are 5½″ wide, 4″ apart, so each laps its neighbours 1½″. Cupping and twisting aren't drawn.</p>`)}`;
-  const svg = $('.wood-svg', body);
-  let scene = null, live = true;
-  const update = () => {
-    const g = shrink(sp, width, from, to);
-    const r3 = scene?.set({ sp: sp.id, s: g / width });
-    $('#wdLap', body).textContent = r3 ? frac16(r3.bob.lapIn) : '1 1/2″';
-    $('#wdNote', body).textContent = sp.note;
-    $('[data-out=from]', body).textContent = from + '%'; $('[data-out=to]', body).textContent = to + '%';
-    $('#wdGap', body).textContent = g < 0 ? `Swells ${frac16(-g)}` : frac16(g) + (g >= 1 / 32 ? ` (${fmt(g, 2)} in)` : '');
-    $('#wdCup', body).textContent = fmt(sp.T / sp.R, 1) + '×';
-    $('#wdEq', body).textContent = `= ${sp.T}% × (${Math.min(from, FSP)} − ${Math.min(to, FSP)}) / 30 × 5.5 in = ${fmt(g, 3)} in`;
-    const pw = 58, gap = clamp(g * 4 * (pw / 5.5), -3, 40), x0 = 200 - (6 * pw + 5 * gap) / 2;
-    const col = sp.id === 'pt' ? ['#c9b48a', '#a99566'] : sp.id === 'wrc' ? ['#c98a5b', '#9d6340'] : ['#e2cfa6', '#c2ad83'];
-    svg.innerHTML = `<defs><linearGradient id="wg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col[0]}"/><stop offset="1" stop-color="${col[1]}"/></linearGradient></defs>
-      <rect x="40" y="128" width="320" height="16" rx="2" fill="#5a4a33" opacity=".8"/><text x="200" y="164" text-anchor="middle" class="svg-l">RAIL</text>
-      ${Array.from({ length: 6 }, (_, i) => { const x = x0 + i * (pw + gap); const cup = clamp(g, 0, 1) * 10; return `<path d="M${x},${84} Q${x + pw / 2},${84 + cup} ${x + pw},${84} L${x + pw},${124} Q${x + pw / 2},${124 + cup} ${x},${124} Z" fill="url(#wg)" stroke="#3b2f20" stroke-width="1"/>`; }).join('')}
-      ${gap > 2 ? Array.from({ length: 5 }, (_, i) => { const x = x0 + (i + 1) * pw + i * gap; return `<rect x="${x}" y="70" width="${gap}" height="68" fill="#8cc7ff" opacity=".25"/>`; }).join('') : ''}
-      <text x="200" y="48" text-anchor="middle" class="svg-big">${g < 0 ? 'Boards swell ' + esc(frac16(-g)) : esc(frac16(g)) + ' gap'}</text>`;
-  };
-  bindSeg(body, (n, v) => { if (n === 'sp') { sp = SPECIES.find(s => s.id === v); from = sp.wet; $('[name=from]', body).value = from; } update(); });
-  $('[name=from]', body).oninput = e => { from = +e.target.value; update(); };
-  $('[name=to]', body).oninput = e => { to = +e.target.value; update(); };
-  update();
-  if (webglOK()) {
-    const host = $('.wood-3d', body); host.hidden = false; $('.lab-vis', body).hidden = true;
-    import('./wood3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); scene = m.createWoodScene(host, { specs: app.live?.specs }); body.__wood = scene; update(); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.lab-vis', body).hidden = false; scene = null; });
   }
   return () => { live = false; scene?.dispose(); scene = null; };
 }
