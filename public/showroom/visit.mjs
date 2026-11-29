@@ -2,7 +2,7 @@
 // drew on the permit map, and the customer's details. The recap screen sends it all
 // to the customer as a link and saves the customer as a lead in the Executive App
 // (through the website's own lead helper, the same path a quote request takes).
-import { $, $$, esc, icons, toast, cssUrl, pageImg, modal } from './ui.mjs';
+import { $, $$, esc, icons, toast, cssUrl, pageImg, previewImage, modal } from './ui.mjs';
 
 const KEY = 'gfs-showroom-visit', OFFICE = '(419) 214-2107', OFFICE_TEL = '+14192142107';
 let app, D, v = blank(), listeners = new Set(), shared = null;
@@ -78,7 +78,7 @@ export function openRecap(x = null) {
             <div class="rs-acts"><button class="btn sm" data-style="${s.id}">${icons.photos} Details</button>${s.models.length ? `<button class="btn sm" data-bp="${s.id}">${icons.blueprint} Blueprint</button><button class="btn sm blue" data-3d="${s.id}">${icons.cube} 3D</button>` : ''}${ro ? '' : `<button class="iconbtn sm" data-unheart="${s.id}" aria-label="Remove">${icons.close}</button>`}</div></div></div>`; }).join('')}</div>`
           : `<p class="muted">${ro ? 'No styles picked.' : 'Tap the heart on a style to save it here.'}</p>`}</section>
       <section><h3>Brochure pages <span class="mono">${data.pages.length}</span></h3>
-        ${data.pages.length ? `<div class="pages">${data.pages.map(n => `<button data-page="${n}"><span class="th" style="background-image:url('${pageImg(n)}')"></span><small>P.${n} · ${esc(D.page(n).title)}</small></button>`).join('')}</div>`
+        ${data.pages.length ? `<div class="pages">${data.pages.map(n => `<button data-page="${n}">${previewImage(pageImg(n), 110, 'th')}<small>P.${n} · ${esc(D.page(n).title)}</small></button>`).join('')}</div>`
           : `<p class="muted">${ro ? 'No pages picked.' : 'Tap the heart under the brochure to save a page.'}</p>`}</section>
       ${(data.lab || []).length ? `<section><h3>From the Fence Lab <span class="mono">${data.lab.length}</span></h3><div class="lab-list">${data.lab.map(id => `<button class="lab-li" data-lab="${id}">${icons.spark}<span><b>${esc(LAB_NAME[id])}</b><small>${esc(LAB_LINE[id])}</small></span>${icons.next}</button>`).join('')}</div></section>` : ''}
       ${data.fence ? `<section><h3>Your fence</h3><p>${data.fence.ft ? `<b class="mono">${Math.round(data.fence.ft)} ft</b> of fence` : 'Fence layout'}${(data.fence.geometry.gates || []).length ? ` · ${data.fence.geometry.gates.length} gate${data.fence.geometry.gates.length > 1 ? 's' : ''}` : ''}${data.fence.model ? ` · ${esc(data.fence.model)}` : ''}</p>

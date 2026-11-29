@@ -9,6 +9,19 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const asset = p => (!p ? '' : /^https:\/\//.test(p) ? String(p) : '/' + String(p).replace(/^\/+/, ''));
 export const cssUrl = p => `url('${asset(p).replace(/'/g, '%27')}')`;
 export const pageImg = (n, hi = false) => `/assets/brochure/${hi ? 'hires' : 'pages'}/p${String(n).padStart(2, '0')}.webp`;
+// Small brochure and style previews. The reader and zoom keep their original page images.
+export function previewImage(path, cssWidth, className = '') {
+  const original = asset(path);
+  const localImage = /^\/(?:assets\/(?:brochure|img)|images)\//.test(original);
+  const imageService = /^(?:www\.)?ghareebfence\.com$|\.netlify\.app$/.test(location.hostname);
+  let src = original;
+  if (localImage && imageService && navigator.onLine) {
+    const width = Math.ceil(cssWidth * Math.min(devicePixelRatio || 1, 3));
+    src = '/.netlify/images?' + new URLSearchParams({ url: original, w: width, fm: 'webp', q: 75 });
+  }
+  const fallback = src === original ? '' : ` data-preview-original="${esc(original)}"`;
+  return `<img class="${esc(className)}" width="${cssWidth}" src="${esc(src)}"${fallback} alt="" loading="lazy" decoding="async">`;
+}
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export const icons = {

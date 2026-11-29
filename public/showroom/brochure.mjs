@@ -3,7 +3,7 @@
 //  • tap the outer edge to turn, tap a photo to explore it, tap the middle to hide the chrome
 //  • pinch in to zoom (high-res pages swap in), double-tap to zoom to a spot
 //  • pinch out to fly every page into a flowing deck with search
-import { $, $$, esc, clamp, pageImg, icons, spring, tween, ring, fly, tokens, snippet, reduced, toast, cssUrl, asset } from './ui.mjs';
+import { $, $$, esc, clamp, pageImg, previewImage, icons, spring, tween, ring, fly, tokens, snippet, reduced, toast } from './ui.mjs';
 import { initPhotos, openPhotos, execItems } from './photos.mjs';
 import { visit } from './visit.mjs';
 
@@ -65,7 +65,7 @@ export async function init(a, el) {
   els.pager.onclick = e => { const p = e.target.closest('[data-p]')?.dataset.p;
     if (p === 'home') return goHome(); if (p === 'toc') return openToc(); if (p === 'full') return setFull(!full);
     if (p === 'view') { pref = spread ? 1 : 2; layout(); toast(spread ? 'Two pages' : 'One page', 1100); return; }
-    if (p === 'heart') { const n = spread ? (viewPages()[1] || viewPages()[0]) : cur; const on = visit.togglePage(n); toast(on ? `Page ${n} saved to your picks` : 'Removed from your pisit', 1400); paint(); } else if (p === 'all') openOverview(); else if (p) turn(+p); };
+    if (p === 'heart') { const n = spread ? (viewPages()[1] || viewPages()[0]) : cur; const on = visit.togglePage(n); toast(on ? `Page ${n} saved to your picks` : 'Removed from your picks', 1400); paint(); } else if (p === 'all') openOverview(); else if (p) turn(+p); };
   addEventListener('resize', () => { if (root.classList.contains('on')) { layout(); if (overviewOn) { sizeBooklet(); scrollToCard(+centerCard()?.dataset.n || cur, false); } } });
   addEventListener('keydown', e => {
     if (app.mode !== 'brochure' || e.target.matches('input')) return;
@@ -179,7 +179,7 @@ function buildToc() {
   const secs = [];
   for (const p of D.pages) { const s = secs.at(-1); if (s && s.name === p.section) { s.to = p.n; if (s.items.at(-1).title !== p.title) s.items.push(p); } else secs.push({ name: p.section, from: p.n, to: p.n, items: [p] }); }
   els.tocBody.innerHTML = secs.map((s, i) => `<section class="toc-sec" data-from="${s.from}" data-to="${s.to}">
-    <button class="toc-top" data-n="${s.from}"><img loading="lazy" alt="" src="${pageImg(s.from)}"><span><b>${esc(s.name)}</b><small class="mono">${s.from === s.to ? 'Page ' + s.from : 'Pages ' + s.from + '–' + s.to}</small></span></button>
+    <button class="toc-top" data-n="${s.from}">${previewImage(pageImg(s.from), 46)}<span><b>${esc(s.name)}</b><small class="mono">${s.from === s.to ? 'Page ' + s.from : 'Pages ' + s.from + '–' + s.to}</small></span></button>
     <div class="toc-list">${s.items.map(p => `<button data-n="${p.n}"><span>${esc(p.title)}</span><i class="mono">${p.n}</i></button>`).join('')}</div></section>`).join('');
   els.tocBody.onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; const n = +b.dataset.n; closeToc(); if (overviewOn) closeOverview(true); resetZoom(); if (firstOf(n) !== firstOf(cur)) { cur = n; paint(); pop(); } };
   $('.toc-close', root).onclick = closeToc;
@@ -605,9 +605,9 @@ function search(q) {
   const flat = groups.map(g => g[0]);
   const box = document.createElement('div'); box.className = 'results';
   let html = '';
-  if (styles.length) html += `<h4>STYLES</h4>` + styles.map(({ s }) => { const ph = app.photosFor(s.models)[0]; return `<button class="res" data-style="${esc(s.id)}"><span class="th ph" style="background-image:${ph ? cssUrl(ph) : `url('${pageImg(s.pages[0])}')`}"></span><span><b>${esc(s.name)}</b><small>${esc(D.familyById[s.family].name)} · ${esc(s.line)}</small></span><span class="pg">${icons.next}</span></button>`; }).join('');
+  if (styles.length) html += `<h4>STYLES</h4>` + styles.map(({ s }) => { const ph = app.photosFor(s.models)[0]; return `<button class="res" data-style="${esc(s.id)}">${previewImage(ph || pageImg(s.pages[0]), 54, 'th ph')}<span><b>${esc(s.name)}</b><small>${esc(D.familyById[s.family].name)} · ${esc(s.line)}</small></span><span class="pg">${icons.next}</span></button>`; }).join('');
   if (towns.length) html += `<h4>FENCE RULES</h4>` + towns.map(t => `<button class="res" data-town="${esc(t.id)}"><span class="th ph" style="display:grid;place-items:center;background:rgba(61,127,224,.18);color:var(--blue-lt)">${icons.map}</span><span><b>${esc(t.name)}, ${esc(t.state)}</b><small>${t.front != null ? `Front ${t.front} ft · ` : ''}${t.side != null ? `Side/rear ${t.side} ft · ` : ''}${esc(t.permit)}</small></span><span class="pg">MAP</span></button>`).join('');
-  if (pages.length) html += `<h4>${pages.length} BROCHURE PAGE${pages.length > 1 ? 'S' : ''}</h4>` + pages.slice(0, 40).map(({ p }) => `<button class="res" data-n="${p.n}"><span class="th" style="background-image:url('${pageImg(p.n)}')"></span><span><b>${esc(p.title)}</b><small>${snippet(p.text || p.title, flat)}</small></span><span class="pg">P.${p.n}</span></button>`).join('');
+  if (pages.length) html += `<h4>${pages.length} BROCHURE PAGE${pages.length > 1 ? 'S' : ''}</h4>` + pages.slice(0, 40).map(({ p }) => `<button class="res" data-n="${p.n}">${previewImage(pageImg(p.n), 54, 'th')}<span><b>${esc(p.title)}</b><small>${snippet(p.text || p.title, flat)}</small></span><span class="pg">P.${p.n}</span></button>`).join('');
   if (!html) html = `<div class="empty">Nothing in the brochure matches “${esc(q)}”.</div>`;
   else if (pages.length > 1) html = `<button class="btn sm" data-flip style="justify-self:start;margin:4px">${icons.layers} Flip through the ${pages.length} pages</button>` + html;
   box.innerHTML = html; root.querySelector('.overview').append(box);

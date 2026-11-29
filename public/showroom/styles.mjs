@@ -1,7 +1,7 @@
 // Styles mode: swipe through style tiles, grouped by material.
 // Swipe sideways for the next style, up/down (or the chips) for the next material,
 // tap a tile to open it: photos, specs, colors, brochure pages, 3D.
-import { niceModel, $, $$, esc, clamp, asset, cssUrl, pageImg, icons, fly, reduced, toast } from './ui.mjs';
+import { niceModel, $, $$, esc, clamp, asset, cssUrl, pageImg, previewImage, icons, fly, reduced, toast } from './ui.mjs';
 import { openPhotos, initPhotos, execItems } from './photos.mjs';
 import { visit } from './visit.mjs';
 let comparing = false, picks = [];
@@ -186,7 +186,7 @@ async function openDetail(s, tile) {
           ${s.options ? `<div class="panel"><h3>${s.family === 'wood' ? 'Lumber' : 'Options'}</h3><div class="opts">${s.options.map(o => `<span class="chip">${esc(o)}</span>`).join('')}</div></div>` : ''}
           ${s.models.length ? `<div class="panel"><h3>Blueprints <span class="mono" style="font-size:12px;color:var(--mute)">${s.models.length}</span></h3><div class="opts">${s.models.map(m => `<button class="chip" data-bp="${esc(m)}">${icons.blueprint.replace('<svg', '<svg width="14" height="14"')} ${esc(m)}</button>`).join('')}</div></div>` : ''}
           ${s.models.length ? `<div class="panel"><h3>3D models <span class="mono" style="font-size:12px;color:var(--mute)">${s.models.length}</span></h3><div class="opts">${s.models.map(m => `<button class="chip" data-model="${esc(m)}">${icons.cube.replace('<svg', '<svg width="14" height="14"')} ${esc(niceModel(m))}</button>`).join('')}</div></div>` : ''}
-          <div class="panel"><h3>In the brochure</h3><div class="pages">${s.pages.map(n => `<button data-page="${n}"><span class="th" style="background-image:url('${pageImg(n)}')"></span><small>P.${n} · ${esc(D.page(n).title)}</small></button>`).join('')}</div></div>
+          <div class="panel"><h3>In the brochure</h3><div class="pages">${s.pages.map(n => `<button data-page="${n}">${previewImage(pageImg(n), 110, 'th')}<small>P.${n} · ${esc(D.page(n).title)}</small></button>`).join('')}</div></div>
         </div>
       </div>
       ${items.length ? '' : `<div class="panel"><h3>Photos</h3><p style="margin:0;color:var(--dim)">No photos of this style yet. ${s.pages.length ? 'See it on brochure page ' + s.pages[0] + '.' : ''}</p></div>`}

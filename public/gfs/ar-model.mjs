@@ -93,7 +93,7 @@ export async function exportARModel(fence,options={}) {
         material[key]=textures.get(original.uuid);
       }
     }
-    const {USDZExporter}=await import('./vendor/USDZExporter.js');
+    const {USDZExporter}=await import('./vendor/usdzexporter.js');
     const data=await new USDZExporter().parse(model.scene,{quickLookCompatible:true});
     if(data.byteLength>80*1024*1024)throw new Error('This model is too large for phone AR. Export a shorter run.');
     return {blob:new Blob([data],{type:'model/vnd.usdz+zip'}),count:model.count,dimensionsFt:model.dimensionsFt,warnings:model.warnings};

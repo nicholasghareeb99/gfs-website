@@ -8,7 +8,7 @@ import {
   zipSync,
 } from './fflate.module.js';
 
-import { decompress } from './TextureUtils.js';
+import { decompress } from './textureutils.js';
 
 class USDZExporter {
 

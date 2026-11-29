@@ -4652,9 +4652,12 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       const rail = document.createElement('nav');
       rail.id = 'bp-rail'; rail.setAttribute('aria-label', 'Estimate steps'); rail.setAttribute('data-gfs-protected', '');
       rail.innerHTML = RAIL.map(([id, label], i) => '<button type="button" data-step="' + id + '"><span class="bp-rail__n">' + (i + 1) + '</span>' + label + '</button>').join('');
-      rail.addEventListener('click', event => { const button = event.target.closest('button[data-step]'); if (button) el(button.dataset.step)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); });
       first.before(rail);
     }
+    el('bp-rail')?.addEventListener('click', event => {
+      const button = event.target.closest('button[data-step]');
+      if (button) el(button.dataset.step)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
     const range = el('bp-price-range');
     if (range && !el('bp-checklist')) {
       const list = document.createElement('ul');
