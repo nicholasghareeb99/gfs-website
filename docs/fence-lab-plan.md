@@ -392,3 +392,13 @@ about 70 mph by this math.
 footing gives at about 55 mph. 7 ft: GFS to about 103 mph, 4×4 about 61. Gate sag: the SS20 post is
 about 1½ times stiffer than a new 4×4 (Schedule 40 would have been 2½) and doesn't creep; the
 "since it was hung" numbers don't change, because the steel post doesn't creep either way.
+
+## Frost: do driven posts lift? (Nick: "Never seen it lift")
+
+Textbook check (adfreeze 30–60 kPa on steel and concrete, Tsytovich 60–80 kPa; skin friction in firm
+clay about 750 psf below the frost; post weight): a 24 in concrete footing starts to lift at about
+10–15 in of frost, a 36 in one at about 15–21 in. A 4 ft driven 2⅜ in pipe holds through a typical
+winter (about 18 in) and could feel enough pull to move past roughly 20–28 in of frost. Nick has never
+seen a driven post lift, so the Lab keeps GFS steel holding in both winters, and the math note says
+so and gives the reason (a quarter of the side area per foot of a 10 in plug). Penner & Burn (CBD-128):
+a footing below the frost line is not by itself proof against heave, so this rests on field record.
