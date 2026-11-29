@@ -240,7 +240,7 @@ function bindPresentExit() {
 }
 // Everything the 3D Fence Lab needs. Fetched quietly after the app opens, so every Lab tool opens
 // fast and still works in a yard with no signal. The service worker keeps each file as it passes.
-export const LAB3D_FILES = ['lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'wood3d.mjs', 'life3d.mjs',
+export const LAB3D_FILES = ['lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
   'vendor/exec/fence-engine.mjs', 'vendor/exec/real-surfaces.mjs', 'vendor/exec/fence-layers.mjs', 'vendor/exec/model-review.mjs', 'vendor/exec/studio-rendering.mjs', 'vendor/exec/audited-model-corrections.mjs', 'vendor/exec/ranch-model-contract.mjs',
   '/gfs/vendor/three.module.js', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/gfs/audited-model-corrections.mjs', '/gfs/ranch-model-contract.mjs'];
 async function fetchLab() { let ok = true; for (const u of LAB3D_FILES) { try { const url = new URL(u, location.href).href; if (!(await caches.match(url))) { const r = await fetch(url); ok = ok && r.ok; } } catch { ok = false; } } return ok; }

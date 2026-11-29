@@ -140,3 +140,34 @@ function trace(F, x, z, x1, zMax, closed) {
   }
   return pts;
 }
+
+// How far a fence leans once its footings have reached the ground's limit. The ground does not let go
+// of a footing: past its limit it keeps pushing back about as hard (Broms' ultimate resistance) while
+// the footing turns in place, about a point 0.7 of the way down, shoving soil up on the downwind side
+// and opening a gap on the upwind side. As the fence leans, the wind catches less of it (cos²θ) and
+// its own weight pulls it further over (sin θ). It stops where wind and weight together fall back to
+// what the ground holds:  r·cos²θ + c·sin θ = 1,  r = (gust / gust at the limit)², c = the panel's
+// weight about the ground line over the ground's limit. It stays leaning once the gust has passed.
+export const PIVOT = .7;
+// Steel is different from soil in one way: once a pipe has yielded all the way through it gets
+// somewhat stronger as it bends (strain hardening). GFS line posts are SS20 (ASTM A1011 steel, 50 ksi
+// yield, at least 65 ksi tensile). At 2⅜ in with a 0.095 in wall (D/t 25, inside the compact limit
+// 0.07·E/Fy ≈ 41) the pipe can reach its full plastic moment; we take it to about 1.2 times that by
+// 15° of turn. Soil gets no stronger (harden 0).
+export const STEEL_HARDEN = .2, HARDEN_BY = 15 * Math.PI / 180;
+export function footingLean(r, c, harden = 0) {
+  if (r <= 1) return 0;
+  let lo = 0, hi = Math.PI / 2;
+  for (let i = 0; i < 50; i++) { const m = (lo + hi) / 2; if (r * Math.cos(m) ** 2 + c * Math.sin(m) - (1 + harden * Math.min(1, m / HARDEN_BY)) > 0) lo = m; else hi = m; }
+  return lo;
+}
+// What one section weighs, kg, for an 8 ft section 6 ft tall of each style (scaled by height and
+// post spacing). Treated pine about 35 lb/cu ft; aluminum and chain link from typical catalog weights.
+export const PANEL_KG = { privacy: 62, shadowbox: 80, lattice: 58, picket: 32, split: 28, alu: 18, chain: 12 };
+// How far a fence leans, radians, at gust V when its posts give at gust Vf with lbAtLimit of push each
+// (arm: how high the push acts, ft). mode 'tips' (soil) or 'bends' (steel); 'snaps' goes down instead.
+export function leanAt({ V, Vf, lbAtLimit, armFt, h, bay, style, mode }) {
+  if (V <= Vf || mode === 'snaps') return 0;
+  const kg = (PANEL_KG[style] ?? 60) * (h / 6) * (bay / 8), c = kg * 9.81 * h * .3048 / 2 / (lbAtLimit * 4.448 * armFt * .3048);
+  return footingLean((V / Vf) ** 2, c, mode === 'bends' ? STEEL_HARDEN : 0);
+}

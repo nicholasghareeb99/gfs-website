@@ -11,8 +11,8 @@
 //    pulled lengthwise. The NDS (National Design Specification for Wood Construction) gives smooth
 //    nails a quarter of their hold in wood that dries out after it's built, and two-thirds again when
 //    toe-nailed; when a gate asks more of them than that, this treats the brace as letting go over the
-//    first three years. As treated pine dries, its rails shrink across the grain (USDA Wood Handbook, loblolly pine,
-//    the same numbers as the Wood movement tool), so the pockets a wood brace is cut to fit open up
+//    first three years. As treated pine dries, its rails shrink across the grain (USDA Wood Handbook, loblolly pine),
+//    so the pockets a wood brace is cut to fit open up
 //    a little, and the gate drops that much before the brace bears again;
 //  • the hinge post bending under the pull of the top hinge (beam formulas; wood also creeps);
 //  • frost lifting posts set in concrete, from the Frost & posts model (Toledo clay, typical winters).
@@ -41,10 +41,10 @@ export const NAILS = { picket: { dIn: .092, perJoint: 2, spread: .54 }, frame: {
 // toe-nailed ×⅔, wet-then-dry ×¼, permanent load ×0.9
 export const NDS = { G: .55, toe: 2 / 3, wetDry: .25, permanent: .9 };
 export const braceHoldLb = () => { const f = NAILS.frame; return NAILS.braceEnd * 1380 * NDS.G ** 2.5 * f.dIn * f.penIn * NDS.toe * NDS.wetDry * NDS.permanent; };
-// posts: a 4×4 (3½ in square) and GFS's 3 in gate post, a 2⅞ in steel pipe (Schedule 40 wall, .203 in)
+// posts: a 4×4 (3½ in square) and GFS's 3 in gate post, a 2⅞ in SS20 steel pipe (0.110 in wall, 50,000 psi)
 export const POSTS = {
   wood: { id: 'wood', name: '4×4 wood post in concrete', EI: PINE.E * 3.5 ** 4 / 12, creep: true, set: { depthIn: 30, postBotIn: 24, holeIn: 10 } },
-  steel: { id: 'steel', name: 'GFS 3 in steel post, driven 4 ft', EI: STEEL.E * Math.PI / 64 * (2.875 ** 4 - 2.469 ** 4), creep: false, set: null }
+  steel: { id: 'steel', name: 'GFS 3 in steel post, driven 4 ft', EI: STEEL.E * Math.PI / 64 * (2.875 ** 4 - 2.655 ** 4), creep: false, set: null }
 };
 export const BRACES = [['none', 'No brace'], ['wrong', 'Brace the wrong way'], ['right', 'Brace the right way'], ['steel', 'GFS steel frame']];
 // GFS's welded frame is 1½ in square steel tube (brochure p. 23); the wall is taken as 16 gauge (.065 in)
@@ -52,6 +52,13 @@ export const TUBE = { sizeIn: 1.5, wallIn: .065 };
 export const tubeArea = (b = TUBE.sizeIn, t = TUBE.wallIn) => b * b - (b - 2 * t) ** 2;
 // frost: the hinge post and the latch post heave a little differently (wetter clay at one)
 export const WET = { hinge: .6, latch: 1 };
+// The latch (Nationwide standard post latch, sizes from the maker's drawing): the striker rod on the
+// gate is 0.71 in round, and it comes into the receiver on the post over a lip that sits about 0.6 in
+// below the middle of the hook. So the rod can be about ¼ in low and still go straight in. Lower than
+// that the round rod strikes the lip and has to ride up over it, which it can do until its centre is
+// level with the lip, 0.6 in low. Past that it hits the lip square, and the gate won't latch.
+// The drawing doesn't dimension the lip; 0.6 in is scaled off it and is good to about 1/16 in.
+export const LATCH = { rodIn: .71, lipIn: .6, cleanIn: .6 - .71 / 2, maxIn: .6 };
 
 // creep with time: grows with the log of time and reaches k_def at 50 years
 export const creep = (y, k = K_DEF) => 1 + k * Math.log(1 + Math.max(0, y)) / Math.log(51);
@@ -121,7 +128,7 @@ export function sag(g, o) {
 
 // The app's 6 ft no-dig gate measured into the shape sag() takes, without building it in 3D (used
 // where 3D isn't available, and by the tests): a leaf 2 in narrower than the opening, rails at 7.8,
-// 36 and 66¾ in, 5½ in pickets from 2½ to 74½ in, a hinge at each rail, a brace cut between rails.
+// 36 and 66¾ in, 5½ in pickets from 2½ to 74½ in, a hinge at the bottom and top rails, a brace cut between rails.
 export function gateGeom(wFt, brace = 'right') {
   const leaf = wFt * 12 - 2, run = leaf - 1.2, n = Math.ceil(run / 5.61 - .05), pickets = Array.from({ length: n }, (_, i) => i < n - 1 ? 5.45 : clamp(run - (n - 1) * 5.61, 1, 5.45));
   const steel = brace === 'steel', rails = [7.8, 36, 66.75];
@@ -129,5 +136,5 @@ export function gateGeom(wFt, brace = 'right') {
   const len = Math.hypot(line.x1 - line.x0, line.y1 - line.y0);
   let woodIn3 = pickets.reduce((s, w) => s + w * 72 * .62, 0) + (steel ? 0 : 3 * leaf * 5.25 + 2 * 5.25 * 51.95 + (brace === 'none' ? 0 : 5.25 * (len - 6)));
   const lb = woodIn3 * PINE.lbPerFt3 / 1728 + 4 + (steel ? tubeArea() * (2 * leaf + 2 * 57.45 + len) / 1728 * STEEL.lbPerFt3 : 0);
-  return { weightLb: lb, cgXIn: leaf / 2 + .5, latchXIn: leaf + .5, rails, railHIn: 3.5, pickets, hingeYs: [7.75, 36, 66.75], brace: line, braceLenIn: len, bottomIn: 2.5 };
+  return { weightLb: lb, cgXIn: leaf / 2 + .5, latchXIn: leaf + .5, rails, railHIn: 3.5, pickets, hingeYs: [7.75, 66.75], brace: line, braceLenIn: len, bottomIn: 2.5 };
 }
