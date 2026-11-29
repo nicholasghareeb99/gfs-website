@@ -39,8 +39,8 @@ test('wind: a typical 4×4 two feet deep gives in the ground first; steel driven
   const arm = .55 * 6, store = postLimit(WPOSTS.store, arm), gfs = postLimit(WPOSTS.gfs, arm);
   assert.equal(store.mode, 'tips'); assert.equal(gfs.mode, 'bends');
   near(store.lb, 320, 15);                                   // Broms, 10 in footing 2 ft deep, 1,500 psf ground
-  near(gfs.lb, 515, 15);                                     // 2⅜ in Schedule 40 at 30 ksi, plastic section
-  near(WPOSTS.gfs.breakLbFt, 30000 * 0.761 / 12, 5);         // Z = (D³ − d³) / 6 = 0.761 in³
+  near(gfs.lb, 556, 15);                                     // 2⅜ in SS20 (0.095 in wall) at 50 ksi, plastic section
+  near(WPOSTS.gfs.breakLbFt, 50000 * 0.494 / 12, 5);         // SS20: Z = (D³ − d³) / 6 = 0.494 in³
   // check the ground balance by hand at the tipping load: P (e + 1.5b + f/2) = 2.25 su b g²
   { const b = 10 / 12, P = store.lb, f = P / (9 * 1500 * b), g = 2 - 1.5 * b - f; near(P * (arm + 1.5 * b + f / 2), 2.25 * 1500 * b * g * g, 1); }
   // the same post with half its wood gone at the soil line snaps before it tips, in a much lighter wind
@@ -49,7 +49,7 @@ test('wind: a typical 4×4 two feet deep gives in the ground first; steel driven
   { const v = failGust({ h: 6, exposure: 'B', style: solid }, WPOSTS.rot).V; assert.ok(v > 50 && v < 62, String(v)); }   // about a severe-thunderstorm gust
   // 6 ft solid privacy among houses: the typical post goes over in a derecho, the steel post stands
   const o = { h: 6, exposure: 'B', style: solid }, s = failGust(o, WPOSTS.store), g = failGust(o, WPOSTS.gfs);
-  assert.ok(s.V > 62 && s.V < 78, String(s.V)); assert.ok(g.V > 82 && g.V < 95, String(g.V));
+  assert.ok(s.V > 62 && s.V < 78, String(s.V)); assert.ok(g.V > 88 && g.V < 96, String(g.V));
   // the push at the failing gust is the limit
   near(windLoad({ ...o, V: g.V }).perPost, g.lb, .5);
   // open country pushes harder, so both go sooner; a deeper, stronger post never goes first
@@ -207,11 +207,11 @@ test('vinyl bend: the beam numbers behind Vinyl walls', async () => {
   const exact = loads.reduce((s, { y, lb }) => s + lb * y * y * (3 * K.postTop - y) / (6 * EI), 0);
   const r = P.bends(533);
   assert.ok(Math.abs(r.big.top / exact - 1) < .001, `${r.big.top} vs ${exact}`);
-  // what the Lab shows at 90 mph: big-box about 9.3 in, GFS about 1.8 in; the steel carries about 4/5 at the ground
-  near(r.big.top, 9.3, .05); near(r.gfs.top, 1.85, .05);
-  assert.ok(r.gfs.steelShare > .78 && r.gfs.steelShare < .84, r.gfs.steelShare);
-  // the slider stops at 90 mph, where the big-box vinyl is still under its yield stress and the steel well under 35 ksi
-  assert.ok(r.big.vinylPsi < P.PVC.yieldPsi, r.big.vinylPsi); assert.ok(r.gfs.steelPsi < 35000, r.gfs.steelPsi);
+  // what the Lab shows at 90 mph: big-box about 9.3 in, GFS (vinyl over SS20) about 2.4 in; the steel carries about 3/4 at the ground, still under its 50 ksi yield
+  near(r.big.top, 9.3, .05); near(r.gfs.top, 2.41, .05);
+  assert.ok(r.gfs.steelShare > .72 && r.gfs.steelShare < .77, r.gfs.steelShare); assert.ok(r.gfs.steelPsi < 50000, r.gfs.steelPsi);
+  // the slider stops at 90 mph, where the big-box vinyl is still under its yield stress and the SS20 steel under its 50 ksi yield
+  assert.ok(r.big.vinylPsi < P.PVC.yieldPsi, r.big.vinylPsi); assert.ok(r.gfs.steelPsi < 50000, r.gfs.steelPsi);
   // the GFS post bends less at every height
   for (let y = 6; y <= K.postTop; y += 6) assert.ok(r.gfs.at(y) < r.big.at(y), `at ${y} in`);
 });

@@ -10,7 +10,7 @@
 // Rigid PVC: modulus about 2,700 MPa (392,000 psi) in bending, about 50 MPa (7,250 psi) at yield in
 // tension (typical rigid PVC data). The footing and the ground are taken as not moving, for both.
 export const PVC = { E: 2700 / .0068948, yieldPsi: 50 / .0068948 };
-export const STEEL = { E: 29e6, od: 2.375, wall: .154, upIn: 48 };
+export const STEEL = { E: 29e6, od: 2.375, wall: .095, upIn: 48 };      // GFS line post: 2⅜ in SS20 fence pipe
 export const tube = (b, t) => { const i = b - 2 * t; return { A: b * b - i * i, I: (b ** 4 - i ** 4) / 12 }; };
 export const pipeI = (od, t) => Math.PI / 64 * (od ** 4 - (od - 2 * t) ** 4);
 export const POSTS = {

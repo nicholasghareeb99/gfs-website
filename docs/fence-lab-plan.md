@@ -119,7 +119,7 @@ Next, in order of how much they change the picture:
   (about 70 mph for 6 ft privacy among houses); GFS steel driven 4 ft holds until the pipe bends
   (about 90 mph). Past its limit the 3D fence goes down, or bends over. Method and assumptions
   are in the tool's math section and in `lab.mjs` above `postLimit()`.
-  **Assumed, to confirm with Nick:** the line post is 2⅜ in Schedule 40 pipe at 30,000 psi yield
+  **Confirmed by Nick:** the line post is 2⅜ in SS20 pipe (0.095 in wall, 50,000 psi yield); earlier assumption was Schedule 40 at 30,000 psi
   (the minimum for regular-grade fence pipe). If GFS buys high-strength pipe (50,000 psi) the
   steel limit is higher, about 105 to 115 mph. Ground strength is taken as 1,500 psf (firm).
   The wood box and the flat 2×4 are not counted as adding strength.
@@ -206,7 +206,7 @@ Still open:
 - No-post-is-frost-proof: the Frost tool holds a 4 ft driven post at zero lift in every winter (the
   building-code rule: bottom below the frost line). The tool now says in words that no post is
   frost-proof in every yard. If GFS has ever had a driven post lift, the tool should show it.
-- Steel wall thickness (Schedule 40) for line and gate posts is assumed, not confirmed by Nick.
+- Line posts: SS20 confirmed by Nick. Gate post wall (Schedule 40) still assumed.
 
 ## Phones (2026-11-28)
 
@@ -373,3 +373,13 @@ yield; a stocky 2⅜ Sch 40 pipe, D/t ≈ 15, carries about 1.3 × its plastic m
 leaning, pipe and box in one piece. The 4×4 in concrete: 35° at 75, 49° at 90, 60° at 115.
 Section weights per style are in `PANEL_KG`. Open question for Nick: what yield grade the line posts
 are (a 40 ksi pipe would hold to about 100 mph).
+
+## Nick: line posts are SS20 pipe
+
+SS20 (Allied Flo-Coat): 2⅜ in OD, 0.095 in wall, 50,000 psi minimum yield, cold-formed from ASTM A1011
+steel. Plastic modulus (2.375³ − 2.185³)/6 = 0.494 in³ → 24,700 lb·in, about 8% more than the
+Schedule 40 at 30 ksi we had assumed. Hardening taken as 1.2 × by 15° (was 1.3: SS20 has less margin
+between yield and tensile). 6 ft privacy among houses: holds straight to about 92 mph (was 88); leans
+13° at 100, 34° at 115. Vinyl insert stiffness uses the SS20 wall too (I = 0.443 in⁴, was 0.666).
+Open: does GFS use bigger pipe for 7–8 ft privacy? On 2⅜ in SS20 an 8 ft privacy fence gives at
+about 70 mph by this math.

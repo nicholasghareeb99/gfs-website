@@ -150,10 +150,11 @@ function trace(F, x, z, x1, zMax, closed) {
 // weight about the ground line over the ground's limit. It stays leaning once the gust has passed.
 export const PIVOT = .7;
 // Steel is different from soil in one way: once a pipe has yielded all the way through it gets
-// stronger as it bends (strain hardening). Fence pipe (ASTM F1083) has at least 48 ksi tensile strength
-// for 30 ksi yield, and a stocky pipe like 2⅜ Schedule 40 (D/t about 15) carries roughly 1.3 times its
-// plastic moment once it has turned about 15°. Soil gets no stronger (harden 0).
-export const STEEL_HARDEN = .3, HARDEN_BY = 15 * Math.PI / 180;
+// somewhat stronger as it bends (strain hardening). GFS line posts are SS20 (ASTM A1011 steel, 50 ksi
+// yield, at least 65 ksi tensile). At 2⅜ in with a 0.095 in wall (D/t 25, inside the compact limit
+// 0.07·E/Fy ≈ 41) the pipe can reach its full plastic moment; we take it to about 1.2 times that by
+// 15° of turn. Soil gets no stronger (harden 0).
+export const STEEL_HARDEN = .2, HARDEN_BY = 15 * Math.PI / 180;
 export function footingLean(r, c, harden = 0) {
   if (r <= 1) return 0;
   let lo = 0, hi = Math.PI / 2;
