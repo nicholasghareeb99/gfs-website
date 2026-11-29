@@ -12,8 +12,15 @@ test('AR file: the customer taps the gate to open and close it, and a tile to fl
   assert.match(exp, /TAP TO FLIP/);
   assert.match(exp, /TAP TO MOVE/);
   // every gate gets a state per hinge post (single gates: two), swing (two) and open/shut (two)
-  assert.match(exp, /for \(const k of K\) for \(const d of \[0, 1\]\) for \(const o of \[0, 1\]\)/);
+  assert.match(exp, /for \(const k of K\) for \(const d of \[0, 1\]\) \{\n\s*if \(k !== start\[0\][^]*?for \(const o of \[0, 1\]\)/);
   assert.match(exp, /const single = gs\.length === 1 && gs\[0\]\.single, K = single \? \[0, 1\] : \[0\]/);
+  // hardware goes to the face the gate swings to; a gate on the other post is mirrored, and USDZ
+  // can't mirror with a transform, so mirrored parts use a mirrored copy of their shape
+  assert.match(exp, /leafHw: leaf\.children\.filter\(isHardware\)/);
+  assert.match(exp, /postHw: o\.children\.filter\(isHardware\)/);
+  assert.match(exp, /function mirroredGeometry/);
+  assert.match(exp, /m\.determinant\(\) < 0 \? \{ block: pt\.twin/);
+  assert.match(exp, /Gate\$\{u\}_Posts\$\{key\}/);
   // a double gate's two leaves work together
   assert.match(exp, /open, close and flip together, as one gate/);
   // the old looping swing is gone

@@ -4,7 +4,8 @@
 // /x3d/gfs/ar-model.mjs); this adds the gates' behaviour. Quick Look runs Apple's "preliminary" USD
 // behaviours (a tap trigger plus show, hide and move actions) but keeps no variables, so each gate is
 // drawn once per state (hinge post × swing × open or shut) and a tap hides one copy and shows the next,
-// while the hinges turn. The copies share one geometry file, so the file barely grows.
+// while the hinges turn. The copies share their geometry files, so the file stays small. A part shown
+// mirrored (hardware on the other face, a gate on the other post) uses a mirrored copy of its shape.
 import * as T from '/x3d/gfs/vendor/three.module.js';
 import { prepareARModel } from '/x3d/gfs/ar-model.mjs';
 import { withCompleteFence } from '/x3d/gfs/fence-layers.mjs';
@@ -15,8 +16,9 @@ export const OPEN_DEG = 85;                 // how far a gate opens, in the prev
 const TURN_S = 1.2;                         // seconds a gate takes to open or close in AR
 
 // Every gate leaf in the model: the group that turns (its hinge pin), which way it opens, and the gate
-// it belongs to (both leaves of a double gate share one). What a leaf looked like when first seen is
-// kept on it, so flipping the swing or the hinge side can always be undone exactly.
+// it belongs to (both leaves of a double gate share one). What a leaf and its hardware looked like when
+// first seen is kept on it, so flipping the swing or the hinge side can always be undone exactly.
+const isHardware = m => m.isMesh && Object.keys(m.userData || {}).some(k => /^hardware/.test(k));
 export function gateLeaves(fence) {
   const out = [];
   fence?.traverse(o => {
@@ -32,23 +34,27 @@ export function gateLeaves(fence) {
         const box = new T.Box3().setFromObject(leaf);
         if (box.isEmpty()) continue;
         const mid = box.getCenter(new T.Vector3()), cx = pivot.worldToLocal(mid.clone()).x, pz = pivot.position.z;
-        const at = pivot.parent.worldToLocal(mid.clone());
+        const at = o.worldToLocal(mid.clone());
         // Across the opening, the middle of the leaf's body: the parts that span it (rails, frame), not
-        // the hinges and latch that stick out past one end. A single gate turned end for end about this
-        // line lands on the other post, the same distance in.
-        const toGate = pivot.parent.matrixWorld.clone().invert(), spans = [];
-        leaf.traverse(m => { if (!m.isMesh || m.isInstancedMesh || !m.geometry) return; m.geometry.boundingBox || m.geometry.computeBoundingBox(); spans.push(m.geometry.boundingBox.clone().applyMatrix4(toGate.clone().multiply(m.matrixWorld))); });
+        // the hinges and latch that stick out past one end. A single gate mirrored across this line
+        // lands on the other post, the same distance in.
+        const toGate = o.matrixWorld.clone().invert(), spans = [];
+        leaf.traverse(m => { if (!m.isMesh || m.isInstancedMesh || !m.geometry || isHardware(m)) return; m.geometry.boundingBox || m.geometry.computeBoundingBox(); spans.push(m.geometry.boundingBox.clone().applyMatrix4(toGate.clone().multiply(m.matrixWorld))); });
         const widest = Math.max(0, ...spans.map(b => b.max.x - b.min.x)), body = new T.Box3();
         for (const b of spans) if (b.max.x - b.min.x >= .6 * widest) body.union(b);
         if (!body.isEmpty()) at.x = (body.min.x + body.max.x) / 2;
         u.gfsHinge = {
           sign: -(Math.sign(pz) || 1) * (Math.sign(cx) || 1), rest: pivot.rotation.y, reach: Math.abs(cx),
           pivot: pivot.position.clone(), leaf: leaf.matrix.clone(),
-          mid: at   // in the gate's frame: x the middle of the leaf's body, z the middle of its thickness
+          mid: at,   // in the gate's frame: x the middle of the leaf's body, z the middle of its thickness
+          // hardware on the leaf (hinge straps, latch) and on the posts (hinge pins, keeper): it goes on
+          // the side the gate swings to
+          leafHw: leaf.children.filter(isHardware).map(m => [m, m.matrix.clone()]),
+          postHw: o.children.filter(isHardware).map(m => [m, m.matrix.clone()])
         };
       }
-      const h = u.gfsHinge;
-      out.push({ pivot, leaf, unit: o, sign: u.gfsFlip ? -h.sign : h.sign, rest: h.rest, flip: !!u.gfsFlip, side: !!u.gfsSide, single: true });
+      const h = u.gfsHinge, side = !!u.gfsSide, flip = !!u.gfsFlip;
+      out.push({ pivot, leaf, unit: o, sign: h.sign * (side ? -1 : 1) * (flip ? -1 : 1), rest: side ? -h.rest : h.rest, flip, side, single: true });
     }
   });
   // Each leaf hangs from its own post. The two leaves of a double gate face each other across one
@@ -69,29 +75,34 @@ export function gateLeaves(fence) {
 export function setGates(leaves, f) {
   for (const g of leaves) g.pivot.rotation.y = g.rest + g.sign * f * OPEN_DEG * Math.PI / 180;
 }
+// A mirror across a plane of the gate's frame: x = at (the middle of the opening) or z = at (the
+// middle of the leaf's thickness).
+const mirror = (axis, at) => {
+  const t = axis === 'x' ? [at, 0, 0] : [0, 0, at], s = axis === 'x' ? [-1, 1, 1] : [1, 1, -1];
+  return new T.Matrix4().makeTranslation(...t).multiply(new T.Matrix4().makeScale(...s)).multiply(new T.Matrix4().makeTranslation(-t[0], 0, -t[2]));
+};
 // How the gates hang, with them shut:
-//   side: a single gate moves to the other post. The leaf is turned end for end about its own middle,
-//         so its hinges and latch trade places (a double gate already has a hinge on each post).
-//   flip: the gate swings the other way. Its hinges move to the other face of the leaf (the pin's
-//         offset from the middle of the leaf's thickness is mirrored).
-// Either way the leaf is placed back so the shut gate fills the same opening.
+//   flip: the gate swings the other way. The hinges, latch and keeper move to the other face (mirrored
+//         across the middle of the leaf's thickness); the leaf itself stays as it is.
+//   side: a single gate hangs from the other post: the leaf and its hardware are mirrored across the
+//         middle of the opening, so the frame stays on its face and the brace still runs up from the
+//         hinge side. (A double gate already has a hinge on each post.)
 export function setHang(leaves, { flip = false, side = false } = {}) {
-  const Y = new T.Vector3(0, 1, 0);
+  const set = (o, m) => { m.decompose(o.position, o.quaternion, o.scale); };
   for (const g of leaves) {
     const h = g.pivot.userData.gfsHinge; if (!h) continue;
-    const swap = !!side && g.single, rest = new T.Matrix4().makeRotationY(h.rest);
-    // the shut leaf in the gate's frame, as first seen
-    let M = new T.Matrix4().makeTranslation(h.pivot.x, h.pivot.y, h.pivot.z).multiply(rest).multiply(h.leaf);
-    const pin = h.pivot.clone();
-    if (swap) {
-      const turn = new T.Matrix4().makeTranslation(h.mid.x, 0, h.mid.z).multiply(new T.Matrix4().makeRotationAxis(Y, Math.PI)).multiply(new T.Matrix4().makeTranslation(-h.mid.x, 0, -h.mid.z));
-      M = turn.multiply(M); pin.applyMatrix4(turn);
-    }
-    if (flip) pin.z = 2 * h.mid.z - pin.z;
-    g.pivot.position.copy(pin); g.pivot.rotation.y = h.rest;
-    new T.Matrix4().makeTranslation(pin.x, pin.y, pin.z).multiply(rest).invert().multiply(M).decompose(g.leaf.position, g.leaf.quaternion, g.leaf.scale);
-    g.pivot.userData.gfsFlip = !!flip; g.pivot.userData.gfsSide = swap;
-    g.sign = flip ? -h.sign : h.sign; g.flip = !!flip; g.side = swap;
+    const swap = !!side && g.single, f = !!flip;
+    const X = swap ? mirror('x', h.mid.x) : new T.Matrix4(), Z = f ? mirror('z', h.mid.z) : new T.Matrix4();
+    const leafAt = X.clone().multiply(new T.Matrix4().makeTranslation(h.pivot.x, h.pivot.y, h.pivot.z)).multiply(new T.Matrix4().makeRotationY(h.rest)).multiply(h.leaf);
+    const pin = h.pivot.clone().applyMatrix4(X).applyMatrix4(Z), rest = swap ? -h.rest : h.rest;
+    g.pivot.position.copy(pin); g.pivot.rotation.y = rest;
+    set(g.leaf, new T.Matrix4().makeTranslation(pin.x, pin.y, pin.z).multiply(new T.Matrix4().makeRotationY(rest)).invert().multiply(leafAt));
+    // the leaf's hardware: to the other face (in the gate's frame, then back into the leaf's)
+    const toFace = leafAt.clone().invert().multiply(Z).multiply(leafAt);
+    for (const [m, m0] of h.leafHw) set(m, toFace.clone().multiply(m0));
+    for (const [m, m0] of h.postHw) set(m, X.clone().multiply(Z).multiply(m0));
+    g.pivot.userData.gfsFlip = f; g.pivot.userData.gfsSide = swap;
+    g.rest = rest; g.sign = h.sign * (swap ? -1 : 1) * (f ? -1 : 1); g.flip = f; g.side = swap;
   }
 }
 
@@ -193,6 +204,25 @@ function cutBlock(text, id) {
 // A copy of an object's block under a new name and transform.
 const copyBlock = (block, name, m) => block.replace(/^def Xform "Object_\d+" \(/, `def Xform "${name}" (`).replace(/matrix4d xformOp:transform = [^\n]*/, `matrix4d xformOp:transform = ${usdMatrix(m)}`);
 
+// A copy of a geometry turned inside out across x = 0, for a part that has to be shown mirrored:
+// USDZ files can't mirror a part with its transform, so the mirror is built into the shape.
+function mirroredGeometry(geo, cache) {
+  if (cache.has(geo.uuid)) return cache.get(geo.uuid);
+  const g = geo.clone();
+  for (const name of ['position', 'normal', 'tangent']) {
+    const a = g.getAttribute(name); if (!a) continue;
+    for (let i = 0; i < a.count; i++) { a.setX(i, -a.getX(i)); if (name === 'tangent' && a.itemSize === 4) a.setW(i, -a.getW(i)); }
+  }
+  // the faces still have to point out: turn every triangle the other way round
+  if (g.index) { const ix = g.index; for (let i = 0; i + 2 < ix.count; i += 3) { const b = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, b); } }
+  else for (const name in g.attributes) {
+    const a = g.attributes[name], n = a.itemSize;
+    for (let i = 0; i + 2 < a.count; i += 3) for (let c = 0; c < n; c++) { const b = a.getComponent(i + 1, c); a.setComponent(i + 1, c, a.getComponent(i + 2, c)); a.setComponent(i + 2, c, b); }
+  }
+  cache.set(geo.uuid, g); return g;
+}
+const FLIP_X = new T.Matrix4().makeScale(-1, 1, 1);
+
 /**
  * How the gates start in AR: open, flip (swinging the other way), side (single gates hinged on the
  * other post). Returns { blob, count, dimensionsFt, gates, interactive }.
@@ -201,33 +231,33 @@ export async function exportFenceAR(fence, { open = false, flip = false, side = 
   const leaves = gateLeaves(fence), current = () => { if (!isCurrent()) throw new DOMException('AR preparation canceled.', 'AbortError'); };
   const { USDZExporter } = await import('/x3d/gfs/vendor/USDZExporter.js'); current();
   const before = leaves.map(g => ({ y: g.pivot.rotation.y, flip: g.flip, side: g.side }));
-  // Export with every gate shut and hung the usual way. Each gate's hinges, for every way it can
-  // hang, are read here too, in the fence's own coordinates.
+  // Export with every gate shut and hung the usual way. For every way each gate can hang, its hinges
+  // and where each of its parts goes are read here too, in the fence's own coordinates.
   setGates(leaves, 0); setHang(leaves); fence.updateMatrixWorld(true);
   const assertSame = captureGateModelReview(fence);
-  let model, owner = [], originals = [];
-  const hangs = new Map();
+  let model, owner = [], originals = [], sources = [];
+  const hangs = new Map(), placed = new Map();   // placed: source part → { '00': its matrix, '01': … }
   try {
     model = withCompleteFence(fence, () => {
       const m = prepareARModel(fence);
-      const pivots = new Set(leaves.map(g => g.pivot));
+      const pivots = new Set(leaves.map(g => g.pivot)), gates = new Set(leaves.map(g => g.pivot.parent));
       fence.traverseVisible(o => {
         if (!o.isMesh) return;
-        let p = o.parent; while (p && !pivots.has(p)) p = p.parent;
-        for (let i = 0, n = o.isInstancedMesh ? o.count : 1; i < n; i++) { owner.push(p || null); originals.push(o.isInstancedMesh ? null : o.matrixWorld.clone()); }
+        // which gate part it is: on a leaf (it turns with the hinge) or on a gate's posts (it stays)
+        let p = o.parent; while (p && !pivots.has(p) && !gates.has(p)) p = p.parent;
+        for (let i = 0, n = o.isInstancedMesh ? o.count : 1; i < n; i++) { owner.push(p || null); sources.push(o); originals.push(o.isInstancedMesh ? null : o.matrixWorld.clone()); }
       });
       return m;
     });
     for (const g of leaves) {
-      const ways = {};
+      const ways = {}, mine = [...new Set(sources.filter((s, i) => owner[i] === g.pivot || owner[i] === g.pivot.parent))];
       for (const k of g.single ? [0, 1] : [0]) for (const d of [0, 1]) {
+        const key = `${k}${d}`;
         setHang([g], { side: !!k, flip: !!d }); setGates([g], 0); fence.updateMatrixWorld(true);
         const shut = g.pivot.matrixWorld.clone();
-        const way = { shut, pin: new T.Vector3().setFromMatrixPosition(shut), leaf: g.leaf.matrixWorld.clone(), middle: new T.Box3().setFromObject(g.leaf).getCenter(new T.Vector3()) };
-        // along: the fence line at the gate, level, in the fence's own coordinates
-        way.along = new T.Vector3(1, 0, 0).transformDirection(g.unit.matrixWorld);
-        setGates([g], 1); fence.updateMatrixWorld(true); way.open = g.pivot.matrixWorld.clone(); setGates([g], 0);
-        ways[`${k}${d}`] = way;
+        ways[key] = { shut, pin: new T.Vector3().setFromMatrixPosition(shut), middle: new T.Box3().setFromObject(g.leaf).getCenter(new T.Vector3()), along: new T.Vector3(1, 0, 0).transformDirection(g.unit.matrixWorld) };
+        for (const s of mine) { if (!placed.has(s)) placed.set(s, {}); placed.get(s)[key] = s.matrixWorld.clone(); }
+        setGates([g], 1); fence.updateMatrixWorld(true); ways[key].open = g.pivot.matrixWorld.clone(); setGates([g], 0);
       }
       hangs.set(g.pivot, ways);
     }
@@ -236,14 +266,22 @@ export async function exportFenceAR(fence, { open = false, flip = false, side = 
     fence.updateMatrixWorld(true);
   }
   const textures = ownTextures(model.scene);
-  const tiles = [];
+  const extras = [], twinGeos = new Map(), twins = new Map();
   try {
     if (owner.length !== model.scene.children.length || !originals.some(m => m && m.determinant() > 0)) owner = [];       // could not match parts to leaves: export it still, without the taps
     const interactive = leaves.length > 0 && owner.some(Boolean);
-    let ground = 0;
+    let ground = 0, tiles = [];
     if (interactive) {
       ground = new T.Box3().setFromObject(model.scene).min.y;
-      tiles.push(tile('flip'), tile('side')); model.scene.add(...tiles);
+      tiles = [tile('flip'), tile('side')]; extras.push(...tiles);
+      // a mirrored twin of every gate part, for the hangs that show it mirrored
+      model.scene.children.forEach((mesh, k) => {
+        if (!owner[k]) return;
+        const t = new T.Mesh(mirroredGeometry(mesh.geometry, twinGeos), mesh.material);
+        t.matrixAutoUpdate = false; t.matrix.copy(mesh.matrix); t.matrixWorld.copy(mesh.matrixWorld);
+        twins.set(k, t); extras.push(t);
+      });
+      model.scene.add(...extras);
     }
     current();
     const data = await new USDZExporter().parse(model.scene, { quickLookCompatible: true });
@@ -257,69 +295,87 @@ export async function exportFenceAR(fence, { open = false, flip = false, side = 
       const Ninv = N.clone().invert(), inN = m => N.clone().multiply(m).multiply(Ninv);
       const files = unzipSync(data);
       let usda = new TextDecoder().decode(files['model.usda']);
-      // Each leaf's parts, cut out of the scene to be placed under its hinges.
-      const parts = new Map(leaves.map(g => [g.pivot, []]));
+      const cut = id => { const c = cutBlock(usda, id); if (!c) return null; usda = c.text; return c.block; };
+      // Each gate part, cut out of the scene to be placed under its hinges (or on its posts).
+      const parts = new Map();
       model.scene.children.forEach((mesh, k) => {
-        const p = owner[k]; if (!p) return;
-        const cut = cutBlock(usda, mesh.id); if (!cut) return;
-        usda = cut.text; parts.get(p).push({ block: cut.block, id: mesh.id, base: mesh.matrixWorld.clone() });
+        const p = owner[k]; if (!p || !twins.has(k)) return;
+        const block = cut(mesh.id), twin = cut(twins.get(k).id); if (!block || !twin) return;
+        if (!parts.has(p)) parts.set(p, []);
+        parts.get(p).push({ block, twin, id: mesh.id, base: mesh.matrixWorld.clone(), at: placed.get(sources[k]) });
       });
-      const tileBlock = {};
-      for (const [t, kind] of [[tiles[0], 'flip'], [tiles[1], 'side']]) { const cut = cutBlock(usda, t.id); usda = cut.text; tileBlock[kind] = cut.block; }
+      const tileBlock = { flip: cut(tiles[0].id), side: cut(tiles[1].id) };
+      // where a part goes in a hang, in the file's coordinates: the move from the first hang, then the
+      // part as copied; a mirrored move takes the part's mirrored twin
+      const place = (pt, key) => {
+        const move = inN(pt.at[key].clone().multiply(pt.at['00'].clone().invert())), m = move.multiply(pt.base);
+        return m.determinant() < 0 ? { block: pt.twin, m: m.multiply(FLIP_X) } : { block: pt.block, m };
+      };
       const units = new Map();
-      for (const g of leaves) if (parts.get(g.pivot).length) { if (!units.has(g.unit)) units.set(g.unit, []); units.get(g.unit).push(g); }
+      for (const g of leaves) if (parts.get(g.pivot)?.length) { if (!units.has(g.unit)) units.set(g.unit, []); units.get(g.unit).push(g); }
       let prims = '', acts = '';
       const hideAtStart = [];
       [...units.values()].forEach((gs, u) => {
         const single = gs.length === 1 && gs[0].single, K = single ? [0, 1] : [0];
         const start = [single && side ? 1 : 0, flip ? 1 : 0, open ? 1 : 0];
         const hingeAt = (i, k, d) => `${SCENE}/Gate${u}_L${i}_S${k}${d}`;
-        const groups = (k, d, o) => gs.map((g, i) => `${hingeAt(i, k, d)}/${o ? 'Open' : 'Shut'}`);
+        const posts = (k, d) => gs.some(g => parts.get(g.pivot.parent)?.length) ? [`${SCENE}/Gate${u}_Posts${k}${d}`] : [];
+        const leavesOf = (k, d, o) => gs.map((g, i) => `${hingeAt(i, k, d)}/${o ? 'Open' : 'Shut'}`);
         const meshes = (k, d, o) => gs.flatMap((g, i) => parts.get(g.pivot).map(pt => `${hingeAt(i, k, d)}/${o ? 'Open' : 'Shut'}/Part_${pt.id}`));
         const tileAt = (kind, k, d, o) => `${SCENE}/Gate${u}_${kind === 'side' ? 'Side' : 'Flip'}${k}${d}${o}`;
         const tilesOf = (k, d, o) => single ? [tileAt('flip', k, d, o), tileAt('side', k, d, o)] : [tileAt('flip', k, d, o)];
         const where = {};
-        gs.forEach((g, i) => {
-          const ways = hangs.get(g.pivot), first = ways['00'];
-          for (const k of K) for (const d of [0, 1]) {
-            const w = ways[`${k}${d}`];
+        for (const k of K) for (const d of [0, 1]) {
+          const key = `${k}${d}`;
+          gs.forEach((g, i) => {
+            const w = hangs.get(g.pivot)[key];
             const turn = inN(w.open.clone().multiply(w.shut.clone().invert()));   // shut → open, about the pin
             const pin = w.pin.clone().applyMatrix4(N), at = new T.Matrix4().makeTranslation(pin.x, pin.y, pin.z);
             const shutM = at, openM = turn.clone().multiply(at), back = at.clone().invert();
-            const moved = inN(w.leaf.clone().multiply(first.leaf.clone().invert()));   // this hang's leaf, from the first one's
-            const copies = o => xform(o ? 'Open' : 'Shut', new T.Matrix4(), parts.get(g.pivot).map(pt => copyBlock(pt.block, `Part_${pt.id}`, back.clone().multiply(moved).multiply(pt.base))).join(''));
-            prims += xform(`Gate${u}_L${i}_S${k}${d}`, start[2] ? openM : shutM, copies(0) + copies(1));   // every hang starts open or shut alike
-            prims += xform(`Gate${u}_L${i}_S${k}${d}_ShutAt`, shutM) + xform(`Gate${u}_L${i}_S${k}${d}_OpenAt`, openM);
+            const copies = o => xform(o ? 'Open' : 'Shut', new T.Matrix4(), parts.get(g.pivot).map(pt => { const p = place(pt, key); return copyBlock(p.block, `Part_${pt.id}`, back.clone().multiply(p.m)); }).join(''));
+            prims += xform(`Gate${u}_L${i}_S${key}`, start[2] ? openM : shutM, copies(0) + copies(1));   // every hang starts open or shut alike
+            prims += xform(`Gate${u}_L${i}_S${key}_ShutAt`, shutM) + xform(`Gate${u}_L${i}_S${key}_OpenAt`, openM);
             if (i === 0) {
               // which side the gate swings to: where its middle goes, across the fence line
               const m0 = w.middle.clone().applyMatrix4(N), v = m0.clone().applyMatrix4(turn).sub(m0).setY(0);
               const along = w.along.clone().transformDirection(N).setY(0).normalize();
-              where[`${k}${d}`] = { n: v.sub(along.clone().multiplyScalar(v.dot(along))).normalize(), along };
+              where[key] = { n: v.sub(along.clone().multiplyScalar(v.dot(along))).normalize(), along };
             }
-          }
-        });
+          });
+          // the hardware on the gate's posts, for this hang: it doesn't turn
+          const fixed = gs.flatMap(g => parts.get(g.pivot.parent) || []);
+          if (fixed.length) prims += xform(`Gate${u}_Posts${key}`, new T.Matrix4(), fixed.map(pt => { const p = place(pt, key); return copyBlock(p.block, `Part_${pt.id}`, p.m); }).join(''));
+        }
         const middle = gs.reduce((s, g) => s.add(hangs.get(g.pivot)['00'].middle.clone().applyMatrix4(N)), new T.Vector3()).divideScalar(gs.length);
         for (const k of K) for (const d of [0, 1]) {
           // the tiles lie on the side the gate does not swing to, a metre out, their words facing the gate
           const { n, along } = where[`${k}${d}`];
-          const place = shift => { const p = middle.clone().addScaledVector(n, -1).addScaledVector(along, shift); p.y = ground + .008; return new T.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new T.Matrix4().makeRotationY(Math.atan2(-n.x, -n.z))); };
+          const spot = shift => { const p = middle.clone().addScaledVector(n, -1).addScaledVector(along, shift); p.y = ground + .008; return new T.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(new T.Matrix4().makeRotationY(Math.atan2(-n.x, -n.z))); };
           for (const o of [0, 1]) {
-            prims += copyBlock(tileBlock.flip, `Gate${u}_Flip${k}${d}${o}`, place(single ? -.33 : 0));
-            if (single) prims += copyBlock(tileBlock.side, `Gate${u}_Side${k}${d}${o}`, place(.33));
+            prims += copyBlock(tileBlock.flip, `Gate${u}_Flip${k}${d}${o}`, spot(single ? -.33 : 0));
+            if (single) prims += copyBlock(tileBlock.side, `Gate${u}_Side${k}${d}${o}`, spot(.33));
           }
         }
-        for (const k of K) for (const d of [0, 1]) for (const o of [0, 1]) {
-          const now = [...groups(k, d, o), ...tilesOf(k, d, o)];
-          if (k !== start[0] || d !== start[1] || o !== start[2]) hideAtStart.push(...now);
-          const goTo = (k2, d2, o2) => [id => visibility(id, now, false), id => visibility(id, [...groups(k2, d2, o2), ...tilesOf(k2, d2, o2)], true)];
-          // tap the gate: this copy gives way to the other (open ↔ shut) as every hinge of this gate turns
-          acts += behavior(`Gate${u}_Tap${k}${d}${o}`, tap(meshes(k, d, o)), [
-            ...goTo(k, d, 1 - o),
-            ...gs.flatMap((g, i) => K.flatMap(k2 => [0, 1].map(d2 => id => move(id, hingeAt(i, k2, d2), `${hingeAt(i, k2, d2)}_${o ? 'Shut' : 'Open'}At`))))
-          ]);
-          // tap a tile: the gate swings the other way, or hangs from the other post, staying open or shut
-          acts += behavior(`Gate${u}_Flip${k}${d}${o}`, tap([tileAt('flip', k, d, o)]), goTo(k, 1 - d, o));
-          if (single) acts += behavior(`Gate${u}_Side${k}${d}${o}`, tap([tileAt('side', k, d, o)]), goTo(1 - k, d, o));
+        for (const k of K) for (const d of [0, 1]) {
+          if (k !== start[0] || d !== start[1]) hideAtStart.push(...posts(k, d));
+          for (const o of [0, 1]) {
+            const now = [...leavesOf(k, d, o), ...tilesOf(k, d, o)];
+            if (k !== start[0] || d !== start[1] || o !== start[2]) hideAtStart.push(...now);
+            // tap the gate: this copy gives way to the other (open ↔ shut) as every hinge of this gate turns
+            acts += behavior(`Gate${u}_Tap${k}${d}${o}`, tap(meshes(k, d, o)), [
+              id => visibility(id, now, false),
+              id => visibility(id, [...leavesOf(k, d, 1 - o), ...tilesOf(k, d, 1 - o)], true),
+              ...gs.flatMap((g, i) => K.flatMap(k2 => [0, 1].map(d2 => id => move(id, hingeAt(i, k2, d2), `${hingeAt(i, k2, d2)}_${o ? 'Shut' : 'Open'}At`))))
+            ]);
+            // tap a tile: the gate swings the other way, or hangs from the other post, staying open or
+            // shut; its hardware on the posts changes with it
+            const rehang = (k2, d2) => [
+              id => visibility(id, [...now, ...posts(k, d)], false),
+              id => visibility(id, [...leavesOf(k2, d2, o), ...tilesOf(k2, d2, o), ...posts(k2, d2)], true)
+            ];
+            acts += behavior(`Gate${u}_Flip${k}${d}${o}`, tap([tileAt('flip', k, d, o)]), rehang(k, 1 - d));
+            if (single) acts += behavior(`Gate${u}_Side${k}${d}${o}`, tap([tileAt('side', k, d, o)]), rehang(1 - k, d));
+          }
         }
       });
       if (hideAtStart.length) acts = behavior('StartState', sceneStart(), [id => visibility(id, hideAtStart, false)]) + acts;
@@ -333,5 +389,9 @@ export async function exportFenceAR(fence, { open = false, flip = false, side = 
     }
     if (bytes.byteLength > 80 * 1024 * 1024) throw Error('This model is too large for phone AR. Choose a shorter run.');
     return { blob: new Blob([bytes], { type: 'model/vnd.usdz+zip' }), count: model.count, dimensionsFt: model.dimensionsFt, gates: leaves.length, interactive };
-  } finally { textures.forEach(t => t.dispose()); for (const t of tiles) { t.material.map.dispose(); t.geometry.dispose(); } model.dispose(); }
+  } finally {
+    textures.forEach(t => t.dispose()); twinGeos.forEach(g => g.dispose());
+    for (const t of extras.slice(0, 2)) { t.material.map?.dispose(); t.geometry.dispose(); }
+    model.dispose();
+  }
 }
