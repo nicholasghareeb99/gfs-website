@@ -4,7 +4,7 @@
 import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
 
-let app, root, D, frame, state = { model: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
+let app, root, D, frame, state = { model: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', size: 'true' }, ar = { url: null, ticket: 0, key: '', label: '' }, mods = null, motion = null;
 // In the preview and in AR, gates can stay shut, stand open, or swing open and shut on a loop.
 const SWINGS = [['shut', 'Gate shut'], ['open', 'Gate open'], ['swing', 'Gate swinging']];
 // In AR the fence is shown at its true size. "Free size" lets a pinch shrink it to fit the space you
@@ -184,7 +184,7 @@ async function load() {
 }
 
 function resetAR() {
-  ar.ticket++; if (ar.url) URL.revokeObjectURL(ar.url); ar = { url: null, ticket: ar.ticket, key: '', busy: false };
+  ar.ticket++; if (ar.url) URL.revokeObjectURL(ar.url); ar = { url: null, ticket: ar.ticket, key: '', label: '', busy: false };
   const go = $('#arGo', root);
   $('span', go).textContent = canAR ? 'Place it in the yard' : 'Save AR file';
   $('#arStatus', root).textContent = canAR ? '' : 'AR opens on iPhone and iPad in Safari.';
@@ -194,6 +194,8 @@ async function prepareAR() {
   if (ar.url && ar.key === arKey()) return true;
   if (ar.busy) return ar.busy;
   const ticket = ++ar.ticket, status = $('#arStatus', root);
+  // The catalog name of the model being exported, kept with the file for the quote button.
+  const label = (state.styleId && D.styleById[state.styleId]?.name) || niceModel(state.model);
   ar.busy = (async () => {
     try {
       const fence = frame.contentWindow?.__f3d?.fenceGroup;
@@ -203,7 +205,7 @@ async function prepareAR() {
       const gate = !leaves().length ? 'closed' : state.swing === 'shut' ? 'closed' : state.swing;
       const res = await exportFenceAR(fence, { gate, isCurrent: () => ticket === ar.ticket });
       if (ticket !== ar.ticket) return false;
-      ar.url = URL.createObjectURL(res.blob); ar.key = arKey();
+      ar.url = URL.createObjectURL(res.blob); ar.key = arKey(); ar.label = label;
       const d = res.dimensionsFt || [], dims = d.length === 3 ? ` · ${Math.round(d[0])} × ${Math.round(d[2])} ft, ${+d[1].toFixed(1)} ft tall` : '';
       status.textContent = `AR ready${dims}${res.seconds ? ' · gate swings every ' + Math.round(res.seconds) + ' s' : ''}`;
       return true;
@@ -220,6 +222,9 @@ async function prepareAR() {
 // Quick Look shows a banner under the fence: its name, and a button for a free quote. Tapping the
 // button sends a message back to this link, which opens the quote form.
 let qlLink = null;
+const quoteLink = style => import('/assets/js/studio-quote-context.mjs')
+  .then(m => m.withStudioStyle('/quote/?from=ar', location.href, style))
+  .catch(() => '/quote/?from=ar');
 function openQuickLook() {
   qlLink?.remove();
   const a = document.createElement('a');
@@ -228,7 +233,10 @@ function openQuickLook() {
     const p = new URLSearchParams({ allowsContentScaling: state.size === 'free' ? '1' : '0', checkoutTitle: niceModel(state.model), checkoutSubtitle: 'Ghareeb Fencing Solutions · (419) 214-2107', callToAction: 'Get a free quote' });
     a.href = ar.url + '#' + p.toString().replace(/\+/g, '%20');
     const img = document.createElement('img'); img.alt = ''; img.src = 'icon-192.png'; a.append(img);
-    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') location.href = '/quote/?from=ar&style=' + encodeURIComponent(niceModel(state.model)); });
+    // The quote pages read the style from studio-style (shared helper); from=ar stays on the chooser link.
+    let quote = '/quote/?from=ar';
+    quoteLink(ar.label).then(href => { quote = href; });
+    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') location.href = quote; });
   } else { a.href = ar.url; a.download = state.model.replace(/[<>:"/\\|?*]/g, '-').slice(0, 90) + '.usdz'; }
   a.style.display = 'none'; document.body.append(a); a.click(); qlLink = a;
 }
