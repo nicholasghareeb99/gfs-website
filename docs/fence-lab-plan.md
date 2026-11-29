@@ -206,7 +206,7 @@ Still open:
 - No-post-is-frost-proof: the Frost tool holds a 4 ft driven post at zero lift in every winter (the
   building-code rule: bottom below the frost line). The tool now says in words that no post is
   frost-proof in every yard. If GFS has ever had a driven post lift, the tool should show it.
-- Line posts: SS20 confirmed by Nick. Gate post wall (Schedule 40) still assumed.
+- Line posts: SS20 confirmed by Nick. Gate posts and posts for fences over 6 ft: 2⅞ in (3 in nominal), per Nick; SS20 wall (0.110 in) assumed.
 
 ## Phones (2026-11-28)
 
@@ -383,3 +383,12 @@ between yield and tensile). 6 ft privacy among houses: holds straight to about 9
 13° at 100, 34° at 115. Vinyl insert stiffness uses the SS20 wall too (I = 0.443 in⁴, was 0.666).
 Open: does GFS use bigger pipe for 7–8 ft privacy? On 2⅜ in SS20 an 8 ft privacy fence gives at
 about 70 mph by this math.
+
+## Nick: 2⅞ in (3 in nominal) on gates and taller fences
+
+"We would use a 2-7/8 (3" nominal) on both gates and bigger posts." Taken as 2⅞ in SS20, 0.110 in wall,
+50,000 psi (Allied's SS-20 table), driven 4 ft. Wind: privacy over 6 ft uses it (`postFor`).
+8 ft privacy: GFS holds straight to about 91 mph (leans 15° at 100, 36° at 115); a 4×4 in a 2 ft
+footing gives at about 55 mph. 7 ft: GFS to about 103 mph, 4×4 about 61. Gate sag: the SS20 post is
+about 1½ times stiffer than a new 4×4 (Schedule 40 would have been 2½) and doesn't creep; the
+"since it was hung" numbers don't change, because the steel post doesn't creep either way.

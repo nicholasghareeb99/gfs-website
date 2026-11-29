@@ -41,10 +41,10 @@ export const NAILS = { picket: { dIn: .092, perJoint: 2, spread: .54 }, frame: {
 // toe-nailed ×⅔, wet-then-dry ×¼, permanent load ×0.9
 export const NDS = { G: .55, toe: 2 / 3, wetDry: .25, permanent: .9 };
 export const braceHoldLb = () => { const f = NAILS.frame; return NAILS.braceEnd * 1380 * NDS.G ** 2.5 * f.dIn * f.penIn * NDS.toe * NDS.wetDry * NDS.permanent; };
-// posts: a 4×4 (3½ in square) and GFS's 3 in gate post, a 2⅞ in steel pipe (Schedule 40 wall, .203 in)
+// posts: a 4×4 (3½ in square) and GFS's 3 in gate post, a 2⅞ in SS20 steel pipe (0.110 in wall, 50,000 psi)
 export const POSTS = {
   wood: { id: 'wood', name: '4×4 wood post in concrete', EI: PINE.E * 3.5 ** 4 / 12, creep: true, set: { depthIn: 30, postBotIn: 24, holeIn: 10 } },
-  steel: { id: 'steel', name: 'GFS 3 in steel post, driven 4 ft', EI: STEEL.E * Math.PI / 64 * (2.875 ** 4 - 2.469 ** 4), creep: false, set: null }
+  steel: { id: 'steel', name: 'GFS 3 in steel post, driven 4 ft', EI: STEEL.E * Math.PI / 64 * (2.875 ** 4 - 2.655 ** 4), creep: false, set: null }
 };
 export const BRACES = [['none', 'No brace'], ['wrong', 'Brace the wrong way'], ['right', 'Brace the right way'], ['steel', 'GFS steel frame']];
 // GFS's welded frame is 1½ in square steel tube (brochure p. 23); the wall is taken as 16 gauge (.065 in)

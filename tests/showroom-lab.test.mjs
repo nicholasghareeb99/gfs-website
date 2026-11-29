@@ -159,8 +159,8 @@ test('gate sag: the numbers behind the Gate sag tool', async () => {
   const run = (w, brace, post, y) => G.sag(G.gateGeom(w, brace), { brace, post, y });
   // Eurocode 5 slip modulus for a .131 in nail in southern pine (ρm 570 kg/m³): about 1,190 N/mm
   near(G.kSer(.131) / 5.7101, 570 ** 1.5 * 3.3274 ** .8 / 30, 1e-9);
-  // a 3 in Schedule 40 gate post (2⅞ in OD, .203 wall) is about 2½ times stiffer than a 4×4
-  const ratio = G.POSTS.steel.EI / G.POSTS.wood.EI; assert.ok(ratio > 2.3 && ratio < 2.7, ratio);
+  // GFS's 3 in gate post, 2⅞ in SS20 (.110 wall), is about 1½ times stiffer than a new 4×4, and doesn't creep
+  const ratio = G.POSTS.steel.EI / G.POSTS.wood.EI; assert.ok(ratio > 1.4 && ratio < 1.6, ratio);
   // NDS: four toe-nailed .131 nails, 1½ in into wood that dried after it was built, permanent load: about 37 lb
   assert.ok(Math.abs(G.braceHoldLb() - 36.5) < .5, G.braceHoldLb());
   for (const w of [3, 4, 5, 6]) for (const brace of ['none', 'wrong', 'right', 'steel']) for (const post of ['wood', 'steel']) {
@@ -295,4 +295,13 @@ test('wind: steel bends and leans less than a footing that gives, because it har
   near(at('gfs', 100), 13, 2); near(at('gfs', 115), 34, 2); near(at('store', 90), 49, 2);
   assert.equal(at('gfs', 85), 0); assert.equal(at('rot', 80), 0);      // under its limit; a snapped post goes down instead of leaning
   assert.ok(at('gfs', 115) < at('store', 90));
+});
+
+test('wind: fences over 6 ft get 2⅞ in SS20 posts', async () => {
+  const L = await import('../public/showroom/lab.mjs');
+  const style = { eps: () => 1, bay: 8 };
+  assert.equal(L.postFor('gfs', 6).wFt * 12, 2.375); assert.equal(L.postFor('gfs', 8).wFt * 12, 2.875); assert.equal(L.postFor('store', 8), L.WPOSTS.store);
+  near(L.GFS_BIG.breakLbFt, 50000 * (2.875 ** 3 - 2.655 ** 3) / 6 / 12, 1e-9);
+  const g8 = L.failGust({ h: 8, exposure: 'B', style }, L.postFor('gfs', 8)).V, s8 = L.failGust({ h: 8, exposure: 'B', style }, L.WPOSTS.store).V;
+  assert.ok(g8 > 86 && g8 < 96, String(g8)); assert.ok(s8 < 60, String(s8));
 });
