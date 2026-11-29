@@ -4,9 +4,10 @@
 import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
 
-let app, root, D, frame, state = { model: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', flip: false, size: 'true' }, ar = { url: null, ticket: 0, key: '', label: '' }, mods = null, motion = null;
-// Gates start shut or open, and can be flipped to swing the other way. In AR the customer taps the
-// gate to open and close it, and taps the blue tile beside it to flip the swing.
+let app, root, D, frame, state = { model: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', flip: false, side: false, size: 'true' }, ar = { url: null, ticket: 0, key: '', label: '' }, mods = null, motion = null;
+// Gates start shut or open, can be flipped to swing the other way, and a single gate can hang from
+// the other post. In AR the customer taps the gate to open and close it, and taps the tiles beside it
+// to flip the swing or move the hinges.
 const SWINGS = [['shut', 'Gate shut'], ['open', 'Gate open']];
 // In AR the fence is shown at its true size. "Free size" lets a pinch shrink it to fit the space you
 // have (Quick Look shows the scale, and snaps back to 100%).
@@ -52,7 +53,7 @@ export async function init(a, el) {
       <div class="ar-row" id="arVariants"></div>
       <div class="ar-row" id="arGates">${GATES.map(([id, n]) => `<button class="chip" data-g="${id}">${n}</button>`).join('')}</div>
       <div class="ar-row" id="arLayouts">${LAYOUTS.map(l => `<button class="chip" data-l="${l.id}">${esc(l.name)}</button>`).join('')}</div>
-      <div class="ar-row" id="arSwing" hidden>${SWINGS.map(([id, n]) => `<button class="chip" data-s="${id}">${n}</button>`).join('')}<button class="chip" data-f>⇄ Flip swing</button><span class="sep"></span>${SIZES.map(([id, n]) => `<button class="chip" data-z="${id}">${n}</button>`).join('')}</div>
+      <div class="ar-row" id="arSwing" hidden>${SWINGS.map(([id, n]) => `<button class="chip" data-s="${id}">${n}</button>`).join('')}<button class="chip" data-f>⇄ Flip swing</button><button class="chip" data-h>⇆ Hinge side</button><span class="sep"></span>${SIZES.map(([id, n]) => `<button class="chip" data-z="${id}">${n}</button>`).join('')}</div>
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
@@ -65,8 +66,8 @@ export async function init(a, el) {
   $('#arLayouts', root).onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; if (b.dataset.l === 'yard' && !yardGeometry()) { toast('Draw the fence on the Permits map first, then come back here.'); return; } state.layout = b.dataset.l; load(); };
   $('#arGates', root).onclick = e => { const b = e.target.closest('[data-g]'); if (b) { state.gate = b.dataset.g; load(); } };
   $('#arSwing', root).onclick = e => {
-    const s = e.target.closest('[data-s]'), f = e.target.closest('[data-f]'), z = e.target.closest('[data-z]');
-    if (s || f) { if (s) state.swing = s.dataset.s; else state.flip = !state.flip; save(); render(); moveGates(); resetAR(); setTimeout(prepareAR, 1900); }
+    const s = e.target.closest('[data-s]'), f = e.target.closest('[data-f]'), h = e.target.closest('[data-h]'), z = e.target.closest('[data-z]');
+    if (s || f || h) { if (s) state.swing = s.dataset.s; else if (f) state.flip = !state.flip; else state.side = !state.side; save(); render(); moveGates(); resetAR(); setTimeout(prepareAR, 1900); }
     if (z) { state.size = z.dataset.z; save(); render(); }
   };
   $('#arVariants', root).onclick = e => { const b = e.target.closest('[data-m]'); if (b) { state.model = b.dataset.m; load(); } };
@@ -84,7 +85,7 @@ export async function init(a, el) {
     motion = null; render(); moveGates(true);
     setTimeout(prepareAR, 900); // build the AR file in the background so the first tap opens it
   });
-  try { const saved = JSON.parse(localStorage.getItem('gfs-showroom-ar') || 'null'); if (saved?.model) state = { ...state, ...saved, swing: saved.swing === 'open' ? 'open' : 'shut', flip: !!saved.flip }; } catch {}
+  try { const saved = JSON.parse(localStorage.getItem('gfs-showroom-ar') || 'null'); if (saved?.model) state = { ...state, ...saved, swing: saved.swing === 'open' ? 'open' : 'shut', flip: !!saved.flip, side: !!saved.side }; } catch {}
 }
 
 const yardGeometry = () => state.geometry || visit.get().fence?.geometry || null;
@@ -100,7 +101,7 @@ export function hide() {}
 export const where = () => ({ opts: state.model ? { model: state.model, styleId: state.styleId } : {}, label: state.model ? `3D · ${niceModel(state.model)}` : '3D · AR', short: '3D' });
 
 const key = () => `${state.model}|${state.layout}|${state.gate}|${state.layout === 'yard' ? JSON.stringify(yardGeometry()).length : ''}`;
-const arKey = () => key() + '|' + (leaves().length ? state.swing + (state.flip ? '|flip' : '') : 'shut');
+const arKey = () => key() + '|' + (leaves().length ? state.swing + (state.flip ? '|flip' : '') + (state.side ? '|side' : '') : 'shut');
 function render() {
   $('#arName', root).textContent = niceModel(state.model);
   for (const b of $$('#arLayouts .chip', root)) b.setAttribute('aria-pressed', String(b.dataset.l === state.layout));
@@ -120,6 +121,7 @@ function render() {
   $('#arSwing', root).hidden = !frame?.classList.contains('ready');
   for (const b of $$('#arSwing [data-s]', root)) { b.hidden = !gates; b.setAttribute('aria-pressed', String(b.dataset.s === state.swing)); }
   const fb = $('#arSwing [data-f]', root); fb.hidden = !gates; fb.setAttribute('aria-pressed', String(state.flip));
+  const hb = $('#arSwing [data-h]', root); hb.hidden = !leaves().some(g => g.single); hb.setAttribute('aria-pressed', String(state.side));
   $('#arSwing .sep', root).hidden = !gates;
   for (const b of $$('#arSwing [data-z]', root)) b.setAttribute('aria-pressed', String(b.dataset.z === state.size));
 }
@@ -134,16 +136,17 @@ function leaves() {
   if (leafCache.group !== g) leafCache = { group: g, list: exportMods.gateLeaves(g) };
   return leafCache.list;
 }
-// Move the preview's gates to match the choice: ease to shut or open, and to flip the swing, close
-// the gates, hang them the other way, and open them again if they were open.
+// Move the preview's gates to match the choice: ease to shut or open. To flip the swing or move the
+// hinges, close the gates, rehang them, and open them again if they were open.
 let moveGen = 0;
 async function moveGates(first) {
   const E = await loadExport(), gen = ++moveGen; if (first) { leafCache = { group: null, list: [] }; render(); }
   const list = leaves(); if (!list.length) return;
-  if (first) { motion = null; E.setGates(list, 0); E.setFlip(list, state.flip); }
-  if (list[0].flip !== state.flip) {
+  const hang = { flip: state.flip, side: state.side };
+  if (first) { motion = null; E.setGates(list, 0); E.setHang(list, hang); }
+  if (list.some(g => g.flip !== state.flip || g.side !== (state.side && g.single))) {
     await turnGates(E, list, 0); if (gen !== moveGen) return;
-    E.setFlip(list, state.flip);
+    E.setHang(list, hang);
   }
   await turnGates(E, list, state.swing === 'open' ? 1 : 0);
 }
@@ -181,7 +184,7 @@ async function spec() {
   return mods.buildPreviewSpec({ ...base, length, singleGates: single, doubleGates: double });
 }
 
-function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, flip: state.flip, size: state.size })); } catch {} }
+function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, flip: state.flip, side: state.side, size: state.size })); } catch {} }
 async function load() {
   render(); resetAR();
   save();
@@ -217,7 +220,7 @@ async function prepareAR() {
       if (!fence) throw Error('The model is still loading.');
       status.textContent = 'Preparing posts, rails, pickets and textures for AR…';
       const { exportFenceAR } = await loadExport();
-      const res = await exportFenceAR(fence, { open: state.swing === 'open', flip: state.flip, isCurrent: () => ticket === ar.ticket });
+      const res = await exportFenceAR(fence, { open: state.swing === 'open', flip: state.flip, side: state.side, isCurrent: () => ticket === ar.ticket });
       if (ticket !== ar.ticket) return false;
       ar.url = URL.createObjectURL(res.blob); ar.key = arKey(); ar.label = label;
       const d = res.dimensionsFt || [], dims = d.length === 3 ? ` · ${Math.round(d[0])} × ${Math.round(d[2])} ft, ${+d[1].toFixed(1)} ft tall` : '';
@@ -266,7 +269,7 @@ function coach() {
       <li><b>Drag with one finger</b> to move the fence where you want it.</li>
       <li><b>Twist with two fingers</b> to turn it along your property line.</li>
       <li>${free ? '<b>Pinch</b> to shrink or grow it. It snaps back to true size at 100%.' : 'It is shown at <b>true size</b>. Choose <b>Resizable</b> first if you want to shrink it to fit.'}</li>
-      ${leaves().length ? '<li><b>Tap the gate</b> to open it, and tap it again to close it. <b>Tap the blue tile</b> on the ground beside it to flip which way it swings.</li>' : ''}
+      ${leaves().length ? `<li><b>Tap the gate</b> to open it, and tap it again to close it. <b>Tap the blue tile</b> on the ground beside it to flip which way it swings${leaves().some(g => g.single) ? ', and the <b>green tile</b> to move the hinges to the other post' : ''}.</li>` : ''}
       <li>Tap <b>Get a free quote</b> at the bottom when you like what you see.</li>
     </ol>
     <div class="ar-go"><button class="btn primary" data-go>${icons.ar} <span>Place it in the yard</span></button></div></div>`;
