@@ -3,6 +3,15 @@ import { $, $$, toast, vt, canVT, modal, esc, asset, pageImg, icons } from './ui
 import { openHelp, helpOnce } from './help.mjs';
 
 const VERSION = 'showroom-1.7 (2026-11-27)';
+// A cached full page can still open when its small image is unavailable.
+document.addEventListener('error', event => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || !img.dataset.previewOriginal) return;
+  const original = img.dataset.previewOriginal;
+  delete img.dataset.previewOriginal;
+  img.src = original;
+}, true);
+
 // Start downloading the brochure page that will open, while the rest of the app is still loading.
 try { const h = location.hash.match(/^#brochure-(\d+)/), other = /^#(styles|ar|permits|lab)/.test(location.hash); if (!other) new Image().src = pageImg(Math.max(1, +(h?.[1] || localStorage.getItem('gfs-showroom-page') || 1))); } catch {}
 const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';

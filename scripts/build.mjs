@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { applyPublicCopy } from './public-copy.mjs';
+import { applyResponsiveMarkup } from './responsive-markup.mjs';
 
 // 1. Copy the editable source into dist (start clean so removed files don't linger).
 fs.rmSync('dist', { recursive: true, force: true });
@@ -59,7 +61,9 @@ function withCareersLinks(html) {
 
 for (const file of walk('dist')) {
   const source = fs.readFileSync(file, 'utf8');
-  const html = withCareersLinks(source);
+  const relativePath = path.relative('dist', file).split(path.sep).join('/');
+  const copy = applyPublicCopy(source, relativePath);
+  const html = withCareersLinks(applyResponsiveMarkup(relativePath, copy));
   const next = html.replace(RUN, run => {
     const dir = '/' + path.relative('dist', path.dirname(file)).split(path.sep).filter(Boolean).join('/');
     const files = [...run.matchAll(new RegExp(LINK.source, 'g'))].map(m => path.posix.resolve(dir, m[1]));

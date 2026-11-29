@@ -34,3 +34,13 @@ test('blueprint dimensions print in feet and inches to the eighth', async () => 
   assert.equal(fns.ftin(37.75), `3'-1¾"`);
   assert.equal(fns.ftin(92.5), `7'-8½"`);
 });
+
+test('the cached AR exporter builds a USDZ archive with the shipped modules', async () => {
+  const { BoxGeometry, Mesh, MeshStandardMaterial } = await import('../public/gfs/vendor/three.module.js');
+  const { exportARModel } = await import('../public/gfs/ar-model.mjs');
+  const post = new Mesh(new BoxGeometry(0.3, 6, 0.3), new MeshStandardMaterial());
+  const { blob, count } = await exportARModel(post);
+  assert.equal(count, 1);
+  assert.equal(blob.type, 'model/vnd.usdz+zip');
+  assert.equal(await blob.slice(0, 2).text(), 'PK');
+});

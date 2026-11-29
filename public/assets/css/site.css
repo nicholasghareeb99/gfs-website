@@ -138,6 +138,9 @@ h1, h2, h3, h4 {
   overflow-y: auto;
 }
 .mobile-drawer.open { transform: translateX(0); }
+@media (pointer: coarse) {
+  .mobile-drawer { transition: none; }
+}
 .mobile-drawer-close {
   position: absolute; top: 24px; right: 24px;
   width: 44px; height: 44px; color: var(--cream); font-size: 32px;
