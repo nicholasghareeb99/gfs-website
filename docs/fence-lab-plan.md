@@ -362,3 +362,14 @@ The earlier picture pulled the concrete footings out of the ground. Wrong, and f
   formula (1807.3.2.1) gives far less (about 35–50 lb allowable): it is a design formula with big
   margins and half an inch of movement, not a failure load, so it isn't used for "when it gives".
 - Only a rotted post that snaps lets a fence fall flat.
+
+## Steel leans by the same physics
+
+The GFS steel post was drawn leaning 2–6° at any gust past its limit, which didn't match the footing
+physics. Now one calculation (`leanAt` in wind-plan.mjs) sets both, and the readout and the picture use
+it. Steel differs in one way: it gets stronger as it bends (F1083 pipe: 48 ksi tensile for 30 ksi
+yield; a stocky 2⅜ Sch 40 pipe, D/t ≈ 15, carries about 1.3 × its plastic moment by 15° of turn).
+6 ft privacy among houses, minimum-grade pipe: 2° at 90 mph, 13° at 100, 22° at 105, 34° at 115 —
+leaning, pipe and box in one piece. The 4×4 in concrete: 35° at 75, 49° at 90, 60° at 115.
+Section weights per style are in `PANEL_KG`. Open question for Nick: what yield grade the line posts
+are (a 40 ksi pipe would hold to about 100 mph).

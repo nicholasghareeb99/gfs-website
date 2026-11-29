@@ -287,3 +287,12 @@ test('wind: a footing that gives turns in place and the fence leans, it does not
   // the balance holds where it stops: r·cos²θ + c·sinθ = 1
   const r = 1.6, c = .39, t = footingLean(r, c); near(r * Math.cos(t) ** 2 + c * Math.sin(t), 1, 1e-6);
 });
+
+test('wind: steel bends and leans less than a footing that gives, because it hardens', async () => {
+  const { leanAt } = await import('../public/showroom/wind-plan.mjs');
+  const style = { eps: () => 1, bay: 8 }, o = { h: 6, exposure: 'B', style }, arm = windLoad({ ...o, V: 100 }).arm * 6, deg = x => x * 180 / Math.PI;
+  const at = (post, V) => { const g = failGust(o, WPOSTS[post]); return deg(leanAt({ V, Vf: g.V, lbAtLimit: g.lb, armFt: arm, h: 6, bay: 8, style: 'privacy', mode: g.mode })); };
+  near(at('gfs', 100), 13, 2); near(at('gfs', 115), 34, 2); near(at('store', 90), 49, 2);
+  assert.equal(at('gfs', 85), 0); assert.equal(at('rot', 80), 0);      // under its limit; a snapped post goes down instead of leaning
+  assert.ok(at('gfs', 115) < at('store', 90));
+});

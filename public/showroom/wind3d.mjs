@@ -8,7 +8,7 @@
 // where it's fast. Dashes move along them at the local speed, slowed way down.
 // Red arrows on the face show the push from ASCE 7; their length goes with lb per sq ft.
 import { THREE, IN, createStage, fence, reveal, solids, overlaps } from './lab3d.mjs';
-import { flowField, streamlines, footingLean, PIVOT } from './wind-plan.mjs';
+import { flowField, streamlines, PIVOT, PANEL_KG } from './wind-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
 // the app models drawn for each style in the Wind tool
@@ -57,12 +57,9 @@ export function createWindScene(host, { specs } = {}) {
     const b = built, f = S?.fail;
     if (!f) return .25 * DEG * Math.min(1.5, (S ? S.V / 58 : 0) ** 2);
     if (!f.down) return 1.4 * DEG * Math.min(1, f.frac) ** 2;
-    if (f.mode === 'bends') return (2 + 4 * Math.min(1, (f.frac - 1) / .35)) * DEG;
-    if (f.mode === 'tips') return footingLean(f.frac * f.frac, weightRatio());      // footings turn in the ground; the fence leans and stays
+    if (f.mode !== 'snaps') return Math.max(1.4 * DEG, f.lean || 0);      // steel bends or footings turn: the fence leans as far as wind, weight and what holds it balance (lab.mjs, leanAt)
     return b.partial && (i === 0 || i === BAYS) ? 1.4 * DEG : DOWN - LIE[i % LIE.length] * DEG;
   }
-  // the panel's weight about the ground line, over what the ground holds at its limit (both per post)
-  function weightRatio() { const hM = S.h * .3048, m = 62 * (S.h / 6) * (built.bay / 8), f = S.fail; return m * 9.81 * hM / 2 / (S.perPost / (f.frac * f.frac) * 4.448 * .55 * hM); }
   function stepPosts(dt) {
     let moving = false;
     for (let left = Math.min(dt, .1); left > 1e-6; left -= STEP) if (stepOnce(Math.min(STEP, left))) moving = true;
@@ -72,7 +69,7 @@ export function createWindScene(host, { specs } = {}) {
     const b = built, f = S?.fail, flat = !!f?.down && f.mode === 'snaps'; clock += dt;
     // one gust for the whole run: a gust is far longer than three sections of fence
     const gust = 1 + .38 * Math.sin(clock * 2.3) * Math.sin(clock * .71 + 1) + .05 * Math.sin(clock * 21);
-    const hM = S.h * .3048, m = 62 * (S.h / 6) * (b.bay / 8), I = m * hM * hM / 3, tg = m * 9.81 * hM / 2;
+    const hM = S.h * .3048, m = (PANEL_KG[S.style] ?? 60) * (S.h / 6) * (b.bay / 8), I = m * hM * hM / 3, tg = m * 9.81 * hM / 2;
     const tw = S.perPost * 4.448 * .55 * hM;
     const falls = i => flat && !(b.partial && (i === 0 || i === BAYS)), free = i => i >= 0 && i <= BAYS && falls(i) && b.go[i] >= 0 && clock >= b.go[i] && !b.hit[i];      // once a post has hit the ground its rails have given
     let moving = false;
