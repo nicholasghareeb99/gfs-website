@@ -239,7 +239,7 @@ function coach() {
   const free = state.size === 'free';
   el.innerHTML = `<div class="sheet" role="dialog" aria-label="How to use AR"><div class="grab"></div>
     <div class="hd"><h2 style="font-size:22px">Placing the fence</h2></div>
-    <ol class="coach">
+    <ol class="ar-steps">
       <li><b>Point your phone at the ground</b> and move it slowly until the fence lands on it.</li>
       <li><b>Drag with one finger</b> to move the fence where you want it.</li>
       <li><b>Twist with two fingers</b> to turn it along your property line.</li>
