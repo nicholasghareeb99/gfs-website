@@ -1,9 +1,9 @@
 // Shared by the workspace and the customer-facing standalone viewer.
-// All measurements remain in the existing builders; materials only affect appearance.
+// Shared helpers for the model geometry, materials and view controls.
 import {requireCompleteGateModel} from './model-review.mjs';
 import {withCompleteFence} from './fence-layers.mjs';
 import {upgradeMatLib} from './real-surfaces.mjs';
-export const RENDER_VERSION = 'studio-8-v3191-real';
+export const RENDER_VERSION = 'studio-8-v3191-real-v3271';
 export function qualityProfile(mode = 'auto', {dpr = 1, mobile = false, maxTextureSize = 4096} = {}) {
   const field = mode === 'field' || (mode === 'auto' && mobile);
   return {mode, pixelRatio: Math.min(dpr, field ? 1.25 : mode === 'presentation' ? 2 : 1.75),
@@ -14,8 +14,35 @@ export function autoBoolean(value, fallback = false) {
   if (value == null || value === '' || value === 'auto') return !!fallback;
   return value === true || value === 1 || value === '1' || value === 'true';
 }
+
+// Slipfence uses the same full pickets on every leaf and section. Measure the
+// courses in inches, as the material list does, before converting to model feet.
+export function slipPicketStack(sp, heightFt) {
+  const width = Number.isFinite(+sp.boardIn) && +sp.boardIn > 0 ? +sp.boardIn : 5.5;
+  const gap = Math.max(0, +sp.gapIn || 0);
+  const base = Math.max(1.5, Number.isFinite(+sp.kickIn) ? +sp.kickIn : 0);
+  const pitch = width + gap;
+  return {count: Math.max(1, Math.round((heightFt * 12 - base) / pitch)),
+    boardHeight: width / 12, base: base / 12, pitch: pitch / 12, gap: gap / 12};
+}
+
+export function addSlipGatePickets(T, leaf, select, material, sp, heightFt, {span, x, z, depth, grain, tint, station}) {
+  const stack = slipPicketStack(sp, heightFt);
+  const bottom = stack.base + (+sp.gRiseIn || 0) / 12;
+  for (let i = 0; i < stack.count; i++) {
+    const geometry = grain(new T.BoxGeometry(span, stack.boardHeight, depth), span / 2.4);
+    const seed = Math.sin((station + 7) * 12.9898 + i * 78.233) * 43758.5453;
+    const variation = seed - Math.floor(seed) - .5;
+    tint(geometry, [1 + variation * .17, 1 + variation * .13, 1 + variation * .09]);
+    const picket = new T.Mesh(geometry, material);
+    picket.position.set(x, bottom + i * stack.pitch + stack.boardHeight / 2, z);
+    picket.castShadow = picket.receiveShadow = true;
+    leaf.add(select(picket, 'gpicket', i));
+  }
+}
+
 export function shotKey(name, height, options = {}, spec = {}) {
-  return JSON.stringify([RENDER_VERSION, name, height, options, spec]);
+  return JSON.stringify([RENDER_VERSION, "v3284-finishes", name, height, options, spec, spec?.wood ? 'v3283' : null]);
 }
 const textureSets = new WeakMap();
 function random(seed) { return () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed) + 0x6d2b79f5 | 0) >>> 0) / 4294967296; }
@@ -124,4 +151,65 @@ export function captureFrame(studio,T,width,format='png',quality=.92,{aspect=16/
     if(cam.isOrthographicCamera){cam.left=old.left;cam.right=old.right;}else cam.aspect=old.aspect;
     cam.updateProjectionMatrix();studio._resize?.();r.shadowMap.needsUpdate=true;studio.invalidate?.();
   }
+}
+// Treated shadowbox uses whole boards, with the field rows staggered by half
+// a pitch. A zero or negative row gap cannot make a shadowbox. Use the same
+// 3½ in target as the stock shadowbox profile in that case.
+export function isTreatedShadowbox(spec, name) {
+  return spec.wood && spec.mode === 'shadowbox' && !spec.horiz && spec.topper !== 'cap' &&
+    /\b(?:p\s*\/?\s*t|treated)\b/i.test(name || '');
+}
+
+export function treatedShadowboxPickets(spec, lengthIn, {
+  leftPostIn = 0, rightPostIn = 0, coverPosts = false, closeEnd = true,
+} = {}) {
+  const width = Number(spec.boardIn) > 0 ? Number(spec.boardIn) : 5.5;
+  const gap = Number(spec.gapIn) > 0 ? Number(spec.gapIn) : 3.5;
+  const rearLeft = (leftPostIn + width) / 2;
+  const rearRight = lengthIn - (rightPostIn + width) / 2;
+  const left = coverPosts ? 0 : rearLeft;
+  const right = coverPosts ? lengthIn : rearRight;
+  const span = right - left;
+  if (span < 0) return [];
+  if (span < width) return closeEnd ? [{cx: (left + right) / 2, back: false}] : [];
+
+  let intervals = Math.min(Math.round(span / (width + gap)) || 1, Math.floor(span / width));
+  if (coverPosts) {
+    const rearCapacity = rearRight < rearLeft ? 0 : 1 + Math.floor((rearRight - rearLeft + 1e-7) / width);
+    intervals = Math.min(intervals, rearCapacity);
+    if (!intervals) return closeEnd ? [{cx: left, back: false}, {cx: right, back: false}] : [{cx: left, back: false}];
+  }
+
+  let first = left, last = right;
+  if (coverPosts) {
+    // Move the whole pattern in just enough for its rear ends to clear the posts.
+    // The front ends still cover the posts, including where a larger gate post
+    // leaves less room to stagger the boards next to it.
+    const steps = 2 * intervals;
+    const leftNeed = rearLeft, rightNeed = lengthIn - rearRight;
+    const pitch = Math.min(span / steps, (span - leftNeed) / (steps - 1),
+      (span - rightNeed) / (steps - 1), intervals > 1 ? (span - leftNeed - rightNeed) / (steps - 2) : Infinity);
+    if (2 * pitch > width) {
+      first = Math.min(Math.max(0, (width - leftPostIn) / 2), Math.max(0, leftNeed - pitch));
+      last -= Math.min(Math.max(0, (width - rightPostIn) / 2), Math.max(0, rightNeed - pitch));
+    }
+  }
+
+  const pitch = (last - first) / (2 * intervals);
+  const firstRear = coverPosts ? Math.max(first + pitch, rearLeft) : first + pitch;
+  const lastRear = coverPosts ? Math.min(last - pitch, rearRight) : last - pitch;
+  const positions = [];
+  for (let i = 0; i < intervals; i++) {
+    positions.push({cx: first + 2 * i * pitch, back: false});
+    positions.push({cx: intervals === 1 ? (firstRear + lastRear) / 2 : firstRear + (lastRear - firstRear) * i / (intervals - 1), back: true});
+  }
+  if (closeEnd || !coverPosts) positions.push({cx: last, back: false});
+  return positions;
+}
+
+export function treatedShadowboxMeshBoards(layout, spec, options) {
+  return treatedShadowboxPickets(spec, layout.bayIn, options).map(({cx, back}, i) => ({
+    i, cx, back, u: cx / layout.bayIn, top: layout.bodyTop, bot: layout.bot,
+    w: layout.bw, len: layout.bodyTop - layout.bot,
+  }));
 }

@@ -132,6 +132,32 @@ export function validateCustom(value) {
 /** True when a cleaned record draws nothing. Pure. */
 export const isEmptyCustom = c => !c || (!c.edits.length && !c.pieces.length && !(c.terrain || []).length);
 
+/** Read a saved job for a read-only preview. A partly recovered record could show the crew
+ * a different design, so omit the whole overlay when the Studio reader drops an entry. */
+export function readPreviewCustom(value) {
+  if (value == null) return { custom: undefined, skipped: false };
+  const invalid = { custom: undefined, skipped: true };
+  const lists = ['edits', 'pieces', 'terrain', 'meshes'];
+  try {
+    if (!isObj(value) || value.v !== CUSTOM_VERSION ||
+        Object.keys(value).some(key => key !== 'v' && !lists.includes(key))) return invalid;
+    for (const key of lists) {
+      if (value[key] !== undefined && (!Array.isArray(value[key]) || value[key].length > LIMITS[key])) return invalid;
+    }
+    const json = JSON.stringify(value);
+    if (json.length > LIMITS.json || new TextEncoder().encode(json).length > LIMITS.json) return invalid;
+    const record = validateCustom(value);
+    if (!record || lists.some(key => (record[key]?.length || 0) !== (value[key]?.length || 0))) return invalid;
+    if (isEmptyCustom(record)) return { custom: undefined, skipped: false };
+    // The same presentation data as the portal. Group, lock and imported filenames belong to the editor.
+    for (const piece of record.pieces) { delete piece.group; delete piece.lock; }
+    for (const mesh of record.meshes || []) delete mesh.name;
+    return { custom: record, skipped: false };
+  } catch {
+    return invalid;
+  }
+}
+
 // ---------------------------------------------------------------- part ids (pure over a list)
 
 /** Ids for a list of parts in build order: [{kind, run}] -> ["r0.post.0", ...]. Pure. */
@@ -149,11 +175,42 @@ export function partIds(parts) {
 export function tagParts(group) {
   const list = [];
   if (!group) return list;
-  group.traverse(o => {
-    if (!o.isMesh) return; const ps = o.userData && o.userData.parts; if (!Array.isArray(ps) || !ps.length) return;
-    const n = o.isInstancedMesh ? o.count : 1;
-    for (let i = 0; i < n; i++) { const part = ps[i] || ps[0]; if (!part || IGNORE_KINDS.has(part.kind)) continue; list.push({ object: o, instanceId: i, part }) }
-  });
+  const addPart = (object, instanceId, parts) => {
+    const part = parts?.[instanceId] || parts?.[0];
+    if (part && !IGNORE_KINDS.has(part.kind)) list.push({ object, instanceId, part });
+  };
+  const visit = object => {
+    const parts = object.userData?.parts;
+    if (object.isMesh && Array.isArray(parts) && parts.length) {
+      const count = object.isInstancedMesh ? object.count : 1;
+      for (let i = 0; i < count; i++) addPart(object, i, parts);
+    }
+    const children = object.children;
+    if (!children.some(child => Array.isArray(child.userData.gfsGatePartOrder))) {
+      children.forEach(visit);
+      return;
+    }
+    // Draw batches can span separate siblings. Enumerate their instances in the same order as the original parts.
+    const original = [], added = [];
+    for (const child of children) {
+      const order = child.userData.gfsGatePartOrder;
+      if (Array.isArray(order)) {
+        order.forEach((index, instanceId) => { original[index] = { child, instanceId }; });
+      } else if (order !== undefined) {
+        original[order] = { child };
+      } else {
+        added.push(child);
+      }
+    }
+    for (const entry of original) {
+      if (!entry) continue;
+      const { child, instanceId } = entry;
+      if (instanceId === undefined) visit(child);
+      else addPart(child, instanceId, child.userData.parts);
+    }
+    added.forEach(visit);
+  };
+  visit(group);
   partIds(list.map(x => x.part)).forEach((id, i) => { list[i].id = id });
   return list;
 }
