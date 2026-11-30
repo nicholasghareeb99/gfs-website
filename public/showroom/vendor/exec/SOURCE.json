@@ -1,12 +1,12 @@
 {
   "from": "nicholasghareeb99/gfence-app",
-  "commit": "a0b3cfb3858cd809eed6dd383a90ad822d6c6a58",
+  "commit": "082313a024aff83fe8bac0426d812b0e4c60b70a",
   "built": "buildCandidate({allowMissing:true}) → gfs/fence-engine.mjs and its imports",
   "files": {
-    "fence-engine.mjs": "3a90bba04bc303cfe0ce707cefb0e01ecf407bae0407a5b586642af80fee6217",
+    "fence-engine.mjs": "8f05252538d8086f44095927e2a9b0b21c79e108012e1bb0210e894de03a144c",
     "audited-model-corrections.mjs": "09dc5c8f97eadbf96015a422a2f5baf4978557c7c4c538a638839d5f4182de89",
     "ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
-    "studio-rendering.mjs": "1fe62abef5ce6528765f85e8f0f59f68d9def7d677ad7418c04f905693b5159a",
+    "studio-rendering.mjs": "7b266ae0001311755880f11ed53069c773765767669403c3c0141e6cb5ceb284",
     "model-review.mjs": "b1e135163ba17a0fc89e6dd00f57dbb2390bf10c7e616b1a5d9b0937c3cd86ee",
     "fence-layers.mjs": "c9cce6441bb3e6e1a6a9226097d92f122cb50888d6434bb7e2604e70f509eeb7",
     "real-surfaces.mjs": "c041b0313b72d177eab7b63459f95f41fe9f104cf7b36821b78ad1f17a54b621"

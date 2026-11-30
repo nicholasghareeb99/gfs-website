@@ -157,7 +157,7 @@ export function captureFrame(studio,T,width,format='png',quality=.92,{aspect=16/
 // 3½ in target as the stock shadowbox profile in that case.
 export function isTreatedShadowbox(spec, name) {
   return spec.wood && spec.mode === 'shadowbox' && !spec.horiz && spec.topper !== 'cap' &&
-    /\b(?:p\s*\/?\s*t|treated)\b/i.test(name || '') && !/\bcedar\b/i.test(name);
+    /\b(?:p\s*\/?\s*t|treated)\b/i.test(name || '');
 }
 
 export function treatedShadowboxPickets(spec, lengthIn, {

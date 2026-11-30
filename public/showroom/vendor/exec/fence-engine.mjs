@@ -1097,7 +1097,7 @@ const fieldSpec = aluminumPlan ? {
   ...sp, rails: aluminumPlan.rails, railHIn: aluminumPlan.railHeight,
   postIn: sp.postIn || (aluminumPlan.lifeGard ? 2.5 : 2)
 } : sp;
-const dd=window.GFS&&window.GFS.bpxDefaults?window.GFS.bpxDefaults(fieldSpec,H):{};const secFt=(ranchSized?(+sp.secFt>0?+sp.secFt:8):dd.secFt)||(sp.mode==="chain"?10:sp.mode==="split"||sp.mode==="ranch"?10:sp.mode==="alu"?6:8);const postIn=(ranchSized?(+sp.postIn>0?+sp.postIn:3.5):dd.postIn)||(sp.mode==="alu"?2:sp.wood?3.5:sp.mode==="chain"?2.4:5);const capTop=sp.topper==="cap";let postHFt=window._bpxIsVinyl(sp)?window._bpxVinylPostTopIn(sp,H)/12:capTop&&!(sp.wood&&sp.postHeightMode==="custom"&&+sp.postHIn>0)?bodyTopIn(sp,H)/12:dd.postHIn?dd.postHIn/12:H+(sp.mode==="alu"?.25:.35);if(_slip3152&&!(+sp.postHIn>0)){const _b=Math.max(1.5,+sp.kickIn||0),_w=+sp.boardIn||5.5;postHFt=(_b+Math.max(1,Math.round((bodyTopIn(sp,H)-_b)/_w))*_w+3)*IN}const segs=[];let total=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];const L=Math.hypot(b.x-a.x,b.z-a.z);if(L<.4)continue;segs.push({a,b,L,ry:-Math.atan2(b.z-a.z,b.x-a.x),s0:total});total+=L}if(!segs.length)return;const gatePostIn=sp.gPostIn!=null&&+sp.gPostIn>0?+sp.gPostIn:ranchSized?5.5:sp.mode==="split"&&sp.wood&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp).gateIn:sp.mode==="split"||sp.mode==="ranch"?3.5:sp.wood?5.5:postIn;const gpw=gatePostIn*IN;const _gfsGP=(w,dbl)=>sp.mode==="chain"?(sp.clGateIn!=null?+sp.clGateIn:dbl||w>6?2.875:2.375)*IN:sp.mode==="ranch"&&!ranchSized?(window._bpxIsVinyl(sp)?(+sp.postIn||5)*IN:.42):gpw;const holes=modelGateOpenings(run.gates,segs,total,_gfsGP);const inHole=s=>holes.some(h=>s>h.a+.02&&s<h.b-.02);const along=s=>{let seg=segs[segs.length-1];for(const g of segs){if(s<=g.s0+g.L){seg=g;break}}const t=Math.max(0,Math.min(1,(s-seg.s0)/seg.L));const x=seg.a.x+(seg.b.x-seg.a.x)*t;const z=seg.a.z+(seg.b.z-seg.a.z)*t;const y=(seg.a.y||0)+((seg.b.y||0)-(seg.a.y||0))*t;return{x,z,y,ry:seg.ry}};var _plan=window.gvBayPlan?window.gvBayPlan(total,holes.map(function(h){return{at:(h.a+h.b)/2,ft:h.b-h.a}}),secFt,{fixed:segs.map(function(g){return g.s0}).concat([total]),maxMult:sp.bayMaxMult}):null;var stations=_plan?_plan.stations.slice():[];if(!stations.length){var nb=Math.max(1,Math.ceil(total/secFt-1e-6));for(var _i=0;_i<=nb;_i++)stations.push(total*_i/nb)}stations.sort((a,b)=>a-b);const postStations=stations.filter(s=>!inHole(s)||holes.some(h=>Math.abs(s-h.a)<.03||Math.abs(s-h.b)<.03));
+const dd=window.GFS&&window.GFS.bpxDefaults?window.GFS.bpxDefaults(fieldSpec,H):{};const secFt=(ranchSized?(+sp.secFt>0?+sp.secFt:8):dd.secFt)||(sp.mode==="chain"?10:sp.mode==="split"||sp.mode==="ranch"?10:sp.mode==="alu"?6:8);const postIn=(ranchSized?(+sp.postIn>0?+sp.postIn:3.5):dd.postIn)||(sp.mode==="alu"?2:sp.wood?3.5:sp.mode==="chain"?2.4:5);const capTop=sp.topper==="cap";let postHFt=window._bpxIsVinyl(sp)?window._bpxVinylPostTopIn(sp,H)/12:capTop&&!(sp.wood&&sp.postHeightMode==="custom"&&+sp.postHIn>0)?bodyTopIn(sp,H)/12:dd.postHIn?dd.postHIn/12:H+(sp.mode==="alu"?.25:.35);if(_slip3152&&!(+sp.postHIn>0)){const _b=Math.max(1.5,+sp.kickIn||0),_w=+sp.boardIn||5.5;postHFt=(_b+Math.max(1,Math.round((bodyTopIn(sp,H)-_b)/_w))*_w+3)*IN}const segs=[];let total=0;for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];const L=Math.hypot(b.x-a.x,b.z-a.z);if(L<.4)continue;segs.push({a,b,L,ry:-Math.atan2(b.z-a.z,b.x-a.x),s0:total});total+=L}if(!segs.length)return;const gatePostIn=sp.gPostIn!=null&&+sp.gPostIn>0?+sp.gPostIn:ranchSized?5.5:sp.mode==="split"&&sp.wood&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp).gateIn:sp.mode==="split"||sp.mode==="ranch"?3.5:sp.wood?5.5:postIn;const gpw=gatePostIn*IN;const _gfsGP=(w,dbl)=>sp.mode==="chain"?(sp.clGateIn!=null?+sp.clGateIn:dbl||w>6?2.875:2.375)*IN:sp.mode==="ranch"&&!ranchSized?(window._bpxIsVinyl(sp)?(+sp.postIn||5)*IN:.42):gpw;const holes=modelGateOpenings(run.gates,segs,total,_gfsGP);const inHole=s=>holes.some(h=>s>h.a+.02&&s<h.b-.02);const along=s=>{let seg=segs[segs.length-1];for(const g of segs){if(s<=g.s0+g.L){seg=g;break}}const t=Math.max(0,Math.min(1,(s-seg.s0)/seg.L));const x=seg.a.x+(seg.b.x-seg.a.x)*t;const z=seg.a.z+(seg.b.z-seg.a.z)*t;const y=(seg.a.y||0)+((seg.b.y||0)-(seg.a.y||0))*t;return{x,z,y,ry:seg.ry}};const postStations=modelPostStations(sp,total,segs,holes,secFt,inHole);
 const vinylLayouts = new Map();
 if (window._bpxIsVinyl(sp) && !window._bpxVinylHasCustomPostHeight(sp)) {
   let finishedTop = -Infinity;
@@ -2993,6 +2993,43 @@ function sharedEndBoard(LAY,sp){if(!LAY||LAY.fixedPicketSpacing||!LAY.overPost||
 function modelGateOpenings(gates,segs,total,_gfsGP) {
   return ((hs)=>{hs.sort((p,q)=>p.a-q.a);for(let i=1;i<hs.length;i++){const P=hs[i-1],Q=hs[i];if(Q.a<P.b-.02&&Q.oa>=P.ob-.02){const d=P.b-Q.a;Q.a+=d;Q.b+=d}}return hs})((gates||[]).map((g,sourceGateIndex)=>{const c=g.at!=null?g.at:total*(g.t!=null?g.t:.5);const w=Math.max(2,window.gvGateFt?window.gvGateFt(g):g.ft||4);const gp=_gfsGP(w,!!g.double);const oa=Math.max(0,c-w/2),ob=Math.min(total,c+w/2);let a=c-w/2-gp/2,b=c+w/2+gp/2;if(a<0&&c-w/2>=-1e-6){b-=a;a=0}if(b>total&&c+w/2<=total+1e-6){a-=b-total;b=total}/*gfsV3160GateCorner*/let _cf=w+gp;const _sg=segs.find(s=>oa>=s.s0-.05&&ob<=s.s0+s.L+.05);if(_sg&&(a<_sg.s0-1e-6||b>_sg.s0+_sg.L+1e-6)){a=Math.max(a,_sg.s0+.01);b=Math.min(b,_sg.s0+_sg.L-.01);_cf=b-a}return{a:Math.max(0,a),b:Math.min(total,b),oa,ob,ft:_cf,clear:w,gp,double:!!g.double,hingeRight:g.hingeRight,swing:g.swing,reviewIndex:sourceGateIndex}}));
 }
+function modelPostStations(sp, total, segments, holes, sectionFt, inHole) {
+  const openings = holes.map(hole => ({at: (hole.a + hole.b) / 2, ft: hole.b - hole.a}));
+  const fixed = segments.map(segment => segment.s0).concat(total);
+  const planned = window.gvBayPlan?.(total, openings, sectionFt, {fixed, maxMult: sp.bayMaxMult});
+  const count = Math.max(1, Math.ceil(total / sectionFt - 1e-6));
+  const stations = planned?.stations.length ? planned.stations.slice() :
+    Array.from({length: count + 1}, (_, index) => total * index / count);
+  return stations.sort((a, b) => a - b).filter(station => !inHole(station) ||
+    holes.some(hole => Math.abs(station - hole.a) < .03 || Math.abs(station - hole.b) < .03));
+}
+
+// Orders use the same centers even when a gate takes up one or both free ends.
+// The drawing itself still describes gates by their clear, inside-face marks.
+function takeoffShadowboxPlan(sp, height, total, openings) {
+  const defaults = window._bpxDefaults(sp, height);
+  const postIn = defaults.postIn || 3.5;
+  const gatePostIn = +sp.gPostIn > 0 ? +sp.gPostIn : 5.5;
+  const segments = [{s0: 0, L: total}];
+  const gates = openings.map(gate => ({...gate, at: (gate.a + gate.b) / 2}));
+  const holes = modelGateOpenings(gates, segments, total, () => gatePostIn * IN);
+  const inHole = station => holes.some(hole => station > hole.a + .02 && station < hole.b - .02);
+  const stations = modelPostStations(sp, total, segments, holes, defaults.secFt || 8, inHole);
+  const fields = Array.from({length: holes.length + 1}, () => []);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i], mid = (a + b) / 2;
+    if (b - a < .4 || inHole(mid)) continue;
+    const field = holes.filter(hole => hole.b <= mid).length;
+    const postWidth = station => holes.some(hole => Math.abs(station - hole.a) < .03 || Math.abs(station - hole.b) < .03)
+      ? gatePostIn : postIn;
+    fields[field].push({a, b, leftPostIn: postWidth(a), rightPostIn: postWidth(b)});
+  }
+  // The wood gate uses half its post depth and the same clear gap at each side.
+  const gap = (+sp.gGapIn > 0 ? +sp.gGapIn : 1) * IN;
+  const leaves = holes.map(hole => ({frameFt: modelGateLeafWidth(hole, hole.gp / 2 + gap, gap)}));
+  return {fields, leaves};
+}
+
 function modelGatePanel(sp,H,rw) {
   const LAY=panelLayout({...sp,pkOverPost:"between",postIn:1},H,rw);if(sp.wood&&sp.mode==="solid"&&+sp.gapIn<-.02)LAY.boards.forEach(b=>{b.w+=Math.min(1,-sp.gapIn)});const gateRise=sp.gRiseIn!=null&&Number.isFinite(+sp.gRiseIn)?+sp.gRiseIn:0;if(gateRise){const low=LAY.rails.length?Math.min(...LAY.rails.map(r=>r.y)):LAY.bot,high=LAY.rails.length?Math.max(...LAY.rails.map(r=>r.y)):LAY.bodyTop;LAY.bodyTop+=gateRise;LAY.bodyTopFull+=gateRise;LAY.boards.forEach(b=>{b.top+=gateRise;b.len=Math.max(1,b.len+gateRise)});LAY.rails.forEach(r=>{r.y+=high>low?gateRise*(r.y-low)/(high-low):gateRise})}
   return LAY;
@@ -3019,4 +3056,4 @@ function takeoffGateLeaf(sp,height,spanFt,gate) {
 function modelGateLeafWidth(hole,inset,gap) {
   return Math.max(.5,hole.double ? hole.ft / 2 - inset - gap / 2 : hole.ft - inset * 2);
 }
-window.GFS={bpxDefaults:window._bpxDefaults,bpxRailsIn:window._bpxRailsIn};return {takeoffGateLeaf,parse:window._specParse,defaults:window._bpxDefaults,rails:window._bpxRailsIn,MatLib,FenceBuilder,buildRun,panelLayout,splitPlan:window.gvSplitPlan,wireRule:window.gvWireRule};}
+window.GFS={bpxDefaults:window._bpxDefaults,bpxRailsIn:window._bpxRailsIn};return {takeoffGateLeaf,takeoffShadowboxPlan,parse:window._specParse,defaults:window._bpxDefaults,rails:window._bpxRailsIn,MatLib,FenceBuilder,buildRun,panelLayout,splitPlan:window.gvSplitPlan,wireRule:window.gvWireRule};}
