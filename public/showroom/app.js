@@ -1,3 +1,4 @@
+import {saveViewerFiles} from './viewer-files.mjs';
 // GFS Showroom — app shell: data, modes, dock, offline, live catalog.
 import { $, $$, toast, vt, canVT, modal, esc, asset, pageImg, icons } from './ui.mjs';
 import { openHelp, helpOnce } from './help.mjs';
@@ -215,8 +216,8 @@ async function saveOffline(progress, { lite = false } = {}) {
   const cache = await caches.open('gfs-showroom-media-v1'), list = [...urls]; let done = 0, failed = 0;
   const worker = async () => { while (list.length) { const u = list.shift(); try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: u.includes('firebasestorage') ? 'no-cors' : u.startsWith('http') ? 'cors' : 'same-origin' }); if (r.ok || r.type === 'opaque') await cache.put(u, r); else failed++; } } catch { failed++; } progress(++done, urls.size); } };
   await Promise.all(Array.from({ length: lite ? 3 : 6 }, worker));
-  if (!lite && navigator.serviceWorker?.controller && !(await fetchLab())) failed++;
-  try { localStorage.setItem(lite ? 'gfs-showroom-offline-auto' : 'gfs-showroom-offline', lite ? String(Date.now()) : new Date().toLocaleDateString()); } catch {}
+  if (!lite && (!navigator.serviceWorker?.controller || !(await fetchLab()))) failed++;
+  try { if (!failed) localStorage.setItem(lite ? 'gfs-showroom-offline-auto' : 'gfs-showroom-offline', lite ? String(Date.now()) : new Date().toLocaleDateString()); } catch {}
   return failed === 0;
 }
 
@@ -242,7 +243,17 @@ function bindPresentExit() {
 // quickly. Shared models always load from the app when a tool opens.
 export const LAB3D_FILES = ['./style-finishes.mjs', 'lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
   '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs'];
-async function fetchLab() { let ok = true; for (const u of LAB3D_FILES) { try { const url = new URL(u, location.href).href; if (!(await caches.match(url))) { const r = await fetch(url); ok = ok && r.ok; } } catch { ok = false; } } return ok; }
+async function fetchLab() {
+  let ok = true;
+  for (const file of LAB3D_FILES) {
+    try {
+      const url = new URL(file, location.href);
+      if (!await caches.match(url) && !(await fetch(url)).ok) ok = false;
+    } catch { ok = false; }
+  }
+  try { await saveViewerFiles(); } catch { return false; }
+  return ok;
+}
 function warmLab() {
   if (warmLab.ran) return;
   if (!navigator.onLine || !('caches' in window) || !navigator.serviceWorker || navigator.connection?.saveData) return;

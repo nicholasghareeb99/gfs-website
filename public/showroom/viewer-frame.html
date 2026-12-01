@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fence in 3D</title>
+<p role="status">Opening your fence in 3D…</p>
+<script>
+  // Start inside the Showroom worker's scope so an offline iframe and its
+  // imports can use the same cache as Fence Lab. Give the published document
+  // its normal URL before parsing it so relative modules and designs work.
+  (async () => {
+    const url = new URL('/x3d/fence3d.html' + location.search + location.hash, location.origin);
+    try {
+      const res = await fetch(url, {cache:'no-store', redirect:'error'});
+      if (res.status !== 200 || !/^text\/html\b/i.test(res.headers.get('content-type'))) throw Error();
+      const html = await res.text();
+      history.replaceState(null, '', url);
+      document.open();
+      document.write(html);
+      document.close();
+    } catch {
+      document.querySelector('[role=status]').textContent = "3D view isn't available right now. Try again.";
+    }
+  })();
+</script>
+</html>

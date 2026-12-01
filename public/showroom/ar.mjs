@@ -1,3 +1,4 @@
+import {showroomViewerPath} from './viewer-files.mjs';
 // 3D · AR mode. The model on screen is the Executive App's own viewer (/x3d/),
 // built from the same published style specs. "Place it in the yard" exports that
 // exact model at 1:1 scale to USDZ and hands it to Apple's AR Quick Look.
@@ -187,7 +188,7 @@ async function load() {
     if (sequence !== loadSequence) return;
     frame.dataset.key = key();
     frame.dataset.load = '?embed=1&website=1&modelLoad=' + sequence;
-    frame.src = '/x3d/fence3d.html' + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
+    frame.src = showroomViewerPath() + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
   } catch (error) {
     if (sequence === loadSequence) showLoadError();
     return;

@@ -28,13 +28,7 @@ jobs:
       - name: Prepare the shared 3D fixtures for offline browser tests
         run: |
           fixture_dir="$RUNNER_TEMP/viewer-fixtures"
-          while read -r path target status; do
-            if [[ "$status" == '404!' ]]; then continue; fi
-            [[ "$path" == /x3d/* && "$target" == "https://gfence.netlify.app/app/${path#/x3d/}" && "$status" == '200!' ]]
-            file="$fixture_dir/${path#/x3d/}"
-            mkdir -p "$(dirname "$file")"
-            curl --fail --silent --show-error --max-time 30 --retry 2 "$target" -o "$file"
-          done < dist/_redirects
+          node tools/e2e-site/fetch-viewer-fixtures.mjs "$fixture_dir"
           echo "GFS_E2E_VIEWER_DIR=$fixture_dir" >> "$GITHUB_ENV"
       - run: npm test --prefix tools/e2e-site
       - run: npm run measure --prefix tools/e2e-site

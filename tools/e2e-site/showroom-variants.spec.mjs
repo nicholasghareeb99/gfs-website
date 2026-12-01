@@ -12,7 +12,7 @@ const response = spec => ({
   },
 });
 
-async function openModel(page, context, model, styleId) {
+async function openModel(page, context, model, styleId, onFirstModel) {
   await mockSite(context);
   // Exercise the Showroom controls and their iframe contract without requiring a GPU.
   await page.route('**/x3d/fence3d.html?*', route => route.fulfill({
@@ -28,14 +28,15 @@ async function openModel(page, context, model, styleId) {
     localStorage.setItem('gfs-showroom-help-ar', '1');
     localStorage.setItem('gfs-showroom-ar', JSON.stringify({model, styleId}));
   }, {model, styleId});
-  await page.goto('/showroom/#ar', {waitUntil: 'domcontentloaded'});
+  await page.goto('/showroom/#ar', {waitUntil: 'commit'});
+  if (onFirstModel) await onFirstModel();
   await expect(page.locator('#v-ar')).toHaveClass(/on/);
   await page.locator('#splash').evaluate(element => element.click());
   await expect(page.locator('#splash')).toBeHidden();
 }
 
 const chip = (page, name) => page.locator('#arVariants').getByRole('button', {name, exact: true});
-const frameSpec = page => page.locator('.ar-stage iframe').evaluate(frame => {
+const frameSpec = page => page.locator('.ar-stage iframe[src*="#"]').evaluate(frame => {
   const hash = frame.src && new URL(frame.src).hash.slice(1);
   return hash ? JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(hash), c => c.charCodeAt(0)))) : null;
 });
@@ -61,11 +62,14 @@ test('the current model adopts a delayed catalog profile and retains the same to
     })});
   });
   try {
-    await openModel(page, context, model, 'vinyl-toppers');
-    await expect.poll(() => frameSpec(page)).toMatchObject({style: model, h: 6});
-    const initialFrame = await frameSpec(page);
-    expect(initialFrame.ov[model]?.secFt).not.toBe(7);
-    release();
+    // Release the delayed catalog as soon as the fallback design is attached.
+    // Waiting for splash animation and taps can exceed the real request timeout.
+    await openModel(page, context, model, 'vinyl-toppers', async () => {
+      const initialFrame = await frameSpec(page);
+      release();
+      expect(initialFrame).toMatchObject({style: model, h: 6});
+      expect(initialFrame.ov[model]?.secFt).not.toBe(7);
+    });
     await expect.poll(async () => (await frameSpec(page)).ov[model]?.secFt).toBe(7);
     await press(chip(page, 'Tan'));
     await expect.poll(() => frameSpec(page)).toMatchObject({style: 'Kingston-Hartford Top - Tan 6ft', h: 6});

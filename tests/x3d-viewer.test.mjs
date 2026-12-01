@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
+import {viewerTarget} from '../tools/e2e-site/viewer-rules.mjs';
 
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
 const rules = read('_redirects').trim().split('\n').map(line => line.split(/\s+/));
@@ -11,12 +12,27 @@ const allowed = [
   ...'ar-workspace.css chain-link-controls.js gate-review.js icon.svg job-viewer.css viewer-model-contract.js viewer-workspace.css vendor/TextureUtils.js vendor/USDZExporter.js vendor/fflate.module.js vendor/three.module.js'.split(' ').map(name => 'gfs/' + name),
 ].sort();
 
-test('only the exact viewer and Lab files proxy to the identical published app paths', () => {
-  assert.deepEqual(rules.slice(0, -1), allowed.map(file => ['/x3d/' + file, 'https://gfence.netlify.app/app/' + file, '200!']));
-  assert.deepEqual(rules.at(-1), ['/x3d/*', '/viewer-unavailable.html', '404!']);
-  for (const file of ['index.html', 'sw.js', 'studio/app.mjs', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
-    const [,, status] = rules.find(([from]) => from === '/x3d/' + file || from === '/x3d/*');
+test('folder rewrites cover current and future viewer imports and keep staff files off the website', () => {
+  const denied = rules.slice(0, -4);
+  assert.deepEqual(denied.map(([from]) => from), denied.map(([from]) => from).sort());
+  for (const [from,to,status] of denied) {
+    assert.equal(to, '/viewer-unavailable.html');
     assert.equal(status, '404!');
+    assert.equal(viewerTarget(rules, from), null);
+  }
+  const app = 'https://gfence.netlify.app/app/';
+  assert.deepEqual(rules.slice(-4), [
+    ['/x3d/fence3d.html', app + 'fence3d.html', '200!'],
+    ['/x3d/gfs/*', app + 'gfs/:splat', '200!'],
+    ['/x3d/studio/*', app + 'studio/:splat', '200!'],
+    ['/x3d/*', '/viewer-unavailable.html', '404!'],
+  ]);
+  for (const file of [...allowed, 'gfs/new/module.mjs', 'studio/new-part.mjs']) {
+    assert.equal(viewerTarget(rules, '/x3d/' + file), app + file);
+  }
+  for (const file of ['gfs/app-sheets.mjs', 'studio/app.mjs', 'gfs/executive-login.mjs', 'gfs/executive-settings-entry.mjs',
+    'index.html', 'sw.js', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
+    assert.equal(viewerTarget(rules, '/x3d/' + file), null);
   }
   for (const dir of ['public', 'dist']) {
     const base = new URL('../' + dir + '/', import.meta.url);

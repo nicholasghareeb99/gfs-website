@@ -1,3 +1,4 @@
+import {viewerTarget} from '../tools/e2e-site/viewer-rules.mjs';
 // Fence Lab math: checked against hand calculations from ASCE 7-16 and the USDA Wood Handbook.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -245,8 +246,7 @@ test('the background download covers local Lab imports and every shared import h
   const sw = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
   const have = new Set(list.map(u => path.normalize(u.startsWith('/') ? path.join(pub, u) : path.join(dir, u))));
   for (const f of have) assert.ok(fs.existsSync(f), `listed file exists: ${f}`);
-  const proxied = new Set(fs.readFileSync(path.join(pub, '_redirects'), 'utf8').trim().split('\n')
-    .filter(line => line.endsWith('200!')).map(line => line.split(' ')[0]));
+  const rules = fs.readFileSync(path.join(pub, '_redirects'), 'utf8').trim().split('\n').map(line => line.split(/\s+/));
   const seen = new Set();
   const walk = f => {
     if (seen.has(f)) return; seen.add(f);
@@ -254,7 +254,7 @@ test('the background download covers local Lab imports and every shared import h
       const u = m[1]; if (!/^[./]/.test(u)) continue;
       const t = path.normalize(u.startsWith('/') ? path.join(pub, u) : path.join(path.dirname(f), u));
       const route = '/' + path.relative(pub, t);
-      if (route.startsWith('/x3d/')) assert.ok(proxied.has(route), route);
+      if (route.startsWith('/x3d/')) assert.ok(viewerTarget(rules, route), route);
       else { assert.ok(fs.existsSync(t), route); walk(t); }
     }
   };

@@ -1,3 +1,4 @@
+import {showroomViewerPath} from './viewer-files.mjs';
 // Dimensioned GFS blueprints, drawn from the Executive App's own 3D model of each style.
 // The model is built in the /x3d/ viewer (same specs the Exec App publishes), every
 // post, rail and picket is measured from its real geometry, and the sheet is drawn
@@ -58,7 +59,7 @@ async function buildModel(app, name, host, onStep) {
     const t = setTimeout(() => { removeEventListener('message', on); rej(Error("3D view isn't available right now. Try again.")); }, 40000);
     const on = e => { if (e.source === frame.contentWindow && e.data?.type === 'GFS_F3D_READY') { clearTimeout(t); removeEventListener('message', on); res(); } };
     addEventListener('message', on);
-    frame.src = '/x3d/fence3d.html?embed=1&website=1#' + mods.encodePreview(spec);
+    frame.src = showroomViewerPath() + '?embed=1&website=1#' + mods.encodePreview(spec);
   });
   onStep(1);
   const w = frame.contentWindow, T = w.THREE, group = w.__f3d?.fenceGroup;
