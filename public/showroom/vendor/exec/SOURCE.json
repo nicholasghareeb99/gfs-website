@@ -1,6 +1,6 @@
 {
   "from": "nicholasghareeb99/gfence-app",
-  "commit": "9e609089afd1499667b82e37a604feaff6868a95",
+  "commit": "fd004e6e25b994a87c06f349db28774b167b44ca",
   "built": "buildCandidate({allowMissing:true}) → gfs/fence-engine.mjs and its imports",
   "files": {
     "fence-engine.mjs": "6924a8ac1c2a737c8ff8fcc4db2cdb5a76056e97dec513c71fd338c7ae346d7d",
