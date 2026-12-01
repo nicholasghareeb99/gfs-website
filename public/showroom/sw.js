@@ -34,30 +34,41 @@ self.addEventListener('fetch', e => {
   if (url.pathname.startsWith('/.netlify/') || url.hostname.includes('firestore') || url.hostname.includes('arcgis') || url.hostname.includes('nominatim') || url.hostname.includes('overpass')) return;
   const scopedViewer = url.pathname.startsWith('/showroom/x3d/');
   if (url.origin === location.origin && (scopedViewer || url.pathname.startsWith('/x3d/'))) {
-    e.respondWith((async () => {
-      // Query strings go upstream. The published file is static, so the same
-      // saved bytes also work for a different design or iframe load number.
-      const source = new URL(url);
-      if (scopedViewer) source.pathname = url.pathname.slice('/showroom'.length);
-      const key = source.origin + source.pathname;
-      // A real document response preserves its CSP. Relative imports from a
-      // scoped navigation resolve under /showroom/x3d and use the same cache.
-      const localResponse = response => scopedViewer
-        ? new Response(response.body, {status: response.status, headers: response.headers})
-        : response;
-      let response;
+    // The same static viewer can be reused with a different design or load number.
+    const source = new URL(url);
+    if (scopedViewer) source.pathname = url.pathname.slice('/showroom'.length);
+    const key = source.origin + source.pathname;
+    const cache = caches.open(VIEWER).catch(() => null);
+    // Preserve HTTP protections and resolve scoped imports under /showroom/x3d.
+    const localResponse = response => scopedViewer
+      ? new Response(response.body, {status: response.status, headers: response.headers})
+      : response;
+    const online = fetch(source, {cache:'no-store', credentials:'omit', redirect:'error'}).catch(() => null);
+    const updateCache = online.then(async response => {
       try {
-        response = await fetch(source, {cache:'no-store', credentials:'omit', redirect:'error'});
-      } catch {
-        const cached = await (await caches.open(VIEWER)).match(key);
-        return cached ? localResponse(cached) : Response.error();
+        const saved = await cache;
+        if (response?.status === 200) await saved?.put(key, response.clone());
+        else if (response?.status === 404 || response?.status === 410) await saved?.delete(key);
+      } catch { /* An unavailable cache must still allow an online response. */ }
+    });
+    // Finish a late refresh or authoritative removal after serving the saved page.
+    keep(e, updateCache);
+    e.respondWith((async () => {
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, 3500); });
+      const first = await Promise.race([online, timeout]);
+      clearTimeout(timer);
+      if (first && first.status < 500) {
+        await updateCache;
+        return localResponse(first);
       }
       try {
-        const cache = await caches.open(VIEWER);
-        if (response.status === 200) await cache.put(key, response.clone());
-        else if (response.status === 404 || response.status === 410) await cache.delete(key);
-      } catch { /* A full or unavailable cache must still allow the online view. */ }
-      return localResponse(response);
+        const saved = await (await cache)?.match(key);
+        if (saved) return localResponse(saved);
+      } catch { /* Fall through to the network result when offline storage fails. */ }
+      const response = first === undefined ? await online : first;
+      await updateCache;
+      return response ? localResponse(response) : Response.error();
     })());
     return;
   }

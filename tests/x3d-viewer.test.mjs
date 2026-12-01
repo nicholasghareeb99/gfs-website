@@ -13,6 +13,7 @@ const allowed = [
 ].sort();
 
 test('exact rewrites expose only reviewed imports and target a versioned customer document', () => {
+  assert.deepEqual(JSON.parse(read('shared-viewer-routes.json')), {version:1,site:'website',files:allowed});
   const app = 'https://gfence.netlify.app/app/';
   const endpoint = 'fence3d-customer-v1.html';
   assert.deepEqual(rules, [
@@ -68,7 +69,7 @@ test('Showroom uses document navigation and the worker does not reinterpret view
   const origin = 'https://public.example';
   const safety = {'content-security-policy':"frame-ancestors 'self'; object-src 'none'; base-uri 'none'", 'x-frame-options':'SAMEORIGIN', 'content-type':'text/html'};
   vm.runInNewContext(read('showroom/sw.js'), {
-    self:{addEventListener:(type,fn)=>events.set(type,fn)}, location:{origin}, URL, Response,
+    self:{addEventListener:(type,fn)=>events.set(type,fn)}, location:{origin}, URL, Response, setTimeout, clearTimeout,
     caches:{open:async()=>({match:key=>cached.get(key)?.clone(),put:(key,value)=>cached.set(key,value)})},
     fetch:async (url, init)=>{
       assert.equal(url.href, origin + '/x3d/fence3d.html?website=1');
