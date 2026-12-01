@@ -54,9 +54,26 @@ function readRedirects(config) {
   }).filter(Boolean);
 }
 
+// Read the same forced rewrites Netlify uses. In offline tests the published
+// app is represented by a local directory of its public viewer fixtures.
+async function sharedRoutes() {
+  const text = await readFile(join(DIST, '_redirects'), 'utf8');
+  const routes = new Map();
+  for (const line of text.trim().split('\n')) {
+    const [from, dest, status] = line.split(/\s+/);
+    if (from === '/x3d/*' && status === '404!') break;
+    if (!from.startsWith('/x3d/') || status !== '200!' || dest !== 'https://gfence.netlify.app/app/' + from.slice(5)) {
+      throw Error('Unexpected viewer rule: ' + from);
+    }
+    routes.set(from, dest);
+  }
+  return routes;
+}
+
 export async function startServer() {
   await stat(join(DIST, 'index.html'));
   const redirects = readRedirects(await readFile(join(ROOT, 'netlify.toml'), 'utf8'));
+  const viewer = await sharedRoutes();
   const cache = new Map();
   const server = createServer(async (request, response) => {
     // Only the browser's in-memory fixtures can process a lead or API request.
@@ -64,6 +81,18 @@ export async function startServer() {
     try {
       const url = new URL(request.url, BASE);
       let path = url.pathname;
+      if (path.startsWith('/x3d/')) {
+        const target = viewer.get(path);
+        if (!target) return response.writeHead(404).end();
+        if (process.env.GFS_E2E_VIEWER_DIR) {
+          const bytes = await readFile(join(process.env.GFS_E2E_VIEWER_DIR, path.slice(5)));
+          return response.writeHead(200, {'content-type': types[extname(path)], 'cache-control':'no-cache'}).end(bytes);
+        }
+        const source = await fetch(target + url.search, {method:request.method, redirect:'error', signal:AbortSignal.timeout(15000)});
+        const headers = Object.fromEntries([...source.headers].filter(([name]) =>
+          ['content-type','cache-control','content-security-policy','x-frame-options','access-control-allow-origin'].includes(name)));
+        return response.writeHead(source.status, headers).end(Buffer.from(await source.arrayBuffer()));
+      }
       if (path.startsWith('/.netlify/functions/')) return response.writeHead(405).end();
       if (path === '/.netlify/images') {
         const source = url.searchParams.get('url');

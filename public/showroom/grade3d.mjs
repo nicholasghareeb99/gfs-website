@@ -8,7 +8,7 @@
 // steel, 8 ft long and driven 4 ft: raising a post slides its box (or vinyl post) up the pipe, so the
 // steel shows underneath; lowering it never sets it more than 2 in into the ground.
 import { THREE, IN, createStage, fence, reveal, pipe, solids, overlaps, mats, settleRails, settleCaps, trimRailJoints, settleOn } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { STYLE_ND } from './dig-plan.mjs';
 
 const VINYL = 'Kingston - White 6ft';

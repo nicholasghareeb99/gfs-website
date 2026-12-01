@@ -73,3 +73,13 @@ test('the current model adopts a delayed catalog profile and retains the same to
     release();
   }
 });
+
+test('the named wood spaced picket builds its preview at the chosen four-foot height', async ({page, context}) => {
+  const name = "3'/4' wood spaced picket";
+  await openModel(page, context, name, 'wood');
+  const actual = await page.evaluate(async name => {
+    const {buildPreviewSpec} = await import('/gfs/website-model.mjs');
+    return buildPreviewSpec({name, height: 4}).h;
+  }, name);
+  expect(actual).toBe(4);
+});

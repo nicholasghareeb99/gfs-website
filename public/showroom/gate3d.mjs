@@ -8,7 +8,7 @@
 // gate post's box is drawn 6 in wide so the 2⅞ in pipe fits inside it (the app's box is 5½ in, with
 // 2½ in between its sides).
 import { THREE, IN, createStage, fence, reveal, pipe, squarePost, concreteCut, footingTop, collar, facePatch, clamp, solids, overlaps, creased, easeLumber, woodLike } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { sag, POSTS, TUBE, PINE, STEEL, WET, LATCH, tubeArea } from './gate-plan.mjs';
 import { season, weather, decay, heave } from './build-plan.mjs';
 import { STYLE_ND } from './dig-plan.mjs';

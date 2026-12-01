@@ -11,7 +11,7 @@
 //    steel, with the GFS post cut away to show the steel inside.
 // Movement here is a typical case at true size; the numbers are in build-plan.mjs.
 import { THREE, IN, createStage, fence, reveal, settleRails, settleCaps, squarePost, pipe, concreteCut, footingTop, collar, facePatch, clamp, solids, overlaps } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { PANEL, SETS, VINYL_SET, SLOPE_IN, WET, LOOSE, FALL_AT, heave, sag, decay, lean, fallen, snapped, weather, yellow, season } from './build-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 

@@ -81,7 +81,7 @@ export async function init(a, el) {
     }
   });
   addEventListener('message', e => {
-    if (e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
+    if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
     if (frame.contentWindow.location.search !== frame.dataset.load) return;
     try { // keep the viewer clean: the showroom has its own controls around it
       const doc = frame.contentDocument;
@@ -189,10 +189,19 @@ async function load() {
     frame.dataset.load = '?embed=1&website=1&modelLoad=' + sequence;
     frame.src = '/x3d/fence3d.html' + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
   } catch (error) {
-    if (sequence === loadSequence) $('#arLoadText', root).textContent = error.message.toUpperCase();
+    if (sequence === loadSequence) showLoadError();
     return;
   }
-  clearTimeout(load.t); load.t = setTimeout(() => { if (!frame.classList.contains('ready')) $('#arLoadText', root).textContent = navigator.onLine ? 'STILL LOADING…' : 'THE 3D VIEWER NEEDS A CONNECTION THE FIRST TIME'; }, 15000);
+  clearTimeout(load.t); load.t = setTimeout(() => { if (!frame.classList.contains('ready')) showLoadError(); }, 15000);
+}
+
+function showLoadError() {
+  const status = $('#arLoadText', root);
+  const retry = document.createElement('button');
+  retry.className = 'btn';
+  retry.textContent = 'Try again';
+  retry.onclick = load;
+  status.replaceChildren("3D view isn't available right now. ", retry);
 }
 
 function resetAR() {

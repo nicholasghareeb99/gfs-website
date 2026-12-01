@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {buildPreviewSpec} from '../public/gfs/website-model.mjs';
 import {finishSwatch, heightOptions, modelVariants} from '../public/showroom/model-variants.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/showroom/data.json', import.meta.url)));
@@ -38,7 +37,6 @@ test('The named 3 and 4 foot wood picket can load at both supported heights', ()
   assert.deepEqual(heightOptions(name, {editH: 3}), [3, 4]);
   const {heights} = modelVariants(names, name, 3);
   assert.deepEqual(heights.map(({name, height}) => [name, height]), [[name, 3], [name, 4]]);
-  assert.equal(buildPreviewSpec({name, height: 4}).h, 4);
   assert.deepEqual(heightOptions('Pressure Treated Lattice Top shadowbox', {editH: 4}), [6]);
 });
 

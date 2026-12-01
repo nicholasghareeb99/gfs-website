@@ -113,14 +113,13 @@ test('no-dig vs dug: the 3D install day runs in order, with no wait on concrete,
   assert.ok(ND.pickets[1] < DUG.pickets[1], 'the no-dig fence is done first');
   assert.ok(DUR >= 15000 && DUR <= 40000);
 });
-test('Fence Lab 3D uses the Executive App engine byte for byte (vendor/exec/SOURCE.json)', async () => {
-  const fs = await import('node:fs'), crypto = await import('node:crypto');
-  const dir = new URL('../public/showroom/vendor/exec/', import.meta.url), src = JSON.parse(fs.readFileSync(new URL('SOURCE.json', dir)));
-  assert.match(src.commit, /^[0-9a-f]{40}$/);
-  assert.ok(src.files['fence-engine.mjs'] && src.files['real-surfaces.mjs']);
-  for (const [name, sha] of Object.entries(src.files)) assert.equal(crypto.createHash('sha256').update(fs.readFileSync(new URL(name, dir))).digest('hex'), sha, name + ' was edited; run scripts/showroom/sync-exec-engine.mjs instead');
-  const engine = fs.readFileSync(new URL('fence-engine.mjs', dir), 'utf8');
-  assert.ok(engine.includes('sp.noDig&&sp.wood&&sp.woodSupport!=="driven-box"'), 'the King Plus no-dig box build is in the engine');
+test('Fence Lab loads its engine and surfaces from the shared viewer', async () => {
+  const {readFileSync, existsSync} = await import('node:fs');
+  const lab = readFileSync(new URL('../public/showroom/lab3d.mjs', import.meta.url), 'utf8');
+  for (const file of ['fence-engine.mjs', 'real-surfaces.mjs', 'vendor/three.module.js']) {
+    assert.ok(lab.includes("from '/x3d/gfs/" + file + "'"), file);
+  }
+  assert.equal(existsSync(new URL('../public/showroom/vendor/exec', import.meta.url)), false);
 });
 test('frost: driven steel past the frost line never lifts; footings at or above it do, and creep up each winter', async () => {
   const F = await import('../public/showroom/frost-plan.mjs');
@@ -238,7 +237,7 @@ test('wind flow: the average flow behind the Wind tool\'s picture', async () => 
   assert.ok(worst > .65 && worst < .85, worst);
 });
 
-test('offline: the background download lists every file the 3D Lab imports', async () => {
+test('the background download covers local Lab imports and every shared import has a proxy rule', async () => {
   const fs = await import('node:fs'), path = await import('node:path');
   const dir = new URL('../public/showroom/', import.meta.url).pathname, pub = path.join(dir, '..');
   const src = fs.readFileSync(path.join(dir, 'app.js'), 'utf8');
@@ -246,13 +245,17 @@ test('offline: the background download lists every file the 3D Lab imports', asy
   const sw = fs.readFileSync(path.join(dir, 'sw.js'), 'utf8');
   const have = new Set(list.map(u => path.normalize(u.startsWith('/') ? path.join(pub, u) : path.join(dir, u))));
   for (const f of have) assert.ok(fs.existsSync(f), `listed file exists: ${f}`);
+  const proxied = new Set(fs.readFileSync(path.join(pub, '_redirects'), 'utf8').trim().split('\n')
+    .filter(line => line.endsWith('200!')).map(line => line.split(' ')[0]));
   const seen = new Set();
   const walk = f => {
     if (seen.has(f)) return; seen.add(f);
     for (const m of fs.readFileSync(f, 'utf8').matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) {
       const u = m[1]; if (!/^[./]/.test(u)) continue;
       const t = path.normalize(u.startsWith('/') ? path.join(pub, u) : path.join(path.dirname(f), u));
-      if (fs.existsSync(t)) walk(t);
+      const route = '/' + path.relative(pub, t);
+      if (route.startsWith('/x3d/')) assert.ok(proxied.has(route), route);
+      else { assert.ok(fs.existsSync(t), route); walk(t); }
     }
   };
   for (const f of fs.readdirSync(dir).filter(x => /3d\.mjs$/.test(x))) walk(path.join(dir, f));

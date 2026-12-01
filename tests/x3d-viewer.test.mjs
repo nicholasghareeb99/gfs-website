@@ -1,52 +1,53 @@
-// The website's 3D is the Executive app's viewer, carried whole under /x3d/. /fence3d.html only forwards there.
-// tests/x3d-manifest.json pins the shared viewer files and the website-owned index.html forwarder.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import crypto from 'node:crypto';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 
-const root = path.resolve(import.meta.dirname, '..');
-const manifest = JSON.parse(fs.readFileSync(path.join(root, 'tests/x3d-manifest.json'), 'utf8'));
-const sha = b => crypto.createHash('sha256').update(b).digest('hex');
-const walk = (dir, out = []) => { for (const e of fs.readdirSync(dir, {withFileTypes: true})) { const p = path.join(dir, e.name); e.isDirectory() ? walk(p, out) : out.push(p); } return out; };
+const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
+const rules = read('_redirects').trim().split('\n').map(line => line.split(/\s+/));
+const allowed = [
+  'fence3d.html', 'studio/custom-parts.mjs', 'studio/hardware-kit.mjs', 'studio/in-viewer.mjs', 'studio/realism.mjs', 'studio/site-kit.mjs',
+  ...'aluminum-gate-hardware ar-model ar-workspace audited-model-corrections fence-engine fence-layers fence-studio-scene interactive-map-projection job-viewer-controls job-viewer-map-position job-viewer-site model-review pool-code portal-camera-controls portal-viewer-mode ranch-model-contract real-surfaces studio-rendering viewer-workspace website-scene wood-gate-hardware wood-hinge-count'.split(' ').map(name => 'gfs/' + name + '.mjs'),
+  ...'ar-workspace.css chain-link-controls.js gate-review.js icon.svg job-viewer.css viewer-model-contract.js viewer-workspace.css vendor/TextureUtils.js vendor/USDZExporter.js vendor/fflate.module.js vendor/three.module.js'.split(' ').map(name => 'gfs/' + name),
+].sort();
 
-test('every /x3d/ file is the pinned one, and nothing else is there', () => {
-  const dir = path.join(root, 'public/x3d');
-  const have = walk(dir).map(p => path.relative(dir, p).split(path.sep).join('/')).sort();
-  assert.deepEqual(have, Object.keys(manifest.files).sort());
-  for (const [rel, want] of Object.entries(manifest.files)) assert.equal(sha(fs.readFileSync(path.join(dir, rel))), want, rel);
+test('only the exact viewer and Lab files proxy to the identical published app paths', () => {
+  assert.deepEqual(rules.slice(0, -1), allowed.map(file => ['/x3d/' + file, 'https://gfence.netlify.app/app/' + file, '200!']));
+  assert.deepEqual(rules.at(-1), ['/x3d/*', '/viewer-unavailable.html', '404!']);
+  for (const file of ['index.html', 'sw.js', 'studio/app.mjs', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
+    const [,, status] = rules.find(([from]) => from === '/x3d/' + file || from === '/x3d/*');
+    assert.equal(status, '404!');
+  }
+  for (const dir of ['public', 'dist']) {
+    const base = new URL('../' + dir + '/', import.meta.url);
+    if (!existsSync(base)) continue;
+    assert.equal(existsSync(new URL('x3d', base)), false);
+    const local = new Set(readdirSync(new URL('gfs', base), {recursive:true}).map(p => 'gfs/' + p.toLowerCase()));
+    for (const file of allowed) assert.equal(local.has(file.toLowerCase()), false, 'local viewer copy: ' + file);
+  }
 });
 
-test('no staff-only Studio file is carried', () => {
-  const staff = /handles|profile-diagnostics|studio\/(app|data|fields|audit|assistant|job-spec|photo-scene|viewer-bridge)|model-studio\.html|model-profiles|studio-catalog/;
-  for (const rel of Object.keys(manifest.files)) assert.doesNotMatch(rel, staff);
-});
-
-test('/fence3d.html forwards with the same query and design, and has no link Netlify would rewrite', () => {
-  const page = fs.readFileSync(path.join(root, 'public/fence3d.html'), 'utf8');
-  assert.match(page, /<meta name="robots" content="noindex">/);
-  const go = page.match(/<script>(location\.replace[^<]+)<\/script>/)[1];
-  let to = null;
-  vm.runInNewContext(go, {location: {search: '?embed=1&website=1&studio=1', hash: '#eyJ2Ijo2fQ==', replace: u => { to = u; }}});
-  assert.equal(to, './x3d/fence3d.html?embed=1&website=1&studio=1#eyJ2Ijo2fQ==');
-  assert.doesNotMatch(page, /<a[\s>]/i);
-  assert.ok(page.length < 2000);
-});
-
-test('the build leaves /x3d/ byte for byte', () => {
-  const dist = path.join(root, 'dist/x3d');
-  if (!fs.existsSync(dist)) return; // build not run in this checkout
-  for (const [rel, want] of Object.entries(manifest.files)) assert.equal(sha(fs.readFileSync(path.join(dist, rel))), want, rel);
-});
-
-test('/x3d/ opens the viewer with the original query and design on a static host', () => {
-  const page = fs.readFileSync(path.join(root, 'public/x3d/index.html'), 'utf8');
-  assert.match(page, /<meta name="viewport" content="width=device-width, initial-scale=1">/);
-  assert.match(page, /<meta name="robots" content="noindex">/);
-  const script = page.match(/<script>(.*?)<\/script>/s)[1];
-  let to;
-  vm.runInNewContext(script, { location: { search: '?embed=1&website=1', hash: '#design', replace: url => { to = url; } } });
-  assert.equal(to, './fence3d.html?embed=1&website=1#design');
+test('a design link keeps the customer origin, full query and exact fragment; an unavailable viewer offers retry', async () => {
+  const script = read('fence3d.html').match(/<script>([\s\S]*?)<\/script>/)[1];
+  const query = '?embed=1&website=1&value=a%2Bb', hash = '#design+/%3D=';
+  for (const status of [200, 503]) {
+    const notice = {}, retry = {};
+    let destination;
+    const context = {
+      document: {getElementById: () => notice, querySelector: () => retry},
+      location: {search: query, hash, replace: url => { destination = url; }},
+      fetch: async (url, options) => {
+        assert.equal(url, '/x3d/fence3d.html' + query);
+        assert.equal(options.redirect, 'error');
+        return new Response(null, {status, headers: {'content-type': 'text/html'}});
+      }, AbortController, setTimeout, clearTimeout,
+    };
+    await vm.runInNewContext(script, context);
+    if (status === 200) assert.equal(destination, '/x3d/fence3d.html' + query + hash);
+    else {
+      assert.equal(destination, undefined);
+      assert.equal(retry.hidden, false);
+      assert.match(notice.textContent, /3D view isn't available right now/);
+    }
+  }
 });

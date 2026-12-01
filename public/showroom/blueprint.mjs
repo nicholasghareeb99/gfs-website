@@ -45,7 +45,7 @@ async function assets() {
 // ── Build the model in the viewer and measure it ─────────────────
 async function buildModel(app, name, host, onStep) {
   const mods = await import('/gfs/website-model.mjs');
-  const { fencePartLayer } = await import('/gfs/fence-layers.mjs');
+  const { fencePartLayer } = await import('/x3d/gfs/fence-layers.mjs');
   const specs = app.live.specs && app.live.specs[name] ? app.live.specs : undefined;
   const h = (name.match(/(\d+(?:\.\d)?)\s*(?:ft|'|’)/i) || [])[1];
   const spec = mods.buildPreviewSpec({ name, height: h ? +h : 6, overrides: specs, detail: true });
@@ -55,7 +55,7 @@ async function buildModel(app, name, host, onStep) {
   host.append(frame);
   onStep(0);
   await new Promise((res, rej) => {
-    const t = setTimeout(() => { removeEventListener('message', on); rej(Error(navigator.onLine ? 'The 3D model took too long to build. Try again.' : 'Blueprints need a connection the first time each style is drawn.')); }, 40000);
+    const t = setTimeout(() => { removeEventListener('message', on); rej(Error("3D view isn't available right now. Try again.")); }, 40000);
     const on = e => { if (e.source === frame.contentWindow && e.data?.type === 'GFS_F3D_READY') { clearTimeout(t); removeEventListener('message', on); res(); } };
     addEventListener('message', on);
     frame.src = '/x3d/fence3d.html?embed=1&website=1#' + mods.encodePreview(spec);
