@@ -23,6 +23,27 @@ export function openAR({getFence,name='Fence model'}) {
   d.innerHTML='<header><span>ON-SITE PRESENTATION</span><button type="button" data-close aria-label="Close AR preview">×</button></header><div class="ws-ar-body"><div class="ws-ar-symbol" aria-hidden="true">◈</div><h2 id="wsARTitle">See your fence in the yard</h2><p data-name></p><div class="ws-ar-facts"><span>Actual fence geometry</span><span>Feet → metres at 1:1 scale</span></div><p class="ws-ar-note">On iPhone or iPad, open this page in Safari. Prepare the model, then use Apple’s AR viewer to place it on the ground. Keep the viewer at 100% scale.</p><p class="ws-ar-note">Placement is a visual preview. Confirm fence lines, setbacks and measurements separately.</p><div role="status" aria-live="polite">Ready to prepare the current model.</div><div class="ws-ar-actions"><button type="button" data-prepare>Prepare AR model</button><a data-open hidden aria-label="View in your space"><img alt="" src="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2724%27 height=%2724%27 viewBox=%270 0 24 24%27%3E%3Cpath d=%27M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10%27 fill=%27none%27 stroke=%27white%27 stroke-width=%272%27/%3E%3C/svg%3E"></a><a data-download hidden>Download AR model</a></div><p class="ws-ar-device"></p></div>';
   d.querySelector('[data-name]').textContent=name;
   const a=d.querySelector('[data-open]'),download=d.querySelector('[data-download]'),status=d.querySelector('[role=status]'),prepare=d.querySelector('[data-prepare]');
+  const gatePreview=window.__f3dGatePreview;
+  if(gatePreview?.hasGates()){
+    const label=document.createElement('label');
+    label.className='ws-ar-direction';
+    label.textContent='Gate swing ';
+    const select=document.createElement('select');
+    select.innerHTML='<option value="preview">As shown in 3D</option><option value="in">Into the yard</option><option value="out">Out of the yard</option>';
+    select.addEventListener('change',()=>gatePreview.setDirection(select.value==='preview'?'as-shown':select.value));
+    label.append(select);
+    if(gatePreview.canChangeDirection())status.before(label);
+    if(gatePreview.hasPoolGates?.()){
+      const note=document.createElement('p');
+      note.className='ws-ar-note';
+      note.textContent='Pool gates must swing out.';
+      status.before(note);
+    }
+    const help=document.createElement('p');
+    help.className='ws-ar-note';
+    help.textContent='In AR, tap the latch or pull to see the gate swing open and closed.';
+    status.before(help);
+  }
   let url=null,generation=0,modelFile=null,preparedCheck=null;
   const clearPrepared=()=>{preparedCheck=null;modelFile=null;a.hidden=download.hidden=share.hidden=true;a.removeAttribute('href');download.removeAttribute('href');if(url){URL.revokeObjectURL(url);url=null;}};
   const readyForDelivery=event=>{try{if(!preparedCheck)throw Error('Prepare the current model before opening or sharing it.');preparedCheck();return true;}catch(error){event?.preventDefault();clearPrepared();status.textContent=error.message||'The model changed. Review it and prepare the current model again.';prepare.textContent='Rebuild from current model';return false;}};
@@ -36,6 +57,12 @@ export function openAR({getFence,name='Fence model'}) {
   d.querySelector('.ws-ar-device').textContent=canAR?'Apple AR viewer is available in this browser.':'This browser can download the model. Open it on an iPhone or iPad for AR placement.';
   const filename=name.replace(/[<>:"/\\|?*]/g,'-').slice(0,100)+'.usdz';
   let controller=null;
+  const invalidate=()=>{
+    generation++;controller?.abort();clearPrepared();
+    prepare.disabled=false;
+    status.textContent='Gate preview updated. Prepare the AR model with this swing.';
+  };
+  window.addEventListener('gfs:gate-preview',invalidate);
   prepare.onclick=async()=>{
     if(prepare.disabled)return;
     const ticket=++generation,operation=new AbortController();owner.operation?.abort();controller=operation;owner.operation=operation;
@@ -51,7 +78,7 @@ export function openAR({getFence,name='Fence model'}) {
         if(!current())throw new DOMException('AR preparation canceled.','AbortError');checkPrepared();
         const {exportARModel}=await loadARModel(operation.signal);
         if(!current())throw new DOMException('AR preparation canceled.','AbortError');checkPrepared();
-        return exportARModel(fence,{signal:operation.signal,isCurrent:current});
+        return exportARModel(fence,{signal:operation.signal,isCurrent:current,gate:gatePreview?.hasGates()?'tap':'current'});
       })();
       const result=await Promise.race([work,new Promise((_,reject)=>{timer=setTimeout(()=>{reject(Error('Preparation took too long. Tap Prepare AR model to retry.'));operation.abort();},15000);}),new Promise((_,reject)=>{onAbort=()=>reject(new DOMException('AR preparation canceled.','AbortError'));operation.signal.addEventListener('abort',onAbort,{once:true});})]);
       if(!current())return;checkPrepared();preparedCheck=checkPrepared;
@@ -66,7 +93,7 @@ export function openAR({getFence,name='Fence model'}) {
     finally{clearTimeout(timer);operation.signal.removeEventListener('abort',onAbort);if(controller===operation)controller=null;if(owner.operation===operation)owner.operation=null;if(ticket===generation)prepare.disabled=false;}
   };
   d.querySelector('[data-close]').onclick=()=>d.close();
-  d.addEventListener('close',()=>{generation++;controller?.abort();clearPrepared();d.remove();if(owner.active===d)owner.active=null;},{once:true});
+  d.addEventListener('close',()=>{generation++;controller?.abort();clearPrepared();window.removeEventListener('gfs:gate-preview',invalidate);d.remove();if(owner.active===d)owner.active=null;},{once:true});
   document.body.append(d);d.showModal();
 }
 if(typeof window!=='undefined'&&!owner.installed){

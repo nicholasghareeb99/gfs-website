@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.js';
+import {unzipSync,zipSync} from './vendor/fflate.module.js';
 import {requireCompleteGateModel,captureGateModelReview} from './model-review.mjs';
 import {withCompleteFence} from './fence-layers.mjs';
 import {chainLinkExportGeometry} from './studio-rendering.mjs';
@@ -21,9 +22,18 @@ function loadUSDZExporter(options){
   exporterState.pending=task;return task;
 }
 export const METRES_PER_FOOT=.3048;
+export const OPEN_DEG=85;
+const angle=OPEN_DEG*Math.PI/180;
+export function gateLeaves(fence) {
+  const leaves=[];
+  fence?.traverse(node=>{
+    if(node.userData.gateMotion?.active)leaves.push({pivot:node,...node.userData.gateMotion});
+  });
+  return leaves;
+}
 // Export the rendered fence, expanding instance transforms so caps, rails and
 // pickets all survive USDZ. Environment and editor handles are deliberately excluded.
-export function prepareARModel(fence,{maxParts=12000}={}) {
+export function prepareARModel(fence,{maxParts=12000,gate='current'}={}) {
   if(!fence)throw new Error('Choose a fence model first.');
   fence.updateWorldMatrix(true,true);
   const scene=new T.Scene(),materials=new Map(),ownedGeometry=[],doubleGeometry=new Map(),warnings=new Set(requireCompleteGateModel(fence));let count=0;
@@ -95,21 +105,117 @@ export function prepareARModel(fence,{maxParts=12000}={}) {
           if(!geo.index)geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));
           const ix=geo.index;for(let k=0;k<ix.count;k+=3){const a=ix.getX(k);ix.setX(k,ix.getX(k+2));ix.setX(k+2,a);}matrix.identity();
         }
-        const mesh=new T.Mesh(geo,materialFor(o.material,o,i,wire));mesh.matrixAutoUpdate=false;mesh.matrix.copy(matrix);scene.add(mesh);
+        const mesh=new T.Mesh(geo,materialFor(o.material,o,i,wire));mesh.matrixAutoUpdate=false;mesh.matrix.copy(matrix);
+        if (gate !== 'current') {
+          let parent=o.parent;
+          while(parent&&!parent.userData.gateMotion)parent=parent.parent;
+          mesh.userData.motionPivot=parent?.userData.gateMotion.active?parent:null;
+          const part=o.userData.parts?.[i] ?? o.userData.parts?.[0];
+          if(part?.gate&&['ghandle','glatch'].includes(part.kind))mesh.userData.gateTap=part.run+':'+(part.gateIndex??0);
+        }
+        scene.add(mesh);
       }
     });
     if(!count)throw new Error('No visible fence parts are selected.');
     scene.updateMatrixWorld(true);
     const dimensions=new T.Box3().setFromObject(scene).getSize(new T.Vector3());
-    return {scene,count,dimensionsFt:dimensions.clone().divideScalar(METRES_PER_FOOT).toArray(),warnings:[...warnings],dispose(){materials.forEach(m=>m.dispose());ownedGeometry.forEach(g=>g.dispose());scene.clear();}};
+    return {scene,normalise,count,dimensionsFt:dimensions.clone().divideScalar(METRES_PER_FOOT).toArray(),warnings:[...warnings],dispose(){materials.forEach(m=>m.dispose());ownedGeometry.forEach(g=>g.dispose());scene.clear();}};
   }catch(e){materials.forEach(m=>m.dispose());ownedGeometry.forEach(g=>g.dispose());throw e;}
+}
+function atGateAngle(fence,leaves,fraction,read) {
+  const original=leaves.map(({pivot})=>pivot.rotation.y);
+  try{
+    leaves.forEach(({pivot,sign})=>{pivot.rotation.y=sign*angle*fraction;});
+    fence.updateWorldMatrix(true,true);
+    return read();
+  }finally{
+    leaves.forEach(({pivot},i)=>{pivot.rotation.y=original[i];});
+    fence.updateWorldMatrix(true,true);
+  }
+}
+
+function zipUSDZ(files) {
+  const entries={};let offset=0;
+  for(const [name,data] of Object.entries(files)){
+    const header=30+new TextEncoder().encode(name).length;
+    let padding=(64-(offset+header)%64)%64;
+    if(padding>0&&padding<4)padding+=64; // ZIP extra fields have a 4-byte header.
+    entries[name]=padding?[data,{extra:{12345:new Uint8Array(padding-4)}}]:data;
+    offset+=header+padding+data.length;
+  }
+  return zipSync(entries,{level:0});
+}
+
+function addGateAnimation(data,fence,model,leaves,tap) {
+  const fps=24,end=120, inverse=model.normalise.clone().invert();
+  const keys=[];
+  for(let frame=0;frame<=end;frame+=3){
+    const linear=Math.min(1,frame/36,(end-frame)/36);
+    keys.push([frame,(1-Math.cos(linear*Math.PI))/2]);
+  }
+  const transformAt=fraction=>atGateAngle(fence,leaves,fraction,()=>leaves.map(({pivot})=>pivot.matrixWorld.clone()));
+  const closed=transformAt(0).map(matrix=>matrix.invert());
+  const deltas=new Map(leaves.map(({pivot},index)=>[pivot,keys.map(([frame,fraction])=>{
+    // The parent may be mirrored. Compute the rotation in world space,
+    // then convert it to the centered metre coordinates of this archive.
+    const delta=new T.Matrix4().makeRotationY(pivot.userData.gateMotion.sign*angle*fraction);
+    const world=closed[index].clone().invert().multiply(delta);
+    return [frame,model.normalise.clone().multiply(world).multiply(closed[index]).multiply(inverse)];
+  })]));
+  const prim=mesh=>'<'+('/Root/Scenes/Scene/Object_'+mesh.id)+'>';
+  const byId=new Map(model.scene.children.map(mesh=>[String(mesh.id),mesh]));
+  const files=unzipSync(data);
+  let source=new TextDecoder().decode(files['model.usda']);
+  const matrixValue=matrix=>{
+    const a=matrix.elements;
+    return '(' + [0,4,8,12].map(i=>'('+a.slice(i,i+4).map(n=>Number(n.toFixed(8))).join(', ')+')').join(', ') + ')';
+  };
+  source=source.replace(/(def Xform "Object_(\d+)" \([\s\S]*?\n\{\n)\tmatrix4d xformOp:transform = [^\n]+/g,
+    (entry,head,id)=>{
+      const mesh=byId.get(id),frames=deltas.get(mesh?.userData.motionPivot);
+      if(!frames)return entry;
+      const samples=frames.map(([frame,delta])=>`\t\t${frame}: ${matrixValue(delta.clone().multiply(mesh.matrixWorld))},`).join('\n');
+      return head+`\tmatrix4d xformOp:transform.timeSamples = {\n${samples}\n\t}`;
+    });
+  source=source.replace('\tupAxis = "Y"\n',`\tupAxis = "Y"\n\tstartTimeCode = 0\n\tendTimeCode = ${end}\n\ttimeCodesPerSecond = ${fps}\n${tap?'\tautoPlay = false\n':''}`);
+  const behaviors=[];
+  if(tap)leaves.forEach(({pivot,run,gate},index)=>{
+    const targets=model.scene.children.filter(mesh=>mesh.userData.gateTap===run+':'+gate).map(prim);
+    const movers=model.scene.children.filter(mesh=>mesh.userData.motionPivot===pivot).map(prim);
+    if(!movers.length||!targets.length)return;
+    behaviors.push(`
+def Preliminary_Behavior "Gate_${index}"
+{
+    rel triggers = [<Tap>]
+    rel actions = [<Swing>]
+    def Preliminary_Trigger "Tap" ( inherits = </TapGestureTrigger> )
+    {
+        uniform token info:id = "TapGesture"
+        rel affectedObjects = [${targets.join(', ')}]
+    }
+    def Preliminary_Action "Swing" ( inherits = </StartAnimationAction> )
+    {
+        uniform token info:id = "StartAnimation"
+        rel affectedObjects = [${movers.join(', ')}]
+    }
+}
+`);
+  });
+  // The exporter uses an Apple scene library. Keep the interaction in its
+  // active scene so it travels with the fence when Quick Look loads that scene.
+  if(behaviors.length)source=source.replace(/(token preliminary:planeAnchoring:alignment = "[^"]+"\n)/,
+    (_,anchor)=>anchor+behaviors.join(''));
+  files['model.usda']=new TextEncoder().encode(source);
+  return {bytes:zipUSDZ(files),seconds:end/fps};
 }
 export async function exportARModel(fence,options={}) {
   const assertModelCurrent=captureGateModelReview(fence);
   const {USDZExporter}=await loadUSDZExporter(options);assertExportCurrent(options);assertModelCurrent();
   // Copy the complete fence synchronously, then immediately restore inspection
   // visibility before texture conversion and asynchronous archive encoding.
-  const model=withCompleteFence(fence,()=>prepareARModel(fence,options));
+  const gate=options.gate ?? 'current',leaves=gateLeaves(fence);
+  const model=withCompleteFence(fence,()=>gate==='current'?prepareARModel(fence,options):
+    atGateAngle(fence,leaves,gate==='open'?1:0,()=>prepareARModel(fence,options)));
   const textures=new Map();
   try {
     // Normalize generated textures and canvases from embedded viewers into this
@@ -138,7 +244,9 @@ export async function exportARModel(fence,options={}) {
     assertExportCurrent(options);
     const data=await new USDZExporter().parse(model.scene,{quickLookCompatible:true});
     assertExportCurrent(options);assertModelCurrent();
-    if(data.byteLength>80*1024*1024)throw new Error('This model is too large for phone AR. Export a shorter run.');
-    return {blob:new Blob([data],{type:'model/vnd.usdz+zip'}),count:model.count,dimensionsFt:model.dimensionsFt,warnings:model.warnings};
+    const {bytes,seconds}=leaves.length&&(gate==='tap'||gate==='swing')?
+      addGateAnimation(data,fence,model,leaves,gate==='tap'):{bytes:data,seconds:0};
+    if(bytes.byteLength>80*1024*1024)throw new Error('This model is too large for phone AR. Export a shorter run.');
+    return {blob:new Blob([bytes],{type:'model/vnd.usdz+zip'}),count:model.count,dimensionsFt:model.dimensionsFt,warnings:model.warnings,seconds,gates:leaves.length};
   }finally{textures.forEach(t=>t.dispose());model.dispose();}
 }

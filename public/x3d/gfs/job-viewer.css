@@ -341,3 +341,16 @@ body.gfs-job-viewer {
 .gfs-job-viewer .job-viewer-extra-tools button[aria-pressed=true] { color: #fff; background: var(--accent); }
 
 .gfs-job-viewer .job-viewer-options :is(#gfsModelCheck,#gfsModelCheckList) { position: static !important; }
+
+.gfs-job-viewer .pool-code-check button {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  margin: 0 6px 4px 0;
+  padding: 6px 10px;
+}
+.pool-code-check input { accent-color: var(--accent); }
+.pool-code-check button[aria-pressed=true] { outline: 2px solid var(--accent); }
+.pool-code-check [role=status]:empty { display: none; }
+.pool-code-check li + li { border-top: 1px solid var(--border); }

@@ -41,6 +41,17 @@ test('the build leaves /x3d/ byte for byte', () => {
   for (const [rel, want] of Object.entries(manifest.files)) assert.equal(sha(fs.readFileSync(path.join(dist, rel))), want, rel);
 });
 
+test('Showroom owns its finish module outside the proxied /x3d/ namespace', () => {
+  const showroom = path.join(root, 'public/showroom');
+  assert.ok(fs.existsSync(path.join(showroom, 'style-finishes.mjs')));
+  assert.ok(!Object.hasOwn(manifest.files, 'gfs/style-finishes.mjs'));
+  for (const name of ['app.js', 'lab3d.mjs', 'model-variants.mjs', 'sw.js']) {
+    const source = fs.readFileSync(path.join(showroom, name), 'utf8');
+    assert.match(source, /style-finishes\.mjs/);
+    assert.doesNotMatch(source, /\/x3d\/gfs\/style-finishes\.mjs/);
+  }
+});
+
 test('/x3d/ opens the viewer with the original query and design on a static host', () => {
   const page = fs.readFileSync(path.join(root, 'public/x3d/index.html'), 'utf8');
   assert.match(page, /<meta name="viewport" content="width=device-width, initial-scale=1">/);

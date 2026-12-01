@@ -63,9 +63,9 @@ export function createWoodGateHardware(THREE) {
   const PL = { uN: 2.44, uPivot: 5.62, t: .12, rise: .3, lip: LATCH.lipIn, rodR: LATCH.rodIn / 2, rodLen: 6.42, past: .35 };
   const circle = (u, v, r) => { const p = new THREE.Path(); p.absarc((u - PL.uN) * IN, v * IN, r * IN, 0, Math.PI * 2, true); return p; };
   const slab = (sh, x0, t) => { const g = new THREE.ExtrudeGeometry(sh, { depth: t * IN, bevelEnabled: false, curveSegments: 20 }); g.translate(0, 0, x0 * IN); return creased(g, 40); };
-  function latchArm() {
+  function latchArm(tail) {
     const s = new THREE.Shape(), X = u => (u - PL.uN) * IN, L = (u, v) => s.lineTo(X(u), v * IN), Q = (a, b, u, v) => s.quadraticCurveTo(X(a), b * IN, X(u), v * IN);
-    s.moveTo(X(.25), 1.37 * IN); L(10.3, 1.27); Q(10.63, 1.27, 10.63, .95); Q(10.63, .62, 10.3, .62);   // top edge, round end of the tail
+    s.moveTo(X(.25), 1.37 * IN); L(tail - .33, 1.27); Q(tail, 1.27, tail, .95); Q(tail, .62, tail - .33, .62);
     L(6.55, .32); Q(6.15, .32, 6.15, 0); L(6.15, -.6); L(5.76, -.94); L(2.83, -.94); L(2.83, 0);              // under the tail, the body
     s.absarc(0, 0, .39 * IN, 0, Math.PI, false);                                                         // the hook, open underneath
     L(1.99, -.41); L(1.85, -.55); L(1.67, -.62); L(.07, .66); Q(0, .71, 0, .95); L(0, 1.12); Q(0, 1.37, .25, 1.37);   // its jaw, and the ramp the rod rides up
@@ -117,9 +117,9 @@ export function createWoodGateHardware(THREE) {
     sh.moveTo(pts[0][0] * I, pts[0][1] * I); for (const [x, y] of pts.slice(1)) sh.lineTo(x * I, y * I); sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: .1 * I, bevelEnabled: false }); g.translate(0, 0, -.05 * I); return g;
   }
-  // the arched grip between the two ends: len long, standing 1.3 in off the gate at its middle, 0.9 in wide
+  // the arched grip between the two ends: len long, standing .78 in off the gate at its middle, 0.9 in wide
   function archGrip(len, out) {
-    const I = IN, a = len / 2, hgt = 1.3 * I, t = .28 * I, sh = new THREE.Shape();
+    const I = IN, a = len / 2, hgt = .78 * I, t = .28 * I, sh = new THREE.Shape();
     sh.moveTo(-a, 0); sh.quadraticCurveTo(0, 2 * hgt, a, 0); sh.lineTo(a - t * 1.6, 0); sh.quadraticCurveTo(0, 2 * (hgt - t), -a + t * 1.6, 0); sh.closePath();
     const g = new THREE.ExtrudeGeometry(sh, { depth: .9 * I, bevelEnabled: false, curveSegments: 28 }); g.translate(0, 0, -.45 * I);
     // shape x → up the gate, shape y → out from its face, extrusion → across the gate
@@ -146,12 +146,11 @@ export function createWoodGateHardware(THREE) {
     return g;
   }
 
-  // Post batches are still in run coordinates when hardware is laid out. Project the actual
-  // wooden post/box back into the hinge root so spacers follow the finished faces and handing.
+  // Project the actual post/box into the hinge root before the post batches flush.
   function jamb(builder, run, station, root) {
     root.updateMatrix();
     const inverse = root.matrix.clone().invert(), box = new THREE.Box3();
-    const obstacles = [];
+    const obstacles = [], supports = [];
     let material;
     for (const [key, batch] of builder.batch) {
       if (!/^(gatepost|postbox|steelpost|rail|picket|topper|wireH|wireV)\|/.test(key)) continue;
@@ -162,10 +161,10 @@ export function createWoodGateHardware(THREE) {
         if (!batch.geo.boundingBox) batch.geo.computeBoundingBox();
         const bounds = batch.geo.boundingBox.clone().applyMatrix4(inverse.clone().multiply(batch.xf[index]));
         obstacles.push(bounds);
-        if (isJamb) { box.union(bounds); material = batch.mat; }
+        if (isJamb) { box.union(bounds); supports.push(bounds); material = batch.mat; }
       }
     }
-    return box.isEmpty() ? null : {box, material, obstacles};
+    return box.isEmpty() ? null : {box, material, obstacles, supports};
   }
 
   function add(G, host, geometry, material, matrix, kind, model, unit, component, index = 0) {
@@ -186,6 +185,24 @@ export function createWoodGateHardware(THREE) {
   const at = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
   const front = (box, side) => side > 0 ? box.max.z : box.min.z;
   const clamp = (x, a, b) => Math.min(Math.max(x, a), b);
+
+  function exposeFrame(leaf, offset, frame, face, boxes) {
+    const mid = (frame.min.z + frame.max.z) / 2;
+    if (!boxes.length || boxes.some(box => face * ((box.min.z + box.max.z) / 2 - mid) <= 0)) return;
+    // Keep single-sided cladding on the street side for both swings so
+    // changing the hardware leaves the leaf and its finish in place.
+    for (const mesh of leaf.children) {
+      const kind=mesh.userData.parts?.[0]?.kind;
+      if (kind !== 'gpicket' && kind !== 'fastener') continue;
+      mesh.position.z=2*(mid-offset.z)-mesh.position.z;
+      mesh.rotation.y+=Math.PI;
+    }
+    for (const box of boxes) {
+      const min=2*mid-box.max.z;
+      box.max.z=2*mid-box.min.z;
+      box.min.z=min;
+    }
+  }
 
   // Fill only the space between faces. Existing rails or pickets may already
   // occupy part of that space on a gate where the wood is set back.
@@ -221,58 +238,104 @@ export function createWoodGateHardware(THREE) {
   }
 
   function hinges(G, metal, count) {
-    const {root, leaf, pivot, dir, swingFace: face, mountBounds, railCenters, hingeJamb, nearFace, leafMaterial, edge} = G;
+    const {root, leaf, pivot, dir, swingFace: face, hingeJamb, hingeSurface, hingeFrame, hingeStock, edge, railCenters} = G;
     const post = hingeJamb?.box;
-    const postFace = post ? front(post, face) : nearFace;
-    const x = pivot.position.x;
-    const endX = x-dir*(BFLY.barrelR+BFLY.leafW)*IN;
-    const [lower, upper] = [railCenters[0], railCenters.at(-1)];
-    const stations = railCenters.length === count ? railCenters : hingeStations(lower, upper, count);
-    const occupied = (hingeJamb?.obstacles || []).filter(b =>
-      b.min.x < Math.max(endX,x) && b.max.x > Math.min(endX,x) &&
-      stations.some(y=>b.min.y < y+4.6*IN && b.max.y > y-4.6*IN));
-    const z = face * Math.max(face * nearFace, face * postFace, ...occupied.map(b=>face*front(b,face)));
-    // Shift the existing pivot to the barrel without moving the closed leaf.
-    leaf.position.z += pivot.position.z - (z + face * .1 * IN);
-    pivot.position.z = z + face * .1 * IN;
+    const thickness = BFLY.t * IN, radius = BFLY.barrelR * IN;
+    const flat = pivot.userData.gateMotion.direction === 'out';
+    const postFace = post ? front(post,face) : hingeSurface;
+    const jambX = post ? (dir > 0 ? post.max.x : post.min.x) : pivot.position.x - dir * radius;
+    // On an inward gate the fixed leaf sits on the jamb edge. On an outward
+    // gate both leaves face the street and the pin sits between the two edges.
+    const pinX = flat ? (jambX+edge)/2 : jambX+dir*radius;
+    const faceZ = flat ? face*Math.max(face*postFace,face*hingeSurface) : hingeSurface;
+    const pin = new THREE.Vector3(pinX,0,faceZ + face*radius);
+    leaf.position.add(pivot.position).sub(pin);
+    pivot.position.copy(pin);
     G.offset.copy(leaf.position).add(pivot.position);
-    const postEdge = post ? (dir > 0 ? post.max.x : post.min.x) : x - dir * Math.abs(edge-x);
+    const lower = railCenters[0], upper = railCenters.at(-1);
+    const stations = railCenters.length === count ? railCenters : hingeStations(lower, upper, count);
+    const up = new THREE.Vector3(0,1,0);
+    const fixedZ = post ? face * clamp(face * pin.z,
+      face * front(post,-face) + 1.95 * IN,face * front(post,face) + 1.27 * IN) : pin.z;
+    const supports=hingeJamb?.supports ?? [];
+    const streetTimber=flat ? BFLY.holes.map(([hx])=>{
+      const x=pinX-dir*hx*IN;
+      const solid=supports.filter(b=>x>=b.min.x && x<=b.max.x && b.max.z-b.min.z>=IN);
+      return solid.sort((a,b)=>face*(front(b,face)-front(a,face)))[0] ?? post;
+    }) : [];
+    const leafTimber=flat ? BFLY.holes.map(([hx])=>{
+      const x=pinX+dir*hx*IN;
+      const solid=hingeStock.filter(b=>x>=b.min.x && x<=b.max.x);
+      return solid.length ? solid : [hingeFrame];
+    }) : [];
+    const lagMargin=.27*IN;
+    let highest=Infinity, lowest=-Infinity;
+    for (const [k,[hx,hy]] of BFLY.holes.entries()) {
+      const z=fixedZ-face*hx*IN;
+      const timber=supports.filter(b=>
+        Math.abs((dir>0?b.max.x:b.min.x)-jambX)<.04*IN && z>b.min.z && z<b.max.z);
+      const top=flat ? streetTimber[k]?.max.y ?? Infinity :
+        timber.length ? Math.max(...timber.map(b=>b.max.y)) : post?.max.y ?? Infinity;
+      highest=Math.min(highest,top-hy*IN-lagMargin);
+      if(flat){
+        const topOfFrame=Math.max(...leafTimber[k].map(b=>b.max.y));
+        const foot=Math.max(streetTimber[k]?.min.y ?? -Infinity,Math.min(...leafTimber[k].map(b=>b.min.y)));
+        highest=Math.min(highest,topOfFrame-hy*IN-lagMargin);
+        lowest=Math.max(lowest,foot-hy*IN+lagMargin);
+      }
+    }
+    // The two outward plates are flat against their own stock. A short steel
+    // return at the knuckle spans any depth offset between post and pickets.
+    const wings = flat ? [
+      {host:root,along:new THREE.Vector3(-dir,0,0),normal:new THREE.Vector3(0,0,face),
+        center:new THREE.Vector3(pinX,0,postFace+face*thickness/2),surface:postFace,stock:post},
+      {host:leaf,along:new THREE.Vector3(dir,0,0),normal:new THREE.Vector3(0,0,face),
+        center:new THREE.Vector3(pinX,0,hingeSurface+face*thickness/2),surface:hingeSurface,stock:hingeFrame},
+    ] : [
+      {host:root, along:new THREE.Vector3(0,0,-face), normal:new THREE.Vector3(dir,0,0),
+        center:new THREE.Vector3(jambX + dir * thickness / 2,0,fixedZ),
+        web:face * (pin.z-fixedZ)},
+      {host:leaf, along:new THREE.Vector3(dir,0,0), normal:new THREE.Vector3(0,0,face),
+        center:new THREE.Vector3(pin.x,0,hingeSurface + face * thickness / 2),web:0},
+    ];
     stations.forEach((railY, index) => {
       const target = index === 0 ? G.grade + 7.75 * IN : index === stations.length - 1 ? G.grade + 66.75 * IN : railY;
-      // Use the Lab stations inside the actual rail. Short or trimmed frames
-      // use their own rail centers. Older framed gates can have a top rail
-      // higher than the rendered jamb. Carry the mounting timber up to it.
       const nominal = Math.abs(railY - target) < .7 * IN ? target : railY;
-      const y = post ? clamp(post.max.y - 2.76 * IN,nominal - IN,nominal) : nominal;
-      let postTop = post?.max.y;
-      if (post && y + 2.76 * IN > postTop + IN / 64) {
-        const extension = y + BFLY.outerH * IN / 2;
-        backing(G,root,hingeJamb.material,post.min.x,post.max.x,postTop,extension,post.min.z,post.max.z,hingeJamb.obstacles);
-        postTop = extension;
-      }
+      const y = clamp(nominal,lowest,highest);
       const unit = {};
       const put = (host, geometry, matrix, component) =>
-        add(G, host, geometry, metal, matrix, 'ghinge', 'NW38943', unit, component, index);
-      put(root, butterflyBarrel(), at(x,y,pivot.position.z), 'barrel');
-      for (const [side, host, surface, stockEdge, material] of [
-        [-dir,root,postFace,postEdge,hingeJamb?.material], [dir,leaf,nearFace,edge,leafMaterial],
-      ]) {
-        const shape = at(x,y,z + face * BFLY.t * IN / 2).scale(new THREE.Vector3(side,1,1));
-        put(host,butterflyLeaf(),shape,'wing');
-        const end = x + side * (BFLY.barrelR + BFLY.leafW) * IN;
-        const base = host === root ? post : mountBounds;
-        const y0 = Math.max(y - BFLY.outerH * IN/2, base?.min.y ?? -Infinity);
-        const y1 = Math.min(y + BFLY.outerH * IN/2, (host === root ? postTop : base?.max.y) ?? Infinity);
-        backing(G,host,material,Math.min(end,stockEdge),Math.max(end,stockEdge),y0,y1,surface,z,
-          host === root ? hingeJamb?.obstacles : G.wire);
+        add(G,host,geometry,metal,matrix,'ghinge','NW38943',unit,component,index);
+      put(root,butterflyBarrel(),at(pin.x,y,pin.z),'barrel');
+      for (const {host, along, normal, center, web:reach, surface, stock} of wings) {
+        const matrix = new THREE.Matrix4().makeBasis(along,up,normal).setPosition(center.x,y,center.z);
+        put(host,butterflyLeaf(),matrix,'wing');
+        // Bent steel web joins each flush plate to its pin. Neither plate
+        // uses a wood spacer or a fictitious extension of the post.
+        const start=flat?0:Math.min(0,-reach),end=Math.max((BFLY.barrelR + .04) * IN,flat?0:-reach);
+        const depth=flat?face*(pin.z-surface):thickness;
+        const web = new THREE.BoxGeometry(end-start, BFLY.barrelH * IN / 3 - .06 * IN,depth);
+        web.translate((start+end)/2,host === leaf ? 0 : BFLY.barrelH * IN / 3,flat?(depth-thickness)/2:0);
+        put(host,web,matrix,'knuckle web');
         const lags = new THREE.InstancedMesh(hexHead(.25,.2),metal,BFLY.holes.length);
-        BFLY.holes.forEach(([hx,hy],k)=>lags.setMatrixAt(k,at(side*hx*IN,hy*IN,face*(BFLY.t+.1)*IN)));
-        lags.position.set(x,y,z);
+        BFLY.holes.forEach(([hx,hy],k)=>lags.setMatrixAt(k,at(hx*IN,hy*IN,(BFLY.t/2+.1)*IN)));
+        lags.applyMatrix4(matrix);
         if (host === leaf) lags.position.sub(G.offset);
         lags.castShadow = lags.receiveShadow = true;
-        lags.userData = {hardwareDetail:true,labWoodHardware:true,hardwareModel:'NW38943',hardwareUnit:unit,
+        lags.userData = {selectable:true,hardwareDetail:true,labWoodHardware:true,hardwareModel:'NW38943',hardwareUnit:unit,
           hardwareComponent:'lag',parts:BFLY.holes.map(()=>({...G.part,kind:'ghinge',index}))};
         host.add(lags);
+        if (flat && stock) {
+          for (const [k,[hx,hy]] of BFLY.holes.entries()) {
+            const holeY=y+hy*IN;
+            const timber=host===root ? streetTimber[k] :
+              leafTimber[k].find(b=>holeY>=b.min.y && holeY<=b.max.y) ?? stock;
+            const embed=Math.min(.65*IN,(timber.max.z-timber.min.z)*.65);
+            const depth=face*(surface-front(timber,face))+embed+thickness/2;
+            const shank=new THREE.CylinderGeometry(.10*IN,.10*IN,depth,8).rotateX(Math.PI/2);
+            shank.translate(hx*IN,hy*IN,-depth/2);
+            add(G,host,shank,metal,matrix,'fastener','NW38943',unit,'lag shank',index);
+          }
+        }
       }
     });
   }
@@ -289,7 +352,14 @@ export function createWoodGateHardware(THREE) {
     const back = P ? P.stockBounds : post;
     // The Lab's nose can pass the jamb when it is outside the wood. When the
     // gate sits inset, stop just shy of the side of the jamb, still past the hook.
-    const nose = back && face * farFace < face * front(back,face) ? -.04 : PL.past;
+    let nose = back && face * farFace < face * front(back,face) ? -.04 : PL.past;
+    for (const obstacle of receiverJamb?.obstacles ?? []) {
+      if (obstacle.min.y > y || obstacle.max.y < y ||
+          obstacle.min.z >= z + PL.rodR*IN || obstacle.max.z <= z - PL.rodR*IN) continue;
+      const edge = dir > 0 ? obstacle.min.x : obstacle.max.x;
+      const clearance = dir*(edge-jambX)/IN;
+      if (clearance >= -.28) nose=Math.min(nose,clearance-.025);
+    }
     const L = new THREE.Matrix4().makeBasis(new THREE.Vector3(0,0,-face), new THREE.Vector3(0,1,0),
       new THREE.Vector3(-dir,0,0)).setPosition(jambX,receiverY,z);
     const K = new THREE.Matrix4().makeBasis(new THREE.Vector3(-dir,0,0), new THREE.Vector3(0,1,0),
@@ -319,7 +389,11 @@ export function createWoodGateHardware(THREE) {
       put(G,host,hex(4.02,sign*2.3,.1,.25,.2),L,'receiver lag');
     }
     put(G,host,box(2.56,5.28,-1.6,1.6,PL.rise-.1,PL.rise),L,'receiver');
-    put(G,host,latchArm(),L,'arm');
+    // Show a low-profile tail with enough reach past the pivot for the release.
+    // The hook, striker, and their mounting height stay on the original datum.
+    const farSide = back ? front(back,-face) : z - face * 4.7 * IN;
+    const tail = clamp(PL.uN + face * (z - farSide) / IN + .65,6.95,8.25);
+    put(G,host,latchArm(tail),L,'arm');
     put(G,host,latchPlate(),L,'front plate');
     put(G,host,box(3.3,3.5,-.2,.15,PL.rise,PL.rise+PL.t+.16),L,'stop tab');
     put(G,host,hex(PL.uPivot,0,PL.rise+PL.t+.1,.28,.18),L,'pivot bolt');
@@ -563,5 +637,5 @@ export function createWoodGateHardware(THREE) {
     return creased(g,30);
   }
 
-  return {jamb, hinges, latch, vinylLatch, vinylLatchHeight, nw171, gatePull, PULL, front, clamp};
+  return {jamb, hinges, latch, vinylLatch, vinylLatchHeight, nw171, gatePull, PULL, front, clamp, exposeFrame};
 }
