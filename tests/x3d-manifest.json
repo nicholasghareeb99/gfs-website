@@ -1,8 +1,7 @@
 {
  "source": "nicholasghareeb99/gfence-app 53092ebb4a36a9eced975946e9f244f22aa9eb5f",
  "websiteOwned": [
-  "index.html",
-  "gfs/style-finishes.mjs"
+  "index.html"
  ],
  "files": {
   "fence3d.html": "fd86c30faf6211ca3ba2d05fb9c058908a226b238ff6a9959da496c0d9217f4f",
@@ -28,7 +27,6 @@
   "gfs/ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
   "gfs/real-surfaces.mjs": "a7313cc1920bdb5f2040a038c3f7411b37910ebe691ee8ab9974d3274f2eaf53",
   "gfs/studio-rendering.mjs": "9226bed06404c2de48078de8e863af5e570b054a7d4450cecc124af95e0af0bd",
-  "gfs/style-finishes.mjs": "c6d451a1acd6efdd997f0d817076437965e03020e291b14fb1360c1fe396b85d",
   "gfs/vendor/TextureUtils.js": "d485829499c59dc16167167ded61eb2e9dadab89e39d18c8b281929c7a064627",
   "gfs/vendor/USDZExporter.js": "f45fd26e2c0230ea9b7a04214e2439c98a307dd0573af0058634b514ee2e31f0",
   "gfs/vendor/fflate.module.js": "5686c3d02432a47d8e31f16cabc2d725bbf4531a3abb37cc6fd00142256e3730",

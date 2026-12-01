@@ -13,7 +13,7 @@
 // face is the plane z = 0. Nothing is drawn until something changes (render on demand).
 import * as THREE from '/gfs/vendor/three.module.js';
 import { createFenceEngine } from './vendor/exec/fence-engine.mjs';
-import { withStyleFinishes } from '../x3d/gfs/style-finishes.mjs';
+import { withStyleFinishes } from './style-finishes.mjs';
 import { modelOverrides } from '/gfs/website-model.mjs';
 import { surfaceMaterial, textureSet, setAnisotropy } from './vendor/exec/real-surfaces.mjs';
 
