@@ -1,6 +1,6 @@
 (function(root){'use strict';
   const fields=[
-    ['clMeshFt','Fabric height','ft',1,12,.25],['clBotIn','Fabric ground clearance','in',0,12,.25],
+    ['clMeshFt','Fabric height','ft',1,6,.25],['clBotIn','Fabric ground clearance','in',0,12,.25],
     ['clLineIn','Line-post outside diameter','in',1.25,4,.001],['clTermIn','Terminal-post outside diameter','in',1.5,6,.001],
     ['clGateIn','Gate-post outside diameter','in',1.875,6,.001],['clRailIn','Top-rail outside diameter','in',1,3,.001],
     ['clMeshIn','Mesh opening','in',1,3,.125],['clTensionBands','Tension bands per terminal','',2,12,1],['clBraceBands','Brace bands per terminal','',1,6,1]

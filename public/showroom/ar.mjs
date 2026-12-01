@@ -3,8 +3,9 @@
 // exact model at 1:1 scale to USDZ and hands it to Apple's AR Quick Look.
 import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
+import {colorLabel, colorOf, finishSwatch, heightOptions, modelVariants} from './model-variants.mjs';
 
-let app, root, D, frame, state = { model: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
+let app, root, D, frame, state = { model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
 // In the preview and in AR, gates can stay shut, stand open, or swing open and shut on a loop.
 const SWINGS = [['shut', 'Gate shut'], ['open', 'Gate open'], ['swing', 'Gate swinging']];
 // In AR the fence is shown at its true size. "Free size" lets a pinch shrink it to fit the space you
@@ -19,9 +20,6 @@ const LAYOUTS = [
   { id: 'yard', name: 'Your yard', yard: true }
 ];
 const GATES = [['none', 'No gate'], ['walk', 'Walk gate'], ['drive', 'Drive gate'], ['both', 'Walk + drive']];
-// Color and height of a model, read from its Executive App name.
-const COLORS = ['Mocha Walnut', 'Chai Gray', 'Dark Gray', 'Aspen Latte', 'White/tan', 'White', 'Tan', 'Adobe', 'Bronze', 'Black', 'BLK', 'Galv', 'Cedar-tone', 'Cedartone', 'Cedar', 'P/T', 'PT'];
-const colorOf = n => { const c = COLORS.find(c => new RegExp('(^|[^a-z])' + c.replace(/[/-]/g, '\\$&') + '([^a-z]|$)', 'i').test(n)) || ''; return ({ BLK: 'Black', Galv: 'Galvanized', 'P/T': 'Pressure-treated', PT: 'Pressure-treated', Cedartone: 'Cedar-tone', 'White/tan': 'White/Tan' })[c] || c; };
 const canAR = (() => { const a = document.createElement('a'); return !!a.relList?.supports?.('ar'); })();
 
 export function familyOfModel(n) {
@@ -31,9 +29,14 @@ export function familyOfModel(n) {
   if (/^(HW )?(Kingston|Rockport|Wellington|Whitney|Windsor|Hartford|Bedford|Cascade|Midland|Montgomery)/i.test(n) || /^Shadowbox - /i.test(n)) return 'vinyl';
   return 'wood';
 }
-const heightOf = n => { const m = n.match(/(\d+(?:\.\d)?)\s*(?:ft|'|’)/i); return m ? +m[1] : 6; };
-const DOT = { White: '#f4f5f2', Tan: '#d9c7a3', Adobe: '#c9a984', 'Mocha Walnut': '#6b4b35', 'Chai Gray': '#9c978e', 'Dark Gray': '#5b5d5f', 'Aspen Latte': '#b89c7c', Black: '#151515', BLK: '#151515', Bronze: '#5a4632', Galv: '#b9c2cb', Galvanized: '#b9c2cb', Cedar: '#c98a4b', cedar: '#c98a4b' };
-const dotOf = n => { for (const [k, v] of Object.entries(DOT)) if (n.includes(k)) return v; return familyOfModel(n) === 'wood' ? '#a8865d' : '#8fa3ba'; };
+const catalogNames = () => app.live.names?.length ? app.live.names : D.models;
+const heightsOf = model => heightOptions(model, app.live.specs?.[model]);
+const activeHeight = () => {
+  const heights = heightsOf(state.model);
+  return heights.includes(state.height) ? state.height : heights[0];
+};
+const dotOf = model => finishSwatch(colorOf(model)) || (familyOfModel(model) === 'wood' ? '#a8865d' : '#8fa3ba');
+let loadSequence = 0;
 
 export async function init(a, el) {
   app = a; root = el; D = app.data;
@@ -68,13 +71,18 @@ export async function init(a, el) {
     if (s) { state.swing = s.dataset.s; save(); render(); moveGates(); resetAR(); setTimeout(prepareAR, 600); }
     if (z) { state.size = z.dataset.z; save(); render(); }
   };
-  $('#arVariants', root).onclick = e => { const b = e.target.closest('[data-m]'); if (b) { state.model = b.dataset.m; load(); } };
+  $('#arVariants', root).onclick = e => { const b = e.target.closest('[data-m]'); if (b) { state.model = b.dataset.m; state.height = Number(b.dataset.h); load(); } };
   $('#arBp', root).onclick = () => import('./blueprint.mjs').then(m => m.openBlueprint(app, state.model, state.styleId ? D.styleById[state.styleId] : null));
   $('#arStyle', root).onclick = () => state.styleId && app.go('styles', { style: state.styleId, detail: true });
   $('#arGo', root).addEventListener('click', goAR);
+  addEventListener('showroom:catalog', () => {
+    if (app.mode === 'ar' && state.model) {
+      if (frame.dataset.key !== key()) load(); else render();
+    }
+  });
   addEventListener('message', e => {
     if (e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
-    if (performance.now() - (load.at || 0) < 400) return; // the page being replaced, not the new one
+    if (frame.contentWindow.location.search !== frame.dataset.load) return;
     try { // keep the viewer clean: the showroom has its own controls around it
       const doc = frame.contentDocument;
       if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(script):not(style){display:none!important}'; doc.head.append(st); }
@@ -89,16 +97,17 @@ export async function init(a, el) {
 const yardGeometry = () => state.geometry || visit.get().fence?.geometry || null;
 export function show(opts = {}) {
   if (opts.geometry) { state.geometry = opts.geometry; state.layout = 'yard'; if (!opts.model && visit.get().fence?.model) opts.model = visit.get().fence.model; }
-  if (opts.model) { state.model = opts.model; state.styleId = opts.styleId || D.styles.find(s => s.models.includes(opts.model))?.id || null; }
+  if (opts.model) { state.model = opts.model; state.height = opts.height ?? null; state.styleId = opts.styleId || D.styles.find(s => s.models.includes(opts.model))?.id || null; }
   if (!state.model) { state.model = D.styles[0].models[0]; state.styleId = D.styles[0].id; }
   const fresh = frame.dataset.key !== key();
   if (fresh) load(); else render();
   if (opts.ar) setTimeout(() => toast(canAR ? 'Getting the AR model ready…' : 'AR opens on iPhone and iPad in Safari'), 300);
 }
 export function hide() {}
-export const where = () => ({ opts: state.model ? { model: state.model, styleId: state.styleId } : {}, label: state.model ? `3D · ${niceModel(state.model)}` : '3D · AR', short: '3D' });
+export const where = () => ({ opts: state.model ? { model: state.model, height: activeHeight(), styleId: state.styleId } : {}, label: state.model ? `3D · ${niceModel(state.model)}` : '3D · AR', short: '3D' });
 
-const key = () => `${state.model}|${state.layout}|${state.gate}|${state.layout === 'yard' ? JSON.stringify(yardGeometry()).length : ''}`;
+const key = () => JSON.stringify([state.model, activeHeight(), state.layout, state.gate,
+  app.live.specs?.[state.model] || null, state.layout === 'yard' ? yardGeometry() : null]);
 const arKey = () => key() + '|' + (leaves().length ? state.swing : 'shut');
 function render() {
   $('#arName', root).textContent = niceModel(state.model);
@@ -106,14 +115,14 @@ function render() {
   const L = LAYOUTS.find(l => l.id === state.layout);
   $('#arGates', root).hidden = !!(L?.detail || L?.corner || L?.yard);
   for (const b of $$('#arGates .chip', root)) b.setAttribute('aria-pressed', String(b.dataset.g === state.gate));
-  // Color and height chips: the other models of this style, switched in place.
-  const s = state.styleId && D.styleById[state.styleId], list = s ? s.models : [];
-  const cur = { c: colorOf(state.model), h: heightOf(state.model) };
-  const colors = [...new Set(list.map(colorOf).filter(Boolean))], hs = [...new Set(list.map(heightOf))].sort((a, b) => a - b);
-  const pick = (c, h) => list.find(m => colorOf(m) === c && heightOf(m) === h) || list.find(m => colorOf(m) === c) || list.find(m => heightOf(m) === h);
-  $('#arVariants', root).innerHTML = (colors.length > 1 ? colors.map(c => `<button class="chip" data-m="${esc(pick(c, cur.h))}" aria-pressed="${c === cur.c}">${esc(c)}</button>`).join('') : '') +
-    (hs.length > 1 ? `<span class="sep"></span>` + hs.map(h => `<button class="chip mono" data-m="${esc(pick(cur.c, h))}" aria-pressed="${h === cur.h}">${h % 1 ? h.toFixed(1) : h} ft</button>`).join('') : '');
-  $('#arVariants', root).hidden = !(colors.length > 1 || hs.length > 1);
+  const height = activeHeight(), color = colorOf(state.model);
+  const {colors, heights} = modelVariants(catalogNames(), state.model, height, app.live.specs || {});
+  const chip = (choice, label, pressed, tone = '') =>
+    `<button class="chip${tone}" data-m="${esc(choice.name)}" data-h="${choice.height}" aria-pressed="${pressed}">${esc(label)}</button>`;
+  const colorChips = colors.length > 1 ? colors.map(choice => chip(choice, colorLabel(choice.color), choice.color === color)).join('') : '';
+  const heightChips = heights.length > 1 ? heights.map(choice => chip(choice, choice.height + ' ft', choice.height === height, ' mono')).join('') : '';
+  $('#arVariants', root).innerHTML = colorChips + (colorChips && heightChips ? '<span class="sep"></span>' : '') + heightChips;
+  $('#arVariants', root).hidden = !colorChips && !heightChips;
   $('#arStyle', root).hidden = !state.styleId;
   const gates = leaves().length;
   $('#arSwing', root).hidden = !frame?.classList.contains('ready');
@@ -150,10 +159,9 @@ async function moveGates(first) {
 }
 
 async function spec() {
-  mods ||= await import('/gfs/website-model.mjs');
   const L = LAYOUTS.find(l => l.id === state.layout) || LAYOUTS[2];
   const live = app.live.specs && app.live.specs[state.model] ? app.live.specs : undefined;
-  const base = { name: state.model, height: heightOf(state.model), overrides: live };
+  const base = { name: state.model, height: activeHeight(), overrides: live };
   if (L.detail) return mods.buildPreviewSpec({ ...base, detail: true });
   if (L.corner) {
     const [a, b] = L.corner, s = mods.buildPreviewSpec({ ...base, length: a });
@@ -166,20 +174,24 @@ async function spec() {
   return mods.buildPreviewSpec({ ...base, length, singleGates: single, doubleGates: double });
 }
 
-function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, size: state.size })); } catch {} }
+function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, height: activeHeight(), layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, size: state.size })); } catch {} }
 async function load() {
   render(); resetAR();
   save();
   frame.classList.remove('ready'); $('.ar-load', root).hidden = false; $('#arLoadText', root).textContent = 'BUILDING MODEL';
-  let s;
-  try { s = await spec(); } catch (e) { $('#arLoadText', root).textContent = e.message.toUpperCase(); return; }
-  frame.dataset.key = key();
-  const url = '/x3d/fence3d.html?embed=1&website=1#' + mods.encodePreview(s);
-  // The viewer reads its design once, so a hash-only change must reload the page.
-  load.at = performance.now();
-  const same = (frame.getAttribute('src') || '').split('#')[0] === url.split('#')[0];
-  frame.src = url;
-  if (same) try { frame.contentWindow.location.reload(); } catch { frame.src = 'about:blank'; requestAnimationFrame(() => { frame.src = url; }); }
+  const sequence = ++loadSequence;
+  try {
+    mods ||= await import('/gfs/website-model.mjs');
+    if (sequence !== loadSequence) return;
+    const modelSpec = await spec();
+    if (sequence !== loadSequence) return;
+    frame.dataset.key = key();
+    frame.dataset.load = '?embed=1&website=1&modelLoad=' + sequence;
+    frame.src = '/x3d/fence3d.html' + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
+  } catch (error) {
+    if (sequence === loadSequence) $('#arLoadText', root).textContent = error.message.toUpperCase();
+    return;
+  }
   clearTimeout(load.t); load.t = setTimeout(() => { if (!frame.classList.contains('ready')) $('#arLoadText', root).textContent = navigator.onLine ? 'STILL LOADING…' : 'THE 3D VIEWER NEEDS A CONNECTION THE FIRST TIME'; }, 15000);
 }
 
@@ -192,6 +204,7 @@ function resetAR() {
 
 async function prepareAR() {
   if (ar.url && ar.key === arKey()) return true;
+  if (!frame.classList.contains('ready') || frame.dataset.key !== key()) return false;
   if (ar.busy) return ar.busy;
   const ticket = ++ar.ticket, status = $('#arStatus', root);
   ar.busy = (async () => {
@@ -262,7 +275,7 @@ async function goAR() {
 }
 
 function picker() {
-  const names = app.live.names?.length ? app.live.names : D.models;
+  const names = catalogNames();
   const el = document.createElement('div'); el.className = 'picker';
   const fams = D.families;
   el.innerHTML = `<div class="sheet" role="dialog" aria-label="Choose a 3D model"><div class="grab"></div>
@@ -277,7 +290,7 @@ function picker() {
     const rows = names.filter(n => (f === 'all' || familyOfModel(n) === f) && q.every(w => (n + " " + niceModel(n)).toLowerCase().includes(w)));
     list.innerHTML = fams.filter(x => f === 'all' || x.id === f).map(x => {
       const r = rows.filter(n => familyOfModel(n) === x.id); if (!r.length) return '';
-      return `<div class="grp">${esc(x.name.toUpperCase())} · ${r.length}</div>` + r.map(n => `<button class="item${n === state.model ? ' on' : ''}" data-n="${esc(n)}"><i class="dot" style="background:${dotOf(n)}"></i>${esc(niceModel(n))}<small>${heightOf(n)} FT</small></button>`).join('');
+      return `<div class="grp">${esc(x.name.toUpperCase())} · ${r.length}</div>` + r.map(n => `<button class="item${n === state.model ? ' on' : ''}" data-n="${esc(n)}"><i class="dot" style="background:${dotOf(n)}"></i>${esc(niceModel(n))}<small>${heightsOf(n).join(' / ')} FT</small></button>`).join('');
     }).join('') || '<div class="empty">No models match.</div>';
   };
   draw();
@@ -285,7 +298,7 @@ function picker() {
   el.onclick = e => {
     if (e.target === el || e.target.closest('[data-x]')) return close();
     const c = e.target.closest('[data-f]'); if (c) { f = c.dataset.f; $$('[data-f]', el).forEach(b => b.setAttribute('aria-pressed', String(b === c))); draw(); }
-    const it = e.target.closest('[data-n]'); if (it) { state.model = it.dataset.n; state.styleId = D.styles.find(s => s.models.includes(state.model))?.id || null; close(); load(); }
+    const it = e.target.closest('[data-n]'); if (it) { state.model = it.dataset.n; state.height = null; state.styleId = D.styles.find(s => s.models.includes(state.model))?.id || null; close(); load(); }
   };
   input.oninput = draw;
 }

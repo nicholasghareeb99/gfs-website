@@ -1,3 +1,32 @@
+// Which latch an aluminum gate gets, by name and part number. The 3D model follows the same
+// rule (fitGateHardware in fence-engine.mjs, studio.mjs and fence3d.html).
+//
+// - An explicit choice on the drawn gate wins: lokklatch, magnalatch or trident.
+// - An ordinary aluminum gate with no choice gets the LokkLatch.
+// - A pool gate with no choice is a saved gate: it keeps its Trident.
+// - 'choose' marks a new pool gate whose latch hasn't been picked. It can't be ordered.
+//
+// None of this checks pool code. A latch's place in the drawing or the 3D model isn't proof
+// that the gate meets the local pool rules.
+export const ALUMINUM_GATE_LATCHES = Object.freeze({
+  lokklatch: Object.freeze({name: 'D&D LokkLatch Magnetic, black', sku: 'LLMKABT'}),
+  magnalatch: Object.freeze({name: 'D&D MagnaLatch Series 3 Top Pull', sku: 'ML3TP'}),
+  trident: Object.freeze({name: 'Trident pool gate latch, 20 in, black', sku: 'TRIDENT20-BK'}),
+  choose: Object.freeze({name: 'Pool gate latch, not chosen yet', sku: ''}),
+});
+
+export function isPoolGateStyle(style) {
+  return /\bpool\b/i.test(String(style || ''));
+}
+
+export function aluminumGateLatch(style, sp, latch) {
+  const pool = isPoolGateStyle(style);
+  const choice = ['lokklatch', 'magnalatch', 'trident'].includes(latch) ? latch
+    : pool ? (latch === 'choose' ? 'choose' : 'trident') : 'lokklatch';
+  const {name, sku} = ALUMINUM_GATE_LATCHES[choice];
+  return {choice, pool, name, sku, label: sku ? name + ' (' + sku + ')' : name, ready: choice !== 'choose'};
+}
+
 const IN = 1 / 12;
 
 export function createAluminumGateHardware(THREE) {

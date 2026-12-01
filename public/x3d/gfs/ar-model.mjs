@@ -1,6 +1,7 @@
 import * as T from './vendor/three.module.js';
 import {requireCompleteGateModel,captureGateModelReview} from './model-review.mjs';
 import {withCompleteFence} from './fence-layers.mjs';
+import {chainLinkExportGeometry} from './studio-rendering.mjs';
 // Import recovery only: exporter modules are shared per document across model URLs.
 const exporterKey=Symbol.for('gfs.ar-usdz-loader.v3');
 const exporterState=typeof window==='undefined'?{module:null,pending:null,attempts:0}:(window[exporterKey]??=( {module:null,pending:null,attempts:0} ));
@@ -44,15 +45,16 @@ export function prepareARModel(fence,{maxParts=12000}={}) {
   if(bounds.isEmpty()||![...bounds.min.toArray(),...bounds.max.toArray()].every(Number.isFinite))throw new Error('The fence has no valid geometry to export.');
   const center=bounds.getCenter(new T.Vector3());
   const normalise=new T.Matrix4().makeScale(METRES_PER_FOOT,METRES_PER_FOOT,METRES_PER_FOOT).multiply(new T.Matrix4().makeTranslation(-center.x,0,-center.z));
-  function materialFor(original,mesh,index){
+  function materialFor(original,mesh,index,wire){
     if(!original?.isMeshStandardMaterial&&!original?.isMeshBasicMaterial)throw new Error('This model contains a material that cannot be exported to AR yet.');
     const tint=new T.Color(1,1,1);
     if(mesh.isInstancedMesh&&mesh.instanceColor)mesh.getColorAt(index,tint);
     const color=mesh.geometry.attributes.color;
     if(original.vertexColors&&color){tint.multiply(new T.Color(color.getX(0),color.getY(0),color.getZ(0)));warnings.add('Vertex shading is simplified in AR.');}
-    const key=original.uuid+':'+tint.toArray().join(',');
+    const key=original.uuid+':'+tint.toArray().join(',')+(wire?':wire':'');
     if(!materials.has(key)){
       const m=original.isMeshStandardMaterial?original.clone():new T.MeshStandardMaterial({color:original.color,map:original.map,alphaMap:original.alphaMap,opacity:original.opacity,transparent:original.transparent,alphaTest:original.alphaTest,roughness:1,metalness:0});
+      if(wire){m.alphaMap=null;m.transparent=false;m.alphaTest=0;m.depthWrite=true;}
       m.color.multiply(tint);m.vertexColors=false;m.side=T.FrontSide;materials.set(key,m);
     }
     return materials.get(key);
@@ -72,22 +74,28 @@ export function prepareARModel(fence,{maxParts=12000}={}) {
     }
     if(flat!==geometry)flat.dispose();ownedGeometry.push(out);doubleGeometry.set(geometry.uuid,out);return out;
   }
+  let remainingWireTriangles=400000;
   try {
     fence.traverseVisible(o=>{
       if(!o.isMesh)return;
       if(Array.isArray(o.material))throw new Error('Use a single style model for AR export.');
+      const wire=chainLinkExportGeometry(T,o.geometry,remainingWireTriangles);
+      if(wire){
+        ownedGeometry.push(wire);
+        remainingWireTriangles-=wire.index.count/3;
+      }
       for(let i=0,n=o.isInstancedMesh?o.count:1;i<n;i++){
         if(++count>maxParts)throw new Error('This layout is too large for phone AR. Choose a single panel or shorter run.');
         const matrix=normalise.clone().multiply(o.matrixWorld);
         if(o.isInstancedMesh){const instance=new T.Matrix4();o.getMatrixAt(i,instance);matrix.multiply(instance);}
         if(!matrix.elements.every(Number.isFinite))throw new Error('A fence part has an invalid position. Rebuild the model and retry.');
-        let geo=o.material.side===T.DoubleSide?bothSides(o.geometry):o.geometry;
+        let geo=wire ?? (o.material.side===T.DoubleSide?bothSides(o.geometry):o.geometry);
         if(matrix.determinant()<0){
           geo=geo.clone();ownedGeometry.push(geo);geo.applyMatrix4(matrix);
           if(!geo.index)geo.setIndex(Array.from({length:geo.attributes.position.count},(_,i)=>i));
           const ix=geo.index;for(let k=0;k<ix.count;k+=3){const a=ix.getX(k);ix.setX(k,ix.getX(k+2));ix.setX(k+2,a);}matrix.identity();
         }
-        const mesh=new T.Mesh(geo,materialFor(o.material,o,i));mesh.matrixAutoUpdate=false;mesh.matrix.copy(matrix);scene.add(mesh);
+        const mesh=new T.Mesh(geo,materialFor(o.material,o,i,wire));mesh.matrixAutoUpdate=false;mesh.matrix.copy(matrix);scene.add(mesh);
       }
     });
     if(!count)throw new Error('No visible fence parts are selected.');

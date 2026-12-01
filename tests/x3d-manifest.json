@@ -1,16 +1,17 @@
 {
- "source": "nicholasghareeb99/gfence-app integration tree b7b2e7dd6cd5628e2b951d4c67fc126c2b714795 (653be9168696642a39d87956b259db556997078d)",
+ "source": "nicholasghareeb99/gfence-app integration tree 33c7a627be05d461323704b999b944a361fafc69 (9e609089afd1499667b82e37a604feaff6868a95)",
  "websiteOwned": [
-  "index.html"
+  "index.html",
+  "gfs/style-finishes.mjs"
  ],
  "files": {
-  "fence3d.html": "a41631258d42e500f2da71d832429131218a45e8040235391e4a943f7c9f2656",
-  "gfs/aluminum-gate-hardware.mjs": "ad7eff13f32929f376fbfaa17ac038b9a14b6e881c924b8626dd5e32227fd9ca",
-  "gfs/ar-model.mjs": "6e4dcb43cb128cc0b34fa4433ec5e499e7da76b2c98fe780e3cc043b7c97c9ee",
+  "fence3d.html": "0d2cc09875b426f38005997e8a4a5474e24974f1f80def36a467d5c1cd97824d",
+  "gfs/aluminum-gate-hardware.mjs": "556a9f081b2a096b27a0eab704ead580813deb793b0a64c0b906fa5b57dd9a88",
+  "gfs/ar-model.mjs": "d3af39ad4924cac66ca977cedb876d01425da8ebb7b583e366af99e79cd9bfb5",
   "gfs/ar-workspace.css": "daee53ea4b1c98b66dce1cb2ffae6e0dd9600f7a38757b08f5d27a80c67ad376",
   "gfs/ar-workspace.mjs": "c41ca8b9d62ee45d5d88631ddbac9a952d62be3d7a3f0aedb7d2e5aed28c1c60",
-  "gfs/audited-model-corrections.mjs": "f03a3dc71b5702a7b28ce7a77470b9ea5399846a03f14e719dccec75a6097913",
-  "gfs/chain-link-controls.js": "f00a2e99fea33a12fecdbc888a89a963beddaf068022bc8aa54844ea60ea8e75",
+  "gfs/audited-model-corrections.mjs": "2079899191a27ca4b85b4b2ccafa324d3da96e98f4b6ba451687a9e4dee67b1f",
+  "gfs/chain-link-controls.js": "3d7ade36310a7f3b2c1ea9259d2103e8c132762cf9a0fd03e0bfc121630f85a8",
   "gfs/fence-layers.mjs": "c9cce6441bb3e6e1a6a9226097d92f122cb50888d6434bb7e2604e70f509eeb7",
   "gfs/fence-studio-scene.mjs": "428add4b48593c333278ff7b83fe9d298165ece7709bd20d2083ae13214d8724",
   "gfs/gate-review.js": "dde92331cf74fe7f773e5c7562e4f9c22656b810b81381cf2008df0c77bb79bb",
@@ -24,8 +25,9 @@
   "gfs/portal-camera-controls.mjs": "cee44e25275e12b6e8dd50ad02d76024154b76b72f19910b79dd2e7295818c47",
   "gfs/portal-viewer-mode.mjs": "8c8020bdd15ab3122797b29fa4e9180e77e5bb0a990ac12d48a1f11c7beedbbc",
   "gfs/ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
-  "gfs/real-surfaces.mjs": "c041b0313b72d177eab7b63459f95f41fe9f104cf7b36821b78ad1f17a54b621",
-  "gfs/studio-rendering.mjs": "4a4cb3a66b335b2979bf0f9fc97450ab28532e785c755d3fec4421d9be3b41ae",
+  "gfs/real-surfaces.mjs": "a7313cc1920bdb5f2040a038c3f7411b37910ebe691ee8ab9974d3274f2eaf53",
+  "gfs/studio-rendering.mjs": "9226bed06404c2de48078de8e863af5e570b054a7d4450cecc124af95e0af0bd",
+  "gfs/style-finishes.mjs": "c6d451a1acd6efdd997f0d817076437965e03020e291b14fb1360c1fe396b85d",
   "gfs/vendor/fflate.module.js": "5686c3d02432a47d8e31f16cabc2d725bbf4531a3abb37cc6fd00142256e3730",
   "gfs/vendor/TextureUtils.js": "d485829499c59dc16167167ded61eb2e9dadab89e39d18c8b281929c7a064627",
   "gfs/vendor/three.module.js": "f6ecd8851a922124e57e4eba236a9ae25379c0ad2b026e11c89aa2e668ef7eb7",

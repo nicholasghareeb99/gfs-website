@@ -4,6 +4,10 @@ const spaced = new Set(["PT/CEDAR spaced picket 4'", "3'/4' wood spaced picket",
   "6' spaced 4in/w pickets P/T", "6' spaced cedar 4in picket"]);
 const ranch = new Map([["4' ranch rail 3 boards blk welded wire",3],
   ["4' ranch rail 4 boards blk welded wire",4]]);
+const treatedSplitRail = new Map([
+  ["3' P/T Split Rail", {post: 42, rails: [12, 36]}],
+  ["4' P/T Split Rail", {post: 54, rails: [12, 30, 48]}],
+]);
 export function applyAuditedModelCorrection(name, profile, raw = null) {
   if (!profile) return profile;
   const out = {...profile};
@@ -54,6 +58,16 @@ export function applyAuditedModelCorrection(name, profile, raw = null) {
   }
   if (n === 'Lattice Top' && out.wood && out.topper === 'lattice' &&
       +raw?.latIn === 12 && raw.topBandIn == null) out.topBandIn = 12;
+  const split = treatedSplitRail.get(n);
+  if (split && out.wood && out.mode === 'split' && raw?.postIn === 5 &&
+      (raw.postHIn == null || raw.postHIn === split.post) &&
+      raw.rails?.length === split.rails.length && split.rails.every((y, i) => raw.rails[i] === y)) {
+    // This saved catalog recipe predates the West Virginia 3 × 6 line posts,
+    // 4 × 4 terminal posts and 16 in mortise spacing. Use the stock plan.
+    delete out.postIn;
+    delete out.postHIn;
+    delete out.rails;
+  }
   const count=ranch.get(n);
   const staleRanch=count===3 && +raw?.editH===6 && +raw?.postHIn===50.75 &&
     Array.isArray(raw?.rails) && raw.rails.length===3 && Math.abs(raw.rails[0]-7.625)<1e-8 && Math.abs(raw.rails[2]-37.44)<1e-8;
