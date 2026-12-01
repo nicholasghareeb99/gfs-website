@@ -14,9 +14,10 @@ test('Showroom gets fresh 3D online and uses its dedicated cache only on network
   };
   vm.runInNewContext(readFileSync(new URL('../public/showroom/sw.js', import.meta.url), 'utf8'), {
     self:{addEventListener:(name, fn) => { callbacks[name] = fn; }}, location:{origin}, URL, Response,
-    caches:{open:async name => { assert.equal(name, 'gfs-showroom-x3d-v1'); return cache; }},
+    caches:{open:async name => { assert.equal(name, 'gfs-showroom-x3d-v2'); return cache; }},
     fetch:async (req, options) => {
-      requests.push(req.url);
+      requests.push(req.href);
+      assert.equal(options.credentials, 'omit');
       assert.equal(options.cache, 'no-store');
       if (!answer) throw TypeError('offline');
       return answer.clone();
