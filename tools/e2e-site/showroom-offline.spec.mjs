@@ -56,3 +56,40 @@ test('Showroom reopens its 3D frame and builds Fence Lab geometry with no signal
     server.closeAllConnections();
   }
 });
+
+
+test('the website viewer draws in its customer iframe and a blocking policy keeps it there without a render', async ({page}) => {
+  test.setTimeout(90000);
+  const server = await startServer(0);
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const parent = origin + '/__viewer-embedding-check';
+  const spec = {style:'Standard Privacy 6ft (PT)', h:6, lines:[{x1:-8,z1:0,x2:8,z2:0,ft:16}], gates:[]};
+  const link = origin + '/x3d/fence3d.html?embed=1&website=1#' + Buffer.from(JSON.stringify(spec)).toString('base64');
+  let deny = false;
+  try {
+    await page.route(parent, route => route.fulfill({contentType:'text/html', body:'<iframe title="Customer 3D" src="' + link.replaceAll('&','&amp;') + '"></iframe>'}));
+    await page.route(origin + '/x3d/fence3d.html?*', async route => {
+      if (!deny) return route.continue();
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      await route.fulfill({response, headers:{...response.headers(), 'x-frame-options':'DENY'}});
+    });
+    await page.goto(parent);
+    const draws = () => page.evaluate(() => {
+      try {
+        const viewer = document.querySelector('iframe')?.contentWindow;
+        return !!(viewer?.document.querySelector('canvas')?.width && viewer.__f3d?.fenceGroup?.children.length);
+      } catch { return false; }
+    });
+    await expect.poll(draws, {timeout:60000}).toBe(true);
+    deny = true;
+    await page.goto(parent);
+    await expect.poll(() => page.evaluate(() => {
+      try { return !document.querySelector('iframe').contentDocument; } catch { return true; }
+    })).toBe(true);
+    expect(await draws()).toBe(false);
+  } finally {
+    server.close();
+    server.closeAllConnections();
+  }
+});
