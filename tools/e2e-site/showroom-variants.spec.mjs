@@ -12,17 +12,32 @@ const response = spec => ({
   },
 });
 
-async function openModel(page, context, model, styleId) {
+async function openModel(page, context, model, styleId, {gatePreview=false}={}) {
   await mockSite(context);
   // Exercise the Showroom controls and their iframe contract without requiring a GPU.
   await page.route('**/x3d/fence3d.html?*', route => route.fulfill({
     contentType: 'text/html',
-    body: '<!doctype html><title>Fixture viewer</title><script>window.__f3d={fenceGroup:{}};parent.postMessage({type:"GFS_F3D_READY"},location.origin)</script>',
+    body: `<!doctype html><title>Fixture viewer</title><body><script>
+      const fenceGroup={};window.__f3d={fenceGroup};
+      if (${gatePreview}) window.__f3dGatePreview={
+        canChangeDirection:()=>true,
+        setDirection(direction){
+          fenceGroup.direction=direction;
+          window.dispatchEvent(new CustomEvent('gfs:gate-preview',{detail:'select'}));
+        },
+      };
+      parent.postMessage({type:"GFS_F3D_READY"},location.origin)
+    </script></body>`,
   }));
   // This test covers the AR model selection, while device export is independent.
   await page.route('**/showroom/ar-export.mjs', route => route.fulfill({
     contentType: 'text/javascript',
-    body: 'export const gateLeaves = () => []; export const exportFenceAR = async () => ({blob: new Blob()});',
+    body: `export const gateLeaves = () => ${gatePreview?'[{}]':'[]'};
+      export const setGates = () => {};
+      export async function exportFenceAR(fence,{gate}) {
+        return { blob:new Blob(), gates:${gatePreview?1:0}, dimensionsFt:[16,6,1],
+          seconds: gate==='tap' && fence.direction ? 5 : 0 };
+      }`,
   }));
   await page.addInitScript(({model, styleId}) => {
     localStorage.setItem('gfs-showroom-help-ar', '1');
@@ -33,6 +48,15 @@ async function openModel(page, context, model, styleId) {
   await page.locator('#splash').evaluate(element => element.click());
   await expect(page.locator('#splash')).toBeHidden();
 }
+
+test('the Showroom applies the chosen swing to the shared viewer before preparing AR', async ({page, context}) => {
+  await openModel(page,context,'Standard Privacy 6ft (PT)','wood-privacy',{gatePreview:true});
+  const direction=page.getByRole('combobox',{name:'Gate swing for AR'});
+  await expect(direction).toBeVisible();
+  await direction.selectOption('out');
+  await expect.poll(()=>page.locator('.ar-stage iframe').evaluate(frame=>frame.contentWindow.__f3d.fenceGroup.direction)).toBe('out');
+  await expect(page.locator('#arStatus')).toHaveText(/tap the latch or pull to open the gate/);
+});
 
 const chip = (page, name) => page.locator('#arVariants').getByRole('button', {name, exact: true});
 const frameSpec = page => page.locator('.ar-stage iframe').evaluate(frame => {

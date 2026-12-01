@@ -4,3 +4,6 @@
 
 /* Quick Look requires exactly one img/picture child; label stays accessible. */
 .ws-ar-actions [data-open]::after{content:attr(aria-label)}
+
+.ws-ar-direction{display:grid;gap:5px;margin:12px 0;font-size:15px;font-weight:600}
+.ws-ar-direction select{font:400 16px system-ui;color:inherit;background:white;border:1px solid #ceded5;border-radius:9px;padding:7px 10px;min-height:44px}

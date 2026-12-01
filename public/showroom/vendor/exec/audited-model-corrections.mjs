@@ -112,3 +112,126 @@ export function auditedCatalogSummary(name, generated, resolved) {
   if(ranch.has(name))out._note=(resolved.rails?.length||resolved.railsN)+'-rail, black 2 × 4 in welded wire';
   return out;
 }
+
+// The direction of each segment matters: two adjacent runs may have been drawn
+// from their common corner. Walk each closed component in a consistent order.
+export function enclosureSwings(runs) {
+  const nodes = new Map(), paths = new Map();
+  function node(p) {
+    const key = Math.round(p.x*100)+','+Math.round(p.z*100);
+    if (!nodes.has(key)) nodes.set(key,{...p,edges:[]});
+    return nodes.get(key);
+  }
+  const edges = [];
+  for (const run of runs) {
+    const path = [];
+    let end = 0;
+    for (let i=1;i<run.pts.length;i++) {
+      const a=node(run.pts[i-1]), b=node(run.pts[i]);
+      if (a === b) continue;
+      end += Math.hypot(a.x-b.x,a.z-b.z);
+      const edge = {a,b,end};
+      a.edges.push(edge); b.edges.push(edge); edges.push(edge); path.push(edge);
+    }
+    paths.set(run,path);
+  }
+  const visited = new Set();
+  for (const start of edges) {
+    if (visited.has(start)) continue;
+    const loop = [];
+    let from=start.a, edge=start, area=0;
+    while (edge && !visited.has(edge)) {
+      visited.add(edge);
+      const to=edge.a===from ? edge.b : edge.a;
+      loop.push([edge,edge.a===from]);
+      area += from.x*to.z-to.x*from.z;
+      if (to.edges.length!==2) { edge=null; break; }
+      edge=to.edges.find(other=>other!==edge);
+      from=to;
+    }
+    if (from!==start.a || edge!==start || loop.length<3 || Math.abs(area)<.001) continue;
+    for (const [segment,forward] of loop) segment.outward=(area>0)===forward ? 'in' : 'out';
+  }
+  return runs.map(run => {
+    const path=paths.get(run);
+    return (run.gates || []).map(gate=>{
+      const at=gate.at ?? (gate.t ?? .5)*(path.at(-1)?.end || 0);
+      return path.find(edge=>edge.end>=at)?.outward || null;
+    });
+  });
+}
+
+// Pool settings are a job-wide preview. Derive a fresh profile on every build so
+// switching the checker off restores the drawing, including any custom dimensions.
+export function poolBarrierRun(run, options, swings = run.pts ? enclosureSwings([run])[0] : []) {
+  const original = run.spec;
+  const spec = {...original};
+  const chain = spec.mode === 'chain', rail = ['ranch','split'].includes(spec.mode);
+  const vinyl = !chain && !spec.wood && spec.mode !== 'alu';
+  const h = Math.max(4, run.h);
+  const bottomKey = chain ? 'clBotIn' : 'pkBotIn';
+  const bottom = Number(spec[bottomKey] ?? (spec.wood && spec.noDig ? 2.5 : 2));
+  if (bottom > 2) spec[bottomKey] = 2;
+  const shortBody = spec.pkHIn > 0 && spec.pkHIn < 48;
+  if (shortBody) spec.pkHIn = 48;
+  if (spec.postHIn > 0 && spec.postHIn < 48) spec.postHIn = 48;
+  if (spec.gRiseIn < 0) spec.gRiseIn = 0;
+  // A scallop/concave cut can leave the middle below the nominal top.
+  const drop = Math.max(spec.arch==='cc' || spec.arch==='cv' ? (spec.archIn ?? 5) : 0,
+    spec.topper==='scallop' ? (spec.scalIn ?? 6) : 0);
+  const lowCrown = drop > 0 && (spec.pkHIn || h*12)-drop < 48;
+  if (lowCrown) spec.pkHIn = 48+drop;
+  let heightChanged = h !== run.h || shortBody || lowCrown || chain && spec.clMeshFt > 0 && spec.clMeshFt < 4;
+  const closePickets = +spec.gapIn >= 4 || +spec.gGapIn >= 4 || +spec.topGapIn >= 4;
+  for (const key of ['gapIn','gGapIn','topGapIn']) if (+spec[key] >= 4) spec[key] = 3.75;
+  if (spec.kickIn > 2) spec.kickIn = 2;
+  const meshChanged = chain && (spec.clMeshIn || 2) > 1.75;
+  if (chain) {
+    spec.clMeshIn = Math.min(spec.clMeshIn || 2, 1.75);
+    spec.clMeshFt = Math.max(spec.clMeshFt || h, 4);
+  }
+  let railChanged = false;
+  if (rail && vinyl) {
+    // Midland uses 5½-inch rails in both its field panels and its leaves.
+    const face = 5.5, first = 2 + face/2, last = h * 12 - face/2;
+    const existing = spec.rails?.slice().sort((a,b)=>a-b);
+    if (!existing?.length || existing[0]-face/2 > 2 || existing.at(-1)+face/2 < 48 ||
+        existing.some((y,i)=>i && y-existing[i-1]-face >= 4)) {
+      const intervals = Math.ceil((last-first)/(face+3.75));
+      spec.rails = Array.from({length:intervals+1}, (_,i)=>first+(last-first)*i/intervals);
+      spec.railsN = spec.rails.length;
+      railChanged = true;
+    }
+  } else if (rail) {
+    const meshFits = ['2x3','2x4'].includes(spec.wire) && spec.srMesh!=='none';
+    railChanged = !meshFits || !spec.gMesh || (spec.wireRollIn || 0) < 48;
+    if (!meshFits) Object.assign(spec,{wire:'2x3', srMesh:'welded', srMeshIn:'2x2'});
+    spec.gMesh = true;
+    spec.wireRollIn = Math.max(h*12, spec.wireRollIn || 0);
+    // The wire ends at the upper rail. Raising just the posts leaves the top open.
+    const top = h*12, rails=spec.rails?.slice().sort((a,b)=>a-b);
+    if (spec.mode==='split') {
+      const count=Math.max(2,Math.min(4,spec.railsN || 3));
+      if (!rails?.length || rails.at(-1)<top) {
+        spec.rails=Array.from({length:count},(_,i)=>12+(top-12)*i/(count-1));
+        spec.postHIn=Math.max(spec.postHIn || 0,top+6);
+        heightChanged=true;
+      }
+    } else if (rails?.length && rails.at(-1)+(spec.railWIn || 5.5)/2<48) {
+      rails[rails.length-1]=top-(spec.railWIn || 5.5)/2;
+      spec.rails=rails; spec.editH=h; heightChanged=true;
+    }
+  }
+  if (vinyl) spec.gHinges = 2;
+  spec.gDrop = true;
+  const bottomChanged = bottom > 2 || original.kickIn > 2 || railChanged;
+  const gapsChanged = closePickets || railChanged;
+  const gates = (run.gates || []).map((gate,i) => {
+    const side = swings[i];
+    const outward = (side || 'out') === 'out';
+    return {...gate, swing:outward !== (options.flipped === true) ? 'out' : 'in'};
+  });
+  return {...run, h, spec, gates, ...(vinyl ? {hingesPerLeaf:2} : {}),
+    poolLayout:{sourceHeight:run.h,heightChanged,bottomChanged,gapsChanged,meshChanged,chain,rail,swings,originalGates:run.gates || [],
+      quoteMismatch:heightChanged || bottomChanged || gapsChanged || meshChanged}};
+}

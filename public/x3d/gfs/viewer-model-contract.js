@@ -34,7 +34,8 @@
     if (!object(value)) return result;
     for (const name of Object.keys(value)) {
       if (!name || name.length > 500 || ['__proto__', 'constructor', 'prototype'].includes(name)) continue;
-      const patch = modelPatch(value[name]);
+      const patch = name === 'poolCode' && typeof value[name]?.enabled === 'boolean' ? (value[name]?.enabled === true ?
+        {enabled:true, ...(value[name].flipped === true ? {flipped:true} : {})} : {}) : modelPatch(value[name]);
       if (Object.keys(patch).length) Object.defineProperty(result, name, { value: patch, enumerable: true, writable: true, configurable: true });
     }
     return result;

@@ -1,8 +1,8 @@
-import {applyAuditedModelCorrection,fixedSpacedPicketLayout} from './audited-model-corrections.mjs';
+import {applyAuditedModelCorrection,fixedSpacedPicketLayout,poolBarrierRun} from './audited-model-corrections.mjs';
 import {createWoodGateHardware, hingeStations, usesVinylGateHardware, usesWoodGateHardware, VINYL_HINGES_PER_LEAF, vinylSingleGateIssue} from './wood-gate-hardware.mjs';
 import {specifiedHingeCount, woodHingesPerLeaf} from './wood-hinge-count.mjs';
 import {resolveRanchModelSpec,ranchModelGeometry,ranchWireSandwich} from './ranch-model-contract.mjs';
-import {createAluminumGateHardware, aluminumGateLatch} from './aluminum-gate-hardware.mjs';
+import {createAluminumGateHardware, aluminumGateLatch, poolGateLatch} from './aluminum-gate-hardware.mjs';
 // Generated from the executive viewer by scripts/sync-models.cjs.
 import {enhanceMaterials,autoBoolean,slipPicketStack,addSlipGatePickets,slipfenceModelSpec,ALUMINUM_SECTION_FT,aluminumGatePostIn,aluminumPostStations,isTreatedShadowbox,treatedShadowboxMeshBoards,withStyleFinishes} from './studio-rendering.mjs';
 export function createFenceEngine(THREE,overrides={}) {const window={};
@@ -1071,6 +1071,15 @@ function gfsV3273LatticeBand(THREE, B, start, end, offset, y, band, slope, mater
   B.add(frameKey, frameGeometry, material, matrix(band - frame / 2));
 }
 /*gfsV3152Wood*/function gfsV3152FaceIn(sp){if(!sp||!sp.wood||/^(split|ranch)$/.test(sp.mode||"")||sp.horiz||sp.noDig||sp.woodSupport==="driven-box")return 0;const t=+sp.railTIn>0?+sp.railTIn:3.5,h=+sp.railHIn>0?+sp.railHIn:1.5;return((+sp.postIn>0?+sp.postIn:3.5)+(sp.railFlat?t:Math.min(t,h)))/2}function gfsV3152Slip(sp){return!!(sp&&sp.wood&&sp.horiz&&sp.pkOverPost==="between")}function buildRun(B,run,opts){
+  if (run.poolCode?.enabled === true && !run.poolLayout) {
+    const preview = poolBarrierRun(run,run.poolCode,run.poolSwings);
+    const checks = B.group.userData.poolChecks ||= [];
+    checks.push({run:run.i, style:run.styleName, height:preview.h, ...preview.poolLayout, gates:[]});
+    preview.poolLayout.check = checks.at(-1);
+    const result = buildRun(B,preview,opts);
+    for (const key of ['postCount','bays','bayFt','bayMaxFt']) run[key] = preview[key];
+    return result;
+  }
   const privacy = run.spec;
   // Match the obsolete 4 ft PT layout by its three saved dimensions.
   if (run.styleName === 'Standard Privacy 4ft (PT)' && +run.h === 4 && gfsV3273DugPrivacy(privacy)
@@ -1277,9 +1286,15 @@ function gfsV3279AluminumBay(B, run, bay, frame, sp, plan, mat) {
   let requested = Math.min(maxCount, snugCount);
   if (plan.eff) requested = Math.min(maxCount, stockBay ? 15 : nominalCount);
   if (plan.ultra) requested = maxCount - (maxCount + 1) % 2;
-  const first = (frame.start + frame.end - (requested - 1) * pitch * IN) / 2;
+  const wideEnd = run.poolLayout && (clear-picket-(requested-1)*pitch)/2>=4;
+  if (wideEnd) {
+    requested = Math.max(1,Math.ceil((clear-3.875)/(picket+3.875)));
+    run.poolLayout.check.gapsChanged = run.poolLayout.check.quoteMismatch = true;
+  }
+  const spacing = wideEnd ? (clear+picket)/(requested+1) : pitch;
+  const first = (frame.start + frame.end - (requested - 1) * spacing * IN) / 2;
   for (let i = 0; i < requested; i++) {
-    const x = first + i * pitch * IN;
+    const x = first + i * spacing * IN;
     const p = frame.at(x, inset + (sp.pkZIn || 0) * IN);
     const spear = plan.ultra && i % 2 === 1;
     // Ultra's 4.5 in projection includes the finial. The finial length and
@@ -1389,7 +1404,7 @@ if(sp.mode==="chain"){const sa=chainStation(bay.a),sb=chainStation(bay.b),start=
   });
   return;
 }
-if(sp.mode==="ranch"){const n2=sp.railsN||3;const fr=midlandRailFractions(sp,run.styleName)??(ranchShape?ranchShape.railsIn.map(v=>v/12/H):sp.rails&&sp.rails.length?sp.rails.map(v=>v/12/H):Array.from({length:n2},(_,i)=>.18+(.78-.18)*i/Math.max(1,n2-1)));fr.forEach((f,i)=>{B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:i};bar(bay,(ranchShape?ranchShape.depthIn:window._bpxIsVinyl(sp)?1.5:5)*IN,(ranchShape?ranchShape.faceIn:window._bpxIsVinyl(sp)?5.5:1.2)*IN,surfPanel,()=>H*f,"ranchrail"+(ranchSized?"-sized":"")+i,ranchSandwich?-ranchSandwich.railCenterIn*IN:ranchShape&&sp.railZIn==null?-(postIn+ranchShape.depthIn)*IN/2:undefined)});return}if(sp.mode==="alu"){const A=window.gvAlu?window.gvAlu(sp,H):null;const ys=window._gfsAluminumRailCenters(sp,H,A);const railW=A?A.railWFt:railHFt;ys.forEach((y,i)=>{B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:i,yIn:y*12};bar(bay,railW,railHFt,surfPost,()=>y,"arail"+i)});const pk=A?A.pkFt:5/8*IN;const pitch=A?A.pitchFt:(.625+(sp.gapIn!=null?sp.gapIn:3.8125))*IN;const clear2=postIn*IN+.06;const inner2=bay.L-clear2;const n2=Math.max(2,Math.round(inner2/pitch));const bot=(sp.pkBotIn!=null?sp.pkBotIn:2)*IN;const spear=A?A.spear:!!sp.spear;for(let i=0;i<n2;i++){const u=(i+.5)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);const extIn=A?A.extIn(u,i):(()=>{let e=0;if(sp.spear)e=sp.stagger?i%2?4.5:3:3;if(sp.arch){const q=u*2-1;const amp=sp.archIn!=null?sp.archIn:4;e+=sp.arch==="cc"?amp*q*q:amp*(1-q*q)}return e})();const top=(sp.pkHIn?sp.pkHIn*IN:H-(spear?0:1*IN))+extIn*IN;const bl=top-bot;B.ctx={kind:"picket",run:run.i,bay:bay.i,index:i};B.add("apk"+(A?A.pkIn:""),()=>new THREE.BoxGeometry(pk,1,pk),surfPost,M4(p.x,p.y+bot+bl/2,p.z,p.ry,1,bl,1));if(spear){const fin=A?A.finial:"quad";B.ctx={kind:"spear",run:run.i,bay:bay.i,index:i};if(fin==="ball"){B.add("aball"+(A?A.pkIn:""),()=>new THREE.SphereGeometry(pk*1.15,12,10),surfPost,M4(p.x,p.y+top+pk*.9,p.z,p.ry));B.add("acollar"+(A?A.pkIn:""),()=>new THREE.CylinderGeometry(pk*.75,pk*.55,.6*IN,10),surfPost,M4(p.x,p.y+top+.3*IN,p.z,p.ry))}else if(fin==="press"){B.add("apress"+(A?A.pkIn:""),()=>window.gvPressPointGeo(pk),surfPost,M4(p.x,p.y+top,p.z,p.ry))}else{B.add("aspear"+(A?A.pkIn:""),()=>new THREE.ConeGeometry(pk*1.5,2.4*IN,4),surfPost,M4(p.x,p.y+top+1.2*IN,p.z,p.ry+Math.PI/4))}}}if(A&&A.rings&&ys.length>=2){const sorted=ys.slice().sort((a,b)=>b-a);const yTop=sorted[0],yNext=sorted[1];const gapY=yTop-yNext-railHFt;const rr=Math.min(pitch-pk,gapY)*.5*.92;if(rr>.6*IN){for(let i=0;i<n2-1;i++){const u=(i+1)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);B.ctx={kind:"ring",run:run.i,bay:bay.i,index:i};B.add("aring"+Math.round(rr*1e3),()=>new THREE.TorusGeometry(rr,pk*.35,8,24),surfPost,M4(p.x,p.y+(yTop+yNext)/2,p.z,p.ry))}}}if(A&&A.puppy){const yb=Math.min.apply(null,ys);const yp=yb+A.puppyIn*IN;B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:ys.length,yIn:yp*12,puppy:true};bar(bay,railW,railHFt,surfPost,()=>yp,"arailP");for(let i=0;i<n2-1;i++){const u=(i+1)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);const bl=yp-bot;B.ctx={kind:"picket",run:run.i,bay:bay.i,index:n2+i,puppy:true};B.add("apkP"+(A?A.pkIn:""),()=>new THREE.BoxGeometry(pk,1,pk),surfPost,M4(p.x,p.y+bot+bl/2,p.z,p.ry,1,bl,1))}}return}const LAY=vinylLayouts.get(bay.L)||vinylFieldLayout(sp,H,bay.L,run.styleName);
+if(sp.mode==="ranch"){const n2=sp.railsN||3;const fr=midlandRailFractions(sp,run.styleName)??(ranchShape?ranchShape.railsIn.map(v=>v/12/H):sp.rails&&sp.rails.length?sp.rails.map(v=>v/12/H):Array.from({length:n2},(_,i)=>.18+(.78-.18)*i/Math.max(1,n2-1)));fr.forEach((f,i)=>{B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:i};bar(bay,(ranchShape?ranchShape.depthIn:window._bpxIsVinyl(sp)?1.5:5)*IN,(ranchShape?ranchShape.faceIn:window._bpxIsVinyl(sp)?5.5:1.2)*IN,surfPanel,()=>H*f,"ranchrail"+(ranchSized?"-sized":"")+i,ranchSandwich?-ranchSandwich.railCenterIn*IN:ranchShape&&sp.railZIn==null?-(postIn+ranchShape.depthIn)*IN/2:undefined)});return}if(sp.mode==="alu"){const A=window.gvAlu?window.gvAlu(sp,H):null;const ys=window._gfsAluminumRailCenters(sp,H,A);const railW=A?A.railWFt:railHFt;ys.forEach((y,i)=>{B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:i,yIn:y*12};bar(bay,railW,railHFt,surfPost,()=>y,"arail"+i)});const pk=A?A.pkFt:5/8*IN;const pitch=A?A.pitchFt:(.625+(sp.gapIn!=null?sp.gapIn:3.8125))*IN;const clear2=postIn*IN+.06;const inner2=bay.L-clear2;const n2=Math.max(2,Math.round(inner2/pitch),run.poolLayout?Math.ceil(inner2/(pk+3.875*IN)):0);const bot=(sp.pkBotIn!=null?sp.pkBotIn:2)*IN;const spear=A?A.spear:!!sp.spear;for(let i=0;i<n2;i++){const u=(i+.5)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);const extIn=A?A.extIn(u,i):(()=>{let e=0;if(sp.spear)e=sp.stagger?i%2?4.5:3:3;if(sp.arch){const q=u*2-1;const amp=sp.archIn!=null?sp.archIn:4;e+=sp.arch==="cc"?amp*q*q:amp*(1-q*q)}return e})();const top=(sp.pkHIn?sp.pkHIn*IN:H-(spear?0:1*IN))+extIn*IN;const bl=top-bot;B.ctx={kind:"picket",run:run.i,bay:bay.i,index:i};B.add("apk"+(A?A.pkIn:""),()=>new THREE.BoxGeometry(pk,1,pk),surfPost,M4(p.x,p.y+bot+bl/2,p.z,p.ry,1,bl,1));if(spear){const fin=A?A.finial:"quad";B.ctx={kind:"spear",run:run.i,bay:bay.i,index:i};if(fin==="ball"){B.add("aball"+(A?A.pkIn:""),()=>new THREE.SphereGeometry(pk*1.15,12,10),surfPost,M4(p.x,p.y+top+pk*.9,p.z,p.ry));B.add("acollar"+(A?A.pkIn:""),()=>new THREE.CylinderGeometry(pk*.75,pk*.55,.6*IN,10),surfPost,M4(p.x,p.y+top+.3*IN,p.z,p.ry))}else if(fin==="press"){B.add("apress"+(A?A.pkIn:""),()=>window.gvPressPointGeo(pk),surfPost,M4(p.x,p.y+top,p.z,p.ry))}else{B.add("aspear"+(A?A.pkIn:""),()=>new THREE.ConeGeometry(pk*1.5,2.4*IN,4),surfPost,M4(p.x,p.y+top+1.2*IN,p.z,p.ry+Math.PI/4))}}}if(A&&A.rings&&ys.length>=2){const sorted=ys.slice().sort((a,b)=>b-a);const yTop=sorted[0],yNext=sorted[1];const gapY=yTop-yNext-railHFt;const rr=Math.min(pitch-pk,gapY)*.5*.92;if(rr>.6*IN){for(let i=0;i<n2-1;i++){const u=(i+1)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);B.ctx={kind:"ring",run:run.i,bay:bay.i,index:i};B.add("aring"+Math.round(rr*1e3),()=>new THREE.TorusGeometry(rr,pk*.35,8,24),surfPost,M4(p.x,p.y+(yTop+yNext)/2,p.z,p.ry))}}}if(A&&A.puppy){const yb=Math.min.apply(null,ys);const yp=yb+A.puppyIn*IN;B.ctx={kind:"rail",run:run.i,bay:bay.i,railIndex:ys.length,yIn:yp*12,puppy:true};bar(bay,railW,railHFt,surfPost,()=>yp,"arailP");for(let i=0;i<n2-1;i++){const u=(i+1)/n2;const s=bay.a+clear2/2+inner2*u;const p=along(s);const bl=yp-bot;B.ctx={kind:"picket",run:run.i,bay:bay.i,index:n2+i,puppy:true};B.add("apkP"+(A?A.pkIn:""),()=>new THREE.BoxGeometry(pk,1,pk),surfPost,M4(p.x,p.y+bot+bl/2,p.z,p.ry,1,bl,1))}}return}const LAY=vinylLayouts.get(bay.L)||vinylFieldLayout(sp,H,bay.L,run.styleName);
 const dugPrivacy=typeof _f3152!=="undefined"&&!!_f3152&&gfsV3273DugPrivacy(sp);
 const nailMaterial=dugPrivacy?(B.mats.galv?B.mats.galv(0x969fa4):screwMat):null;
 const latIn=sp.topper==="lattice"?sp.latIn||12:sp.latIn||0;const bodyTop=LAY.bodyTopFull*IN;const bw=LAY.bw*IN;const gap=Math.max(0,LAY.gap)*IN;const kick=LAY.kick*IN;
@@ -1531,6 +1546,7 @@ if(dugPrivacy&&sp.topper==="lattice"&&bandH>3*IN){
     {kind:"topper",run:run.i,bay:bay.i,edge3152:_dir3152(bay).k},vinylLatticeGeometry,grainAlongX);
 }else if(bandH){const pa=along(bay.a),pb=along(bay.b);const L=Math.hypot(pb.x-pa.x,pb.z-pa.z);const cy=(pa.y+pb.y)/2;if(sp.topper==="lattice"){const mat=mats2.latticeMat(sp.cPanel).clone();mat.alphaMap=TEX.lattice().clone();mat.alphaMap.wrapS=mat.alphaMap.wrapT=THREE.RepeatWrapping;mat.alphaMap.repeat.set(L/.55,(bandH-.12)/.55);mat.alphaMap.needsUpdate=true;const m=new THREE.Mesh(new THREE.PlaneGeometry(L,bandH-.12),mat);m.position.set((pa.x+pb.x)/2+(_f3152?(pb.z-pa.z)/L*(sp.railZIn||0)*IN:0),cy+bodyTop+bandH/2-.06,(pa.z+pb.z)/2-(_f3152?(pb.x-pa.x)/L*(sp.railZIn||0)*IN:0));m.rotation.y=-Math.atan2(pb.z-pa.z,pb.x-pa.x);m.userData.selectable=true;m.userData.parts=[{kind:"topper",run:run.i,bay:bay.i}];B.group.add(m);bar(bay,2*IN,2*IN,surfPanel,()=>bodyTop+bandH-.05,"lattop")}else if(sp.topper==="spindle"&&sp.topPicketIn){const width=+sp.topPicketIn*IN,depth=(+sp.topPicketTIn||+sp.topPicketIn)*IN,gap=(+sp.topGapIn||3)*IN,clear=Math.max(width,L-postIn*IN),cnt=Math.max(1,Math.floor((clear+gap)/(width+gap))),used=cnt*width+(cnt-1)*gap,start=(L-used)/2,low=bodyTop-IN,high=H-3.5*IN;for(let i=0;i<cnt;i++){const p=along(bay.a+start+width/2+i*(width+gap));B.ctx={kind:"topper",run:run.i,bay:bay.i,index:i};B.add("wellington-top-"+width+"-"+depth,()=>new THREE.BoxGeometry(width,1,depth),surfPanel,M4(p.x,p.y+(low+high)/2,p.z,p.ry,1,Math.max(.1,high-low),1))}bar(bay,2*IN,3.5*IN,surfPanel,()=>H-1.75*IN,"wellington-toprail")}else if(sp.topper==="spindle"){const cnt=Math.max(2,Math.round(L/(5.6*IN)));for(let i=0;i<cnt;i++){const p=along(bay.a+bay.L*(i+.5)/cnt);B.ctx={kind:"topper",run:run.i,bay:bay.i,index:i};B.add("spindle",()=>new THREE.CylinderGeometry(.7*IN,.7*IN,1,10),surfPanel,M4(p.x,p.y+bodyTop+bandH/2-.05,p.z,p.ry,1,bandH-.14,1))}bar(bay,2*IN,2*IN,surfPanel,()=>bodyTop+bandH-.05,"sptop")}}}if(sp.topper==="cap"){const capBack=-Math.max(railDepth,pw)/2;const capFront=faceZ+boardT/2+(_f3152&&isBob?boardT:0),_cz3152=_f3152?railZo:0;const span=(capFront-capBack)/IN;const stock=[3.5,5.5,7.25].find(w=>w>=span+.5)||span+1;const capW=(sp.capWIn!=null?+sp.capWIn:stock)*IN;const capT=(sp.capTIn!=null?+sp.capTIn:1.5)*IN;const zc=(capFront+capBack)/2-_cz3152;const trimH=(sp.capTrimIn!=null?+sp.capTrimIn:sp.wood?3.5:0)*IN;const trimT=(sp.capTrimVersion===1?sp.capTrimTIn:.75)*IN;const pa2=along(bay.a),pb2=along(bay.b);const capL=Math.hypot(pb2.x-pa2.x,pb2.z-pa2.z);if(trimH>0){[[capFront+trimT/2,0],[capBack-trimT/2,1]].filter(f=>sp.capTrimVersion!==1||sp.capTrimFaces==="both"||sp.capTrimFaces===(f[1]===0?"front":"back")).forEach(f=>{B.ctx={kind:"topper",run:run.i,bay:bay.i,index:f[1]};_e3152=_f3152?_ends3152(bay,f[1]?capBack-trimT:capFront,f[1]?capBack:capFront+trimT,pw/2,gpw/2):null;bar(bay,trimT,trimH,surfAcc,()=>bodyTop-trimH/2,"ctrim",f[0]-_cz3152);_e3152=null})}B.ctx={kind:"topper",run:run.i,bay:bay.i};const capKey="captop"+capL.toFixed(2)+"_"+capW.toFixed(3)+"_"+capT.toFixed(3);_e3152=_f3152?_ends3152(bay,zc+_cz3152-capW/2,zc+_cz3152+capW/2,pw/2,gpw/2):null;bar(bay,capW,capT,surfAcc,()=>bodyTop+capT/2,capKey,zc,()=>grainAlongX(new THREE.BoxGeometry(1,1,1),capL/3));_e3152=null}});holes.forEach((h,gi)=>{const issue=window.GFSGateReview?.placement(h,segs,holes);if(issue){window.GFSGateReview.add(B,run,h.reviewIndex??gi,issue);return;}const gradeIssue = window.GFSGateReview?.grade(h,segs);
 if (gradeIssue) {
+  if (run.poolLayout) run.poolLayout.check.gradeReview=true;
   if ((sp.mode === "split" && window.gvSplitPlan?.(sp.railsN || 3,sp)?.kind === "round" && sp.srGate !== "tube") || sp.mode === "alu") {
     gradeIssue.message = "Check gate clearance and swing on this slope.";
   }
@@ -1641,7 +1657,7 @@ function gfsV3276Lattice(leaf, select, panelMat, frameMat, frame) {
   });
 }
 function buildWoodGate(B,run,hole,along,ctx){const{surfPanel,surfAcc,H,sp,boardT,postIn}=ctx;
-const boardedWood=gfsV3276BoardedWood(sp),steelFrame=boardedWood&&sp.gStyle==="steel",tubeIn=+window.__gfsWoodSteelTubeIn||1.5;const mats2=ctx.mats||B.mats;const leaves=hole.double?2:1;const openRad=(run.gateOpen||0)*Math.PI/180;const hw=mats2.gateIron?mats2.gateIron():mats2.alu(1711136);let activeLeafIndex=0;const sel=(m,kind,i)=>{m.userData.selectable=true;if(steelFrame&&["grail","gstile","gbrace"].includes(kind))m.userData.nativeSteelGateFrame=true;m.userData.parts=[Object.assign({kind,index:i||0,gate:true},sp.mode==="ranch"?{run:run.i,gateIndex:hole.reviewIndex??0,leafIndex:activeLeafIndex}:{})];m.castShadow=m.receiveShadow=true;return m};const wireGate=sp.mode==="split"||sp.mode==="ranch";const _gfsSP=sp.mode==="split"&&sp.wood&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp):null;const _gk=_gfsSP?(_gfsSP.kind==="round"?"cedar":"pt"):sp.mode==="ranch"&&sp.wood===true?"ranch":"";const _gM=ctx.mats||B.mats;const _gWood=c=>sp.wood&&_gM.wood?_gM.wood(c):surfPanel;const _gF=-1;const _gBlk=_gM._mk?_gM._mk("gfsGateBlk",()=>new THREE.MeshStandardMaterial({color:1776416,roughness:.5,metalness:.45,envMapIntensity:.4})):null;const ranchSized=sp.mode==="ranch"&&sp.wood===true&&[sp.postIn,sp.railWIn,sp.railTIn].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0);const ranchShape=ranchModelGeometry(sp,H);const railT=ranchShape?ranchShape.depthIn*IN:wireGate?1.5*IN:(sp.railTIn!=null&&+sp.railTIn>0?+sp.railTIn:3.5)*IN;const railNomH=ranchShape?ranchShape.faceIn*IN:wireGate?3.5*IN:(sp.railHIn!=null&&+sp.railHIn>0?+sp.railHIn:1.5)*IN;const gOnEdge=wireGate?true:!sp.railFlat;const railVert=steelFrame?(+sp.gFrameIn>0?+sp.gFrameIn:tubeIn)*IN:_gk==="cedar"?4*IN:_gk==="pt"?5.5*IN:ranchShape?ranchShape.faceIn*IN:!wireGate&&sp.gFrameIn!=null&&+sp.gFrameIn>0?+sp.gFrameIn*IN:gOnEdge?Math.max(railNomH,railT):railNomH;const railDeep=_gk==="cedar"?4*IN:ranchShape?ranchShape.depthIn*IN:gOnEdge?Math.min(railNomH,railT):railT;const railZo=(sp.railZIn||0)*IN;const faceZ=wireGate?railZo+railDeep/2:railZo+(boardedWood&&sp.horiz?postIn*IN:railDeep)/2+boardT/2+(sp.pkZIn||0)*IN;const frameDepth=!wireGate&&+sp.gFrameTIn>0?+sp.gFrameTIn*IN:steelFrame?tubeIn*IN:railDeep;const frameGap=(sp.gFrameGapIn!=null&&Number.isFinite(+sp.gFrameGapIn)?+sp.gFrameGapIn:+sp.pkZIn||0)*IN;const frameZo=wireGate?railZo:-faceZ+boardT/2+frameGap+frameDepth/2;const GAP=(sp.gGapIn!=null&&+sp.gGapIn>0?+sp.gGapIn:1)*IN;const gpHalf=(hole.gp>0?hole.gp:(ctx.gatePostIn!=null?+ctx.gatePostIn:postIn)*IN)/2;const inset=gpHalf+GAP;if(sp.mode==="ranch"){const ranchLeafFt=hole.ft/leaves-(hole.double?gpHalf+1.5*GAP:2*inset);if(!Number.isFinite(ranchLeafFt)||ranchLeafFt+1e-8<Math.max(.5,railVert*2)){window.GFSGateReview?.add(B,run,hole.reviewIndex??0,{code:"ranch-frame-does-not-fit",message:"The preview frame and edge clearance do not fit this configured opening. Reduce the preview dimensions or clearance. Opening and post centers are unchanged; the gate is not shown."});return}}const hingeRight=hole.hingeRight!=null?!!hole.hingeRight:!!sp.gHingeRight;const swingOut=(hole.swing!=null?hole.swing:sp.gSwing||"in")==="out";const S=swingOut?-1:1;for(let li=0;li<leaves;li++){activeLeafIndex=li;const wFt=hole.ft/leaves;const hingeS=leaves===2?li===0?hole.a:hole.b:hingeRight?hole.b:hole.a;const p=along(hingeS);const dir=leaves===2?li===0?1:-1:hingeRight?-1:1;const root=new THREE.Group;root.position.set(p.x,p.y,p.z);root.rotation.y=p.ry;root.userData.gateLeafDirection=dir;const _g3152=gfsV3152FaceIn(sp),_ob3152=_g3152&&sp.mode==="bob"?boardT:0;const zHW=_g3152&&S<0?(sp.mode==="shadowbox"?-(2*railZo-faceZ)+boardT/2+.09*IN:frameZo+frameDepth/2+.09*IN):-S*(faceZ+boardT/2+_ob3152+.09*IN);const xHinge=dir*(gpHalf+GAP/2);const pivot=new THREE.Group;pivot.position.set(xHinge,0,zHW);pivot.rotation.y=openRad*dir*S;root.add(pivot);const leaf=new THREE.Group;leaf.position.set(-xHinge,0,-zHW);pivot.add(leaf);const spG=Object.assign({},sp,{pkOverPost:"between",postIn:1});let LAY;if(wireGate){const pl=sp.mode==="split"&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp):null;const ranchRails=ranchShape?ranchShape.railsIn:null;const topIn=_gk==="pt"&&pl?Math.max(...pl.railsIn)+3:ranchShape?Math.max(...ranchRails)+ranchShape.faceIn/2:(pl?pl.postAboveIn:H*12*.96)+1;const botIn=3;LAY={bot:botIn,bodyTop:topIn,tip:"flat",boards:[],n:0,rails:_gk==="ranch"?(ranchShape?[{y:botIn+ranchShape.faceIn/2,i:0},{y:Math.max(...ranchRails),i:ranchRails.length-1}]:[{y:botIn+1.75},{y:topIn-1.75}]):_gk==="pt"?[{y:botIn+2.75},{y:topIn-2.75}]:ranchShape?ranchRails.map(y=>({y})):[{y:botIn+1.75},{y:(botIn+topIn)/2},{y:topIn-1.75}]}}else LAY=null;const cedarRadius = _gk === "cedar" ? _gfsSP.railWIn*IN/2 : 0;
+const boardedWood=gfsV3276BoardedWood(sp),steelFrame=boardedWood&&sp.gStyle==="steel",tubeIn=+window.__gfsWoodSteelTubeIn||1.5;const mats2=ctx.mats||B.mats;const leaves=hole.double?2:1;const openRad=(run.gateOpen||0)*Math.PI/180;const hw=mats2.gateIron?mats2.gateIron():mats2.alu(1711136);let activeLeafIndex=0;const sel=(m,kind,i)=>{m.userData.selectable=true;if(steelFrame&&["grail","gstile","gbrace"].includes(kind))m.userData.nativeSteelGateFrame=true;m.userData.parts=[Object.assign({kind,index:i||0,gate:true},sp.mode==="ranch"?{run:run.i,gateIndex:hole.reviewIndex??0,leafIndex:activeLeafIndex}:{})];m.castShadow=m.receiveShadow=true;return m};const wireGate=sp.mode==="split"||sp.mode==="ranch";const _gfsSP=sp.mode==="split"&&sp.wood&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp):null;const _gk=_gfsSP?(_gfsSP.kind==="round"?"cedar":"pt"):sp.mode==="ranch"&&sp.wood===true?"ranch":"";const _gM=ctx.mats||B.mats;const _gWood=c=>sp.wood&&_gM.wood?_gM.wood(c):surfPanel;const _gF=-1;const _gBlk=_gM._mk?_gM._mk("gfsGateBlk",()=>new THREE.MeshStandardMaterial({color:1776416,roughness:.5,metalness:.45,envMapIntensity:.4})):null;const ranchSized=sp.mode==="ranch"&&sp.wood===true&&[sp.postIn,sp.railWIn,sp.railTIn].every(v=>typeof v==="number"&&Number.isFinite(v)&&v>0);const ranchShape=ranchModelGeometry(sp,H);const railT=ranchShape?ranchShape.depthIn*IN:wireGate?1.5*IN:(sp.railTIn!=null&&+sp.railTIn>0?+sp.railTIn:3.5)*IN;const railNomH=ranchShape?ranchShape.faceIn*IN:wireGate?3.5*IN:(sp.railHIn!=null&&+sp.railHIn>0?+sp.railHIn:1.5)*IN;const gOnEdge=wireGate?true:!sp.railFlat;const railVert=steelFrame?(+sp.gFrameIn>0?+sp.gFrameIn:tubeIn)*IN:_gk==="cedar"?4*IN:_gk==="pt"?5.5*IN:ranchShape?ranchShape.faceIn*IN:!wireGate&&sp.gFrameIn!=null&&+sp.gFrameIn>0?+sp.gFrameIn*IN:gOnEdge?Math.max(railNomH,railT):railNomH;const railDeep=_gk==="cedar"?4*IN:ranchShape?ranchShape.depthIn*IN:gOnEdge?Math.min(railNomH,railT):railT;const railZo=(sp.railZIn||0)*IN;const faceZ=wireGate?railZo+railDeep/2:railZo+(boardedWood&&sp.horiz?postIn*IN:railDeep)/2+boardT/2+(sp.pkZIn||0)*IN;const frameDepth=!wireGate&&+sp.gFrameTIn>0?+sp.gFrameTIn*IN:steelFrame?tubeIn*IN:railDeep;const frameGap=(sp.gFrameGapIn!=null&&Number.isFinite(+sp.gFrameGapIn)?+sp.gFrameGapIn:+sp.pkZIn||0)*IN;const frameZo=wireGate?railZo:-faceZ+boardT/2+frameGap+frameDepth/2;const GAP=(sp.gGapIn!=null&&+sp.gGapIn>0?+sp.gGapIn:1)*IN;const gpHalf=(hole.gp>0?hole.gp:(ctx.gatePostIn!=null?+ctx.gatePostIn:postIn)*IN)/2;const inset=gpHalf+GAP;if(sp.mode==="ranch"){const ranchLeafFt=hole.ft/leaves-(hole.double?gpHalf+1.5*GAP:2*inset);if(!Number.isFinite(ranchLeafFt)||ranchLeafFt+1e-8<Math.max(.5,railVert*2)){window.GFSGateReview?.add(B,run,hole.reviewIndex??0,{code:"ranch-frame-does-not-fit",message:"The preview frame and edge clearance do not fit this configured opening. Reduce the preview dimensions or clearance. Opening and post centers are unchanged; the gate is not shown."});return}}const hingeRight=hole.hingeRight!=null?!!hole.hingeRight:!!sp.gHingeRight;const swingOut=(hole.swing!=null?hole.swing:sp.gSwing||"in")==="out";const S=swingOut?-1:1;for(let li=0;li<leaves;li++){activeLeafIndex=li;const wFt=hole.ft/leaves;const hingeS=leaves===2?li===0?hole.a:hole.b:hingeRight?hole.b:hole.a;const p=along(hingeS);const dir=leaves===2?li===0?1:-1:hingeRight?-1:1;const root=new THREE.Group;root.position.set(p.x,p.y,p.z);root.rotation.y=p.ry;root.userData.gateLeafDirection=dir;const _g3152=gfsV3152FaceIn(sp),_ob3152=_g3152&&sp.mode==="bob"?boardT:0;const zHW=_g3152&&S<0?(sp.mode==="shadowbox"?-(2*railZo-faceZ)+boardT/2+.09*IN:frameZo+frameDepth/2+.09*IN):-S*(faceZ+boardT/2+_ob3152+.09*IN);const xHinge=dir*(gpHalf+GAP/2);const pivot=new THREE.Group;pivot.position.set(xHinge,0,zHW);pivot.rotation.y=openRad*dir*S;root.add(pivot);const leaf=new THREE.Group;leaf.position.set(-xHinge,0,-zHW);pivot.add(leaf);const spG=Object.assign({},sp,{pkOverPost:"between",postIn:1});let LAY;if(wireGate){const pl=sp.mode==="split"&&window.gvSplitPlan?window.gvSplitPlan(sp.railsN||3,sp):null;const ranchRails=ranchShape?ranchShape.railsIn:null;const topIn=_gk==="pt"&&pl?Math.max(...pl.railsIn)+3:ranchShape?Math.max(...ranchRails)+ranchShape.faceIn/2:(pl?pl.postAboveIn:H*12*.96)+1;const botIn=run.poolLayout?2:3;LAY={bot:botIn,bodyTop:topIn,tip:"flat",boards:[],n:0,rails:_gk==="ranch"?(ranchShape?[{y:botIn+ranchShape.faceIn/2,i:0},{y:Math.max(...ranchRails),i:ranchRails.length-1}]:[{y:botIn+1.75},{y:topIn-1.75}]):_gk==="pt"?[{y:botIn+2.75},{y:topIn-2.75}]:ranchShape?ranchRails.map(y=>({y})):[{y:botIn+1.75},{y:(botIn+topIn)/2},{y:topIn-1.75}]}}else LAY=null;const cedarRadius = _gk === "cedar" ? _gfsSP.railWIn*IN/2 : 0;
 const cedarSlope = cedarRadius ? (along(hole.b).y - along(hole.a).y)/(hole.b-hole.a) : 0;
 const cedarSurface = color => mats2.surface ? mats2.surface(sp,color) : _gWood(color);
 if(_gk==="cedar"&&LAY&&_gfsSP){LAY.bot=2;LAY.rails=_gfsSP.railsIn.map(y=>({y}));LAY.bodyTop=Math.max(..._gfsSP.railsIn)+cedarRadius/IN;LAY.stileTop=Math.max(LAY.bodyTop+2,_gfsSP.postAboveIn)}let bottom=0;const tipOpt={dogIn:sp.dogIn,dogAng:sp.dogAng};const rw=modelGateLeafWidth(hole,inset,GAP);const rx=dir>0?inset+rw/2:-(inset+rw/2);
@@ -1939,6 +1955,16 @@ const dyAlu = _aluA ? _aluA.bottom - .22 : 0;
 if (_aluA) gh = _aluA.topRail - _aluA.bottom;const brace=sp.gBrace||"auto";const nHinge=usesVinylGateHardware(sp)?(specifiedHingeCount(run.hingesPerLeaf)??VINYL_HINGES_PER_LEAF):woodHingesPerLeaf(sp,sp.gHinges)??(sp.gHinges!=null?Math.max(2,Math.min(4,Math.round(sp.gHinges))):gh>5?3:2);const dropRod=autoBoolean(sp.gDrop,hole.double);const sel=(m,kind,i)=>{m.userData.selectable=true;m.userData.parts=[{kind,index:i||0,gate:true}];return m};const _isChainG=sp.mode==="chain",_isAluG=sp.mode==="alu";const _ddG=window.GFS&&window.GFS.bpxDefaults?window.GFS.bpxDefaults(sp,H):{};const _gpIn=hole.gp>0?hole.gp/IN:sp.gPostIn!=null&&+sp.gPostIn>0?+sp.gPostIn:_ddG.postIn||(_isAluG?2:_isChainG?2.375:5);const _gG=(sp.gGapIn!=null&&+sp.gGapIn>0?+sp.gGapIn:_isChainG?1.5:1)*IN;const _rHinge=_isChainG?(sp.clGateIn!=null?sp.clGateIn:hole.double||hole.clear>6?2.875:2.375)*IN/2:_gpIn*IN/2;const ins0=_rHinge+_gG;const ins1=_rHinge+_gG;for(let li=0;li<leaves;li++){const W0=hole.ft/leaves;const w=W0-ins0-(hole.double?_gG/2:ins1);if(_isChainG&&(!Number.isFinite(w)||!Number.isFinite(gh)||w<=frameW*2+.01||gh<=frameW*2+.01)){window.GFSGateReview?.add(B,run,hole.reviewIndex??0,{code:"frame-does-not-fit",message:"The selected frame stock does not fit this gate opening or height. Review the gate width, height and frame size. The gate is not shown."});continue;}const _honorHandedGate=_isChainG||!!sp.wood;const _rightHand=_honorHandedGate&&leaves===1&&(hole.hingeRight!=null?!!hole.hingeRight:!!sp.gHingeRight);const _hingeEnd=_rightHand?1:li;const hingeS=_hingeEnd===0?hole.a:hole.b;const p=along(hingeS);const dir=_hingeEnd===0?1:-1;const ry=_honorHandedGate?along(hingeS+dir*.001).ry:p.ry;const _swingSign=(hole.swing!=null?hole.swing:sp.gSwing||"in")==="out"?-1:1;const swing=openRad*dir;const root=new THREE.Group;root.position.set(p.x,p.y+dyAlu+(_isChainG?(sp.clBotIn!=null?+sp.clBotIn:2)*IN-.22:0),p.z);root.rotation.y=ry;const leaf=new THREE.Group;leaf.rotation.y=_honorHandedGate?swing*_swingSign:swing*-dir;leaf.position.x=dir*ins0;root.add(leaf);if(_isChainG){const pinPivot=new THREE.Group;pinPivot.position.x=dir*(_rHinge+.95*IN);pinPivot.rotation.y=swing*_swingSign;root.remove(leaf);root.add(pinPivot);leaf.position.x-=pinPivot.position.x;leaf.rotation.y=0;pinPivot.add(leaf);}const half=w/2;const mkBox=(w2,h2,d2,x,y,mat,rz)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w2,h2,d2),mat);m.position.set(x,y,sp.wood?woodFrameFace+d2/2:0);if(rz)m.rotation.z=rz;m.castShadow=m.receiveShadow=true;leaf.add(m);return m};const x0=dir>0?0:-w;const cx=x0+w/2*(dir>0?1:1)*(dir>0?1:1);const cxx=dir>0?w/2:-w/2;const isChain=sp.mode==="chain",isAlu=sp.mode==="alu";const gFrameT=isAlu?frameW:frameT;const yB=.22+frameW/2,yT=.22+gh-frameW/2;const xL=dir>0?frameW/2:-frameW/2,xR=dir>0?w-frameW/2:-w+frameW/2;const chainGrade=isChain && hole.ft>0 ? (along(hole.b).y-along(hole.a).y)/hole.ft : 0;
 const chainLift=x=>chainGrade*(dir*ins0+x);
 
+if (run.poolLayout && _aluA) {
+  const inner = w - 2*(sp.gFrameIn ?? 1.5)*IN;
+  const pitch = _aluA.pkFt + _aluA.gap;
+  const count = Math.floor((inner + _aluA.gap + 1e-9)/pitch);
+  if ((inner-_aluA.pkFt-(count-1)*pitch)/2 >= 4*IN) {
+    const needed = Math.max(1, Math.ceil((inner-3.875*IN)/(_aluA.pkFt+3.875*IN)));
+    _aluA.gap = Math.max(0,(inner+_aluA.pkFt)/(needed+1)-_aluA.pkFt);
+    run.poolLayout.check.gapsChanged = run.poolLayout.check.quoteMismatch = true;
+  }
+}
 const rafabFrame=window._bpxIsVinyl(sp)&&sp.mode!=="split";
 if(rafabFrame){
   const profile=rafabGateProfile(sp,H,gRise,run.styleName);
@@ -2493,7 +2519,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   const slip = /^slip\s*fence/i.test(run.styleName || '') ||
     (sp.wood && sp.horiz && sp.cPost === 1777188 && sp.postIn === 3);
   const vinyl = usesVinylGateHardware(sp);
-  const requiredDropRod = chain || vinyl || (sp.wood && !slip);
+  const requiredDropRod = !!run.poolLayout || chain || vinyl || (sp.wood && !slip);
   const driven = sp.wood && !split && !ranch && !slip && (sp.noDig || sp.woodSupport === 'driven-box');
   // The Lab uses this kit on both dug timber and the wood boxes around driven pipes.
   const labWood = usesWoodGateHardware(sp, run.styleName);
@@ -2507,10 +2533,11 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   // Vinyl gate screws are black, like the hardware (owner, Nov 29 2026).
   const fastener = blackChain || tube || aluminum || slip ? metal : mats.screw(galvanized ? 0xb8c0c7 : vinyl ? 0x1d1f22 : 0x42464d);
   const housing = mats.alu(0x1b1e24);
-  const manufactured = aluminum ? createAluminumGateHardware(T) : null;
+  const manufactured = aluminum || (vinyl && run.poolLayout) ? createAluminumGateHardware(T) : null;
   const stockKinds = new Set(['ghinge', 'glatch', 'gdrop', 'ghandle']);
   const frameKinds = new Set(['gstile', 'gframe', 'gtube']);
-  const latch = aluminum ? aluminumGateLatch(run.styleName, sp, hole.latch) : null;
+  const latch = run.poolLayout && (aluminum || vinyl) ? poolGateLatch(run.styleName,sp,hole.latch) :
+    aluminum ? aluminumGateLatch(run.styleName, sp, hole.latch) : null;
   const poolSwing = latch?.pool;
   const swing = (hole.swing ?? sp.gSwing ?? (poolSwing ? 'out' : 'in')) === 'out' ? -1 : 1;
   const latchChoice = latch?.choice;
@@ -2714,25 +2741,32 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
       leaf.position.sub(pivot.position);
       leaf.rotation.y = 0;
     }
-    pivot.rotation.y = (run.gateOpen || 0) * Math.PI / 180 * postSide * swing * mirrored;
+    const motion = {
+      run: run.i, gate: hole.reviewIndex ?? 0, active: index === 0,
+      sign: postSide * swing * mirrored, direction: swing === 1 ? 'in' : 'out',
+      locked: !!run.poolLayout,
+    };
+    pivot.userData.gateMotion = motion;
+    pivot.rotation.y = (motion.locked && !motion.active ? 0 : run.gateOpen || 0) * Math.PI / 180 * motion.sign;
     root.userData.gateLeafDirection = postSide;
     const G = {index,root,leaf,offset,dir,free,far,face,faceOf,gap,
       grade,station,postSide,postRadius,bottom,top,stock,roundLeaf:chain || tube,
       part:{run:run.i, gate:true, gateIndex:hole.reviewIndex ?? 0, leafIndex:index}};
     if (vinyl) Object.assign(G,{leafMaterial,vinylPanels:[...structural,...panels]});
-    if (aluminum) Object.assign(G,{leafMaterial,latchPanels:[...structural,...panels]});
+    if (manufactured) Object.assign(G,{leafMaterial,latchPanels:[...structural,...panels]});
     leaves.push(G);
     if (lab) {
       const swingFace = -swing * mirrored;
+      if (swing === 1) lab.exposeFrame(leaf, offset, near, swingFace, pickets);
       const leafFace = box => swingFace * Math.max(swingFace * lab.front(box,swingFace),
         ...[...pickets,...wire].map(part => swingFace * lab.front(part,swingFace)));
       Object.assign(G, {
-        pivot, edge, swingFace, leafMaterial, wire, mountBounds: frame.clone(),
-        nearFace: leafFace(near), farFace: leafFace(far), stockBounds: far.clone(),
+        pivot, swingFace, leafMaterial, wire,
+        hingeSurface: leafFace(near),
+        farFace: leafFace(far), stockBounds: far.clone(),
         railCenters: railLevels.length > 1 ? railLevels.sort((a,b) => a-b) : [bottom + 2.5*inch, top - 2.5*inch],
         hingeJamb: lab.jamb(B, run, station, root),
       });
-      for (const box of panels) G.mountBounds.union(box);
       for (const box of pickets) G.stockBounds.union(box);
       lab.hinges(G, labIron, woodHingesPerLeaf(sp,run.hingesPerLeaf));
       continue;
@@ -2835,7 +2869,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   if (leaves.length !== (hole.double ? 2 : 1)) return;
   const [active, passive] = leaves;
   const A = active, P = passive, toward = A.dir;
-  const latchSide = -A.face;
+  const latchSide = run.poolLayout ? -swing : -A.face;
   const clamp = (x,a,b) => Math.min(Math.max(x,a),b);
   const yOn = (G,h) => clamp(G.grade + h * inch,G.bottom + 1.5 * inch,G.top - 1.5 * inch);
   const fork = chain ? !['gravity','magna'].includes(sp.gLatch) : !aluminum && sp.gLatch === 'fork';
@@ -2848,7 +2882,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   const legacyFrame = sp.wood && !split && !ranch && sp.gStyle === 'framed';
   const oldLatch = legacyFrame && A.stock.find(p => p.kind === 'glatch' && p.index === 0)?.mesh;
   const y = oldLatch ? oldLatch.position.y + A.offset.y :
-    clamp(poolSwing ? A.bottom + 34 * inch : stationGrade - A.root.position.y + 36 * inch,
+    clamp(run.poolLayout && pool ? stationGrade - A.root.position.y + 36 * inch : poolSwing ? A.bottom + 34 * inch : stationGrade - A.root.position.y + 36 * inch,
       A.bottom + 1.5 * inch,A.top - 1.5 * inch);
   const postR = (P ? Math.min((P.far.max.x - P.far.min.x)/2,P.postRadius) : A.postRadius) / inch;
   const gap = A.gap / inch;
@@ -2857,12 +2891,12 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   const py = y + A.root.position.y - (P?.root.position.y ?? A.root.position.y);
   const pz = P ? P.faceOf(P.far,latchSide) : latchSide*A.postRadius;
   const receiver = P || A, receiverHost = P ? P.leaf : A.root;
-  let latchY = y;
+  let latchY = y, releaseIn = null;
 
   if (lab) {
     if (P) lab.latch(P, A, labIron, py, y, null, A);
     else lab.latch(A, null, labIron, y, y, lab.jamb(B, run, meet, A.root));
-  } else if (vinyl) {
+  } else if (vinyl && !run.poolLayout) {
     // Every vinyl style, Midland ranch included, uses Rafab's BL-LATCH (owner, Nov 30 2026).
     const station = A.station === hole.a ? hole.b : hole.a;
     const jamb = P ? null : hardware.jamb(B,run,station,A.root);
@@ -2876,10 +2910,11 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     // Nothing is drawn until someone picks the pool gate's latch.
   } else if (manufactured && latchChoice !== 'trident') {
     const station = A.station === hole.a ? hole.b : hole.a;
-    const jamb = P ? null : manufactured.jamb(B,run,station,A.root);
+    const jamb = P ? null : (vinyl ? hardware : manufactured).jamb(B,run,station,A.root);
     const grade = stationGrade-A.root.position.y;
-    const latchY = clamp(grade+36*inch,A.bottom+1.5*inch,A.top-1.5*inch);
-    manufactured.latch(A,P,mats,latchY,py+latchY-y,-swing,jamb,latchChoice === 'magnalatch',grade);
+    const mountY = clamp(grade+36*inch,A.bottom+1.5*inch,A.top-1.5*inch);
+    const fit = manufactured.latch(A,P,mats,mountY,py+mountY-y,-swing,jamb,latchChoice === 'magnalatch',grade,!!run.poolLayout);
+    if (fit) { releaseIn=fit.releaseIn; if (vinyl) latchY=fit.strikeY; }
   } else if (fork) {
     const F = assembly(A,A.leaf,'glatch',model,0,A.free,y,0,toward,1);
     const mountR = (A.far.max.z - A.far.min.z) / (2 * inch);
@@ -2911,6 +2946,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
       // Trident's length is the supplier's nominal length. The pull sits at
       // the top of the body. The installation datum here is a visual fallback.
       const bottom = pool ? 0 : -1.55;
+      if (pool) releaseIn = (y+A.root.position.y-stationGrade)/inch + pillar - .62;
       const width = pool ? 1.45 : 1.35;
       L.box(width,pillar-.6,1.08,receiverX,bottom+(pillar-.6)/2,.54,housing);
       L.pin(width*.74,.62,receiverX,bottom+pillar-.31,.57,'y',housing);
@@ -2957,7 +2993,10 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
       const inset = vinyl ? (P && G === A ? 2.64 + 1.05 : 1.75 + 1.05) : Math.min(2,Math.abs(G.far.max.x-G.far.min.x)/(2*inch));
       const H = assembly(G,G.leaf,'ghandle',vinyl ? 'BL-HANDLE' : 'NW257-26Q',
         vinyl ? 0 : side > 0 ? 0 : 1,G.free - G.dir*inset*inch,
-        vinyl ? latchY + A.root.position.y - G.root.position.y : yOn(G,39),faceZ,G.dir,side);
+        // Pool code: the MagnaLatch sits at 54 in or higher, so the pull stays at the normal
+        // 36 in where it opens the gate (owner, Dec 1 2026).
+        vinyl ? (run.poolLayout ? clamp(stationGrade-G.root.position.y+36*inch,G.bottom+3.5*inch,G.top-3.5*inch) :
+          latchY + A.root.position.y - G.root.position.y) : yOn(G,39),faceZ,G.dir,side);
       const material=metal;
       if (vinyl) {
         // The bent strap, then each lobed foot (a round pad with three small lobes) and its screw.
@@ -2984,7 +3023,9 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   }
 
   if (P && (requiredDropRod || ![false,0,'0'].includes(sp.gDrop))) {
-    const rodZ = P.faceOf(P.far,latchSide) + latchSide*.79*inch;
+    const rodSide = lab ? P.swingFace : latchSide;
+    const rodFace = lab ? P.farFace : P.faceOf(P.far,rodSide);
+    const rodZ = rodFace + rodSide*.79*inch;
     const oldRod = !lab && legacyFrame && P.stock.find(p => p.kind === 'gdrop' && p.index === 0)?.mesh;
     const stileWidth = (P.far.max.x-P.far.min.x)/inch;
     // Keep the rod guides on the fixed leaf’s stile.
@@ -2994,11 +3035,11 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     // A 24 in rod clears the wood strike on the fixed leaf when raised.
     const length = !lab && P.top - ground > 35*inch ? 36 : 24;
     const tip = -2.5;
-    const R = assembly(P,P.leaf,'gdrop','NW38305-'+length+'Q',0,x,ground,rodZ,P.dir,latchSide);
-    const lift = Math.abs(run.gateOpen || 0) > .1 ? 5 : 0;
+    const R = assembly(P,P.leaf,'gdrop','NW38305-'+length+'Q',0,x,ground,rodZ,P.dir,rodSide);
+    const lift = !run.poolLayout && Math.abs(run.gateOpen || 0) > .1 ? 5 : 0;
     R.pin(.625,length,0,tip+lift+length/2,0);
     R.pin(.625,2.9,0,tip+lift+length,1.23,'z');
-    const D = assembly(P,P.leaf,'gdrop','NW38305-'+length+'Q',0,x,ground,rodZ,P.dir,latchSide);
+    const D = assembly(P,P.leaf,'gdrop','NW38305-'+length+'Q',0,x,ground,rodZ,P.dir,rodSide);
     for (const fraction of [.28,.71]) {
       const guide = clamp(tip+length*fraction,(P.bottom-ground)/inch+1,(P.top-ground)/inch-1);
       D.box(1.22,1.8,.14,0,guide,-.72);
@@ -3012,6 +3053,11 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     S.ring(.76,2.5,.3,0,.05,0);
     S.done();
   }
+  if (run.poolLayout) run.poolLayout.check.gates.push({
+    index:hole.reviewIndex ?? 0, double:!!P, swing:hole.swing,
+    type:aluminum ? 'aluminum' : vinyl ? 'vinyl' : chain ? 'chain link' : 'wood',
+    latch:latch?.label, ready:latch?.ready === true, releaseIn
+  });
   if (pool) for (const host of new Set([A.leaf,receiverHost])) for (const mesh of host.children)
     if (mesh.userData.hardwareModel === 'TRIDENT20-BK') mesh.userData.aluminumGateLatch = true;
   // The vinyl hinges and handles drawn here are the approved hardware: show them without the

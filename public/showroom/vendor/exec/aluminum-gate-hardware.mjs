@@ -139,7 +139,7 @@ export function createAluminumGateHardware(THREE) {
       .rotateX(Math.PI/2).translate(0,height*IN/2,0);
   }
 
-  function aluminumLatch(A,P,mats,y,py,face,jamb,useMagna,grade) {
+  function aluminumLatch(A,P,mats,y,py,face,jamb,useMagna,grade,poolLayout = false) {
     const G = P || A, host = P ? P.leaf : A.root, {dir,free} = A;
     const receiver = P?.far || jamb?.box;
     if (!receiver) return;
@@ -152,7 +152,7 @@ export function createAluminumGateHardware(THREE) {
     const gap = (fromReceiver.x-free)*dir/IN;
     const frame = (x,cy,z,side=face) => new THREE.Matrix4().makeBasis(new THREE.Vector3(dir,0,0),
       new THREE.Vector3(0,1,0),new THREE.Vector3(0,0,side)).setPosition(x,cy,z);
-    const metal = mats.screw(0xb3b8be), body = mats.alu(0x191b20);
+    const metal = mats.screw(A.vinylPanels ? 0x1d1f22 : 0xb3b8be), body = mats.alu(0x191b20);
     const trim = mats._mk('ddLatchTrim',() => new THREE.MeshStandardMaterial({color:0x212329,roughness:.27,metalness:.14}));
     const model = useMagna ? 'ML3TP' : 'LLMKABT', unit = {};
     const put = (g,group,matrix,geo,component,material=body) =>
@@ -175,8 +175,11 @@ export function createAluminumGateHardware(THREE) {
       const k = MAGNA, offset = py-y;
       // The maker marks 59 in from grade to the knob seat. A short gate
       // lowers that datum so its striker can still land on the actual stile.
-      const base = Math.min(grade+(k.floorToHousing+k.knobHeight-k.height)*IN,
+      const fittedBase = Math.min(grade+(k.floorToHousing+k.knobHeight-k.height)*IN,
         A.far.max.y-2.62*IN,receiver.max.y-offset-5*IN);
+      // A pool preview must never lower the pull to make undersized stock fit.
+      if (poolLayout && (fittedBase-grade)/IN+k.height-k.knobHeight < 54) return null;
+      const base = fittedBase;
       const K = frame(free,base,mountZ), R = frame(edge,base+offset,mountZ);
       const keeper = (geo,part,mat) => put(A,A.leaf,K,geo,part,mat);
       const post = (geo,part,mat) => put(G,host,R,geo,part,mat);
@@ -200,7 +203,7 @@ export function createAluminumGateHardware(THREE) {
       keeper(roundedBlock(0,.09,-.255,2.62,-k.edgeWrap,.15,.04),'striker return');
       keeper(roundedBlock(strikeStart,gap+k.width*.5,-.17,2.55,.15,k.strikeDepth-.14,.17),'magnet arm',trim);
       keeper(roundedBlock(gap+.24,gap+k.width*.65,.45,1.96,.32,1.94,.10),'magnet');
-      return;
+      return {releaseIn:(base-grade)/IN+tall, strikeY:base+strikeCenter*IN};
     }
 
     const k = LOKK, cy = clamp(y,A.far.min.y+k.height*IN/2,A.far.max.y-k.height*IN/2);
@@ -234,4 +237,13 @@ export function createAluminumGateHardware(THREE) {
   }
 
   return {jamb, latch:aluminumLatch};
+}
+
+// A suggested part in the model is distinct from a choice made on the drawing.
+export function poolGateLatch(style, spec, saved) {
+  const legacy = spec.mode === 'alu' && /lifegard/i.test(style) &&
+    (saved === 'trident' || isPoolGateStyle(style) && saved == null);
+  const choice = legacy ? 'trident' : 'magnalatch';
+  const {name, sku} = ALUMINUM_GATE_LATCHES[choice];
+  return {choice, name, sku, label:name+' ('+sku+')', ready:saved === choice};
 }

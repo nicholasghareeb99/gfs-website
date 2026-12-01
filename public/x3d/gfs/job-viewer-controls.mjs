@@ -1,3 +1,4 @@
+import {mountPoolControl} from './pool-code.mjs';
 import {captureFrame, configureQuality} from './studio-rendering.mjs';
 import {openAR} from './ar-workspace.mjs';
 import {applyFenceLayers, mountFenceLayerControls} from './fence-layers.mjs';
@@ -127,7 +128,7 @@ function iconButton(button, icon, label, feedback) {
   },true);
 }
 
-export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,fenceGroup,resize,gy,updateOutlines,zoom,quality,enableFrame}) {
+export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,fenceGroup,resize,gy,updateOutlines,zoom,quality,enableFrame,rebuildPool}) {
   const $ = id => document.getElementById(id);
   const node = (tag,className) => Object.assign(document.createElement(tag),{className});
   const shell = node('main','job-viewer-shell');
@@ -169,6 +170,37 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
     sceneOption.parentElement.after(mapHelp);
   }
   const status = settings.querySelector('[role=status]');
+  if (!mode.customer && mode.job) {
+    const host = node('div','job-viewer-pool');
+    settings.querySelector('h2').after(host);
+    const read = () => spec.modelScope?.overrides?.poolCode || {};
+    let baseline = read();
+    const update = mountPoolControl(host,{read,checks:()=>window.__f3dPoolChecks,
+      change(value) {
+        spec.modelScope ||= {v:1,overrides:{}};
+        const map = spec.modelScope.overrides ||= {};
+        if (value.enabled) map.poolCode=value; else delete map.poolCode;
+        rebuildPool();
+      },
+      save: new URLSearchParams(location.search).has('jobPreview') ? async value=>{
+        const target=window.opener;
+        if (!target || target.closed) throw Error('Reopen the 3D view from the job to save.');
+        const requestId=crypto.randomUUID();
+        const result=await new Promise((resolve,reject)=>{
+          const finish=()=>{clearTimeout(timer);window.removeEventListener('message',reply);};
+          const reply=e=>{
+            if(e.origin!==location.origin || e.source!==target || e.data?.type!=='GFS_POOL_RESULT' || e.data.requestId!==requestId) return;
+            finish(); if(e.data.ok) resolve(e.data); else reject(Error(e.data.error));
+          };
+          const timer=setTimeout(()=>{finish();reject(Error('Save was not confirmed. Reopen the job to check.'));},15000);
+          window.addEventListener('message',reply);
+          target.postMessage({type:'GFS_POOL_SAVE',requestId,value,baseline},location.origin);
+        });
+        baseline={...value}; return result;
+      } : undefined
+    });
+    window.addEventListener('gfs:pool-check',update);
+  }
   const tools = new Map([[settings,'btnViewerOptions']]);
   if ($('gfsShape')) tools.set($('gfsShape'),'btnShape');
   if ($('gfsSite')) tools.set($('gfsSite'),'btnSite');
