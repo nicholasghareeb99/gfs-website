@@ -150,7 +150,7 @@ export function createWoodGateHardware(THREE) {
   function jamb(builder, run, station, root) {
     root.updateMatrix();
     const inverse = root.matrix.clone().invert(), box = new THREE.Box3();
-    const obstacles = [];
+    const obstacles = [], supports = [];
     let material;
     for (const [key, batch] of builder.batch) {
       if (!/^(gatepost|postbox|steelpost|rail|picket|topper|wireH|wireV)\|/.test(key)) continue;
@@ -161,10 +161,10 @@ export function createWoodGateHardware(THREE) {
         if (!batch.geo.boundingBox) batch.geo.computeBoundingBox();
         const bounds = batch.geo.boundingBox.clone().applyMatrix4(inverse.clone().multiply(batch.xf[index]));
         obstacles.push(bounds);
-        if (isJamb) { box.union(bounds); material = batch.mat; }
+        if (isJamb) { box.union(bounds); supports.push(bounds); material = batch.mat; }
       }
     }
-    return box.isEmpty() ? null : {box, material, obstacles};
+    return box.isEmpty() ? null : {box, material, obstacles, supports};
   }
 
   function add(G, host, geometry, material, matrix, kind, model, unit, component, index = 0) {
@@ -254,6 +254,16 @@ export function createWoodGateHardware(THREE) {
     const up = new THREE.Vector3(0,1,0);
     const fixedZ = post ? face * clamp(face * pin.z,
       face * front(post,-face) + 1.95 * IN,face * front(post,face) + 1.27 * IN) : pin.z;
+    const lagMargin=.27*IN;
+    let highest=Infinity;
+    for (const [hx,hy] of BFLY.holes) {
+      const z=fixedZ-face*hx*IN;
+      const timber=hingeJamb?.supports.filter(b=>
+        Math.abs((dir>0?b.max.x:b.min.x)-jambX)<.04*IN &&
+        z>b.min.z && z<b.max.z) ?? [];
+      const top=timber.length ? Math.max(...timber.map(b=>b.max.y)) : post?.max.y ?? Infinity;
+      highest=Math.min(highest,top-hy*IN-lagMargin);
+    }
     const wings = [
       {host:root, along:new THREE.Vector3(0,0,-face), normal:new THREE.Vector3(dir,0,0),
         center:new THREE.Vector3(jambX + dir * thickness / 2,0,fixedZ),
@@ -264,7 +274,7 @@ export function createWoodGateHardware(THREE) {
     stations.forEach((railY, index) => {
       const target = index === 0 ? G.grade + 7.75 * IN : index === stations.length - 1 ? G.grade + 66.75 * IN : railY;
       const nominal = Math.abs(railY - target) < .7 * IN ? target : railY;
-      const y = post ? clamp(post.max.y - 2.76 * IN,nominal - IN,nominal) : nominal;
+      const y = Math.min(highest,nominal);
       const unit = {};
       const put = (host, geometry, matrix, component) =>
         add(G,host,geometry,metal,matrix,'ghinge','NW38943',unit,component,index);
