@@ -3008,6 +3008,9 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
       mode === 'butterfly' ? 'NW38943T' : mode === 'strap' ? 'RUSH112-BK' :
       vinyl ? 'BL-HINGE' : 'C2H095F-4D-BK';
 
+    const vinylRanchRails = !(vinyl && ranch) ? [] : railLevels.length > 1 ? railLevels :
+      structural.filter(b => b.max.x - b.min.x > span * .45 && b.max.y - b.min.y < (top - bottom) * .5)
+        .map(b => (b.min.y + b.max.y) / 2);
     const strapStations = mode === 'strap' && oldHinges.size > 2 && railLevels.length > 1
       ? hingeStations(Math.min(...railLevels), Math.max(...railLevels), oldHinges.size) : null;
     const strapOrder = strapStations && [...oldHinges].sort((a,b)=>a[1]-b[1]).map(entry=>entry[0]);
@@ -3016,6 +3019,8 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
       if (mode === 'butterfly' && oldHinges.size === 2) cy = y < (top+bottom)/2 ? bottom+7*inch : top-7*inch;
       if (strapStations) cy = strapStations[strapOrder.indexOf(index)];
       else if (mode === 'strap' && railLevels.length > 1) cy = y < (top+bottom)/2 ? Math.min(...railLevels) : Math.max(...railLevels);
+      // Vinyl ranch gates (Midland included) hang the Rafab hinges on their top and bottom rails.
+      else if (vinyl && ranch && vinylRanchRails.length > 1) cy = y < (top+bottom)/2 ? Math.min(...vinylRanchRails) : Math.max(...vinylRanchRails);
       const H = assembly(G,root,'ghinge',model,index,pinX,cy,pinZ,dir,face);
       const F = assembly(G,leaf,'ghinge',model,index,pinX,cy,pinZ,dir,face);
       const postX = -Math.abs(pinX) / inch;
@@ -3109,6 +3114,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     if (P) lab.latch(P, A, labIron, py, y, null, A);
     else lab.latch(A, null, labIron, y, y, lab.jamb(B, run, meet, A.root));
   } else if (vinyl) {
+    // Every vinyl style, Midland ranch included, uses Rafab's BL-LATCH (owner, Nov 30 2026).
     const station = A.station === hole.a ? hole.b : hole.a;
     const jamb = P ? null : hardware.jamb(B,run,station,A.root);
     const receiver = P?.far || jamb?.box || A.far;
