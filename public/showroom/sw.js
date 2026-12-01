@@ -24,6 +24,8 @@ self.addEventListener('activate', event => {
     await self.clients.claim();
   })());
 });
+// Pending requests for the same static file share cache ordering.
+const viewerRefreshes = new Map();
 let slowUntil = 0;
 // waitUntil after an await can throw in some Safari versions; never let that break a response.
 const keep = (e, p) => { p.catch(() => {}); try { e.waitUntil(p.catch(() => {})); } catch {} };
@@ -44,12 +46,27 @@ self.addEventListener('fetch', e => {
       ? new Response(response.body, {status: response.status, headers: response.headers})
       : response;
     const online = fetch(source, {cache:'no-store', credentials:'omit', redirect:'error'}).catch(() => null);
-    const updateCache = online.then(async response => {
-      try {
-        const saved = await cache;
-        if (response?.status === 200) await saved?.put(key, response.clone());
-        else if (response?.status === 404 || response?.status === 410) await saved?.delete(key);
-      } catch { /* An unavailable cache must still allow an online response. */ }
+    let refresh = viewerRefreshes.get(key);
+    if (!refresh) {
+      refresh = {next:0, pending:0, authoritative:0, writes:Promise.resolve()};
+      viewerRefreshes.set(key, refresh);
+    }
+    const order = ++refresh.next;
+    refresh.pending++;
+    const updateCache = online.then(response => {
+      if (![200, 404, 410].includes(response?.status) || order < refresh.authoritative) return;
+      refresh.authoritative = order;
+      refresh.writes = refresh.writes.then(async () => {
+        if (order !== refresh.authoritative) return;
+        try {
+          const saved = await cache;
+          if (response.status === 200) await saved?.put(key, response.clone());
+          else await saved?.delete(key);
+        } catch { /* An unavailable cache must still allow an online response. */ }
+      });
+      return refresh.writes;
+    }).finally(() => {
+      if (--refresh.pending === 0) viewerRefreshes.delete(key);
     });
     // Finish a late refresh or authoritative removal after serving the saved page.
     keep(e, updateCache);
