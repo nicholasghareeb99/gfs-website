@@ -18,9 +18,9 @@ export function savedHeightStyles(style, saved, resolveHeight) {
   return [...choices].sort(([a],[b]) => a-b);
 }
 
-export function viewerMode(spec, search) {
+export function viewerMode(spec, search, pathname = globalThis.location?.pathname) {
   const params = new URLSearchParams(search);
-  const customer = params.get('portal') === '1';
+  const customer = params.get('portal') === '1' || pathname?.startsWith('/x3d/') === true;
   const job = !['sample','style-only'].includes(spec.previewKind) && !!(customer || spec.job || spec.num || spec.addr || spec.fromSitePlan ||
     spec.site || spec.siteMap || spec.geo || spec.mapFrame || spec.lines?.some(line=>Array.isArray(line.latlngs)) || spec.previewKind === 'saved-sketch' || spec.modelScope?.source === 'site' || spec.modelScope?.source === 'sketch');
   const special = ['lab','library','website','studio'].some(key => params.get(key) === '1');
