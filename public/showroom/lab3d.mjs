@@ -13,6 +13,7 @@
 // face is the plane z = 0. Nothing is drawn until something changes (render on demand).
 import * as THREE from '/gfs/vendor/three.module.js';
 import { createFenceEngine } from './vendor/exec/fence-engine.mjs';
+import { withStyleFinishes } from '../x3d/gfs/style-finishes.mjs';
 import { modelOverrides } from '/gfs/website-model.mjs';
 import { surfaceMaterial, textureSet, setAnisotropy } from './vendor/exec/real-surfaces.mjs';
 
@@ -785,7 +786,9 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
 // step it, the way a store panel goes up on a slope.
 export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level = false, gates, extra, pts } = {}) {
   const E = engine(name, specs), lib = new E.MatLib(), B = new E.FenceBuilder(lib);
-  const spec = Object.assign({}, E.parse(name) || {}, extra || {}); if (noDig != null) spec.noDig = noDig;
+  const profile = {...E.parse(name), ...extra};
+  if (noDig != null) profile.noDig = noDig;
+  const spec = withStyleFinishes(profile, name);
   const gy = grade || (() => 0);
   // pts: [[x, y], …] runs the fence through each point (a post at each), instead of x0 → x1 on the grade
   const run = { pts: pts ? pts.map(([x, y, pz]) => ({ x, y, z: pz ?? z })) : [{ x: x0, y: gy(x0), z }, { x: x1, y: gy(x1), z }], spec, h, styleName: name, racked: !level, gateOpen: 0, i: 0, ...(gates ? { gates } : {}) };

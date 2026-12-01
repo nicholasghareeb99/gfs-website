@@ -13,7 +13,7 @@
 //
 // Where the viewer draws its placeholders (fence3d.html, builders in the generic gate code):
 //   buildWoodGate   wood boarded gates AND split-rail / ranch wire gates.  hinge: `nH` knuckle-and-wing hinges
-//                   (nH = gHinges clamped 2..4, else 3 when the gate body is >= 5.5 ft, else 2; wire gates draw 2),
+//                   (wood uses the shared explicit override or two hinges; steel keeps its own rules),
 //                   at xHinge = dir*(gatePostHalf + GAP/2), z = zHW.  latch: gravity bracket+arm on the leaf, keeper
 //                   on the post (single) or the other leaf (double).  handle: ghandle 0 / 1 on the two faces.
 //                   drop rod: li === 1 of a double gate.
@@ -23,6 +23,19 @@
 //                   gHinges else (height > 5 ft ? 3 : 2); latch 'fork' (chain), 'magna' (aluminum), else gravity.
 // Each placeholder is a plain Mesh in a leaf group; the leaf's root group (a child of the run's builder group)
 // carries the run's rotation, so a mesh's own position is already the gate-local ("closed") coordinate.
+
+// The Studio kit ships to the websites on its own (scripts/pipeline/sites-3d.mjs ADDED_STUDIO), so it
+// can't import ../gfs/. This is the same rule as gfs/wood-hinge-count.mjs; a test keeps the two equal.
+function specifiedHingeCount(value) {
+  if (typeof value !== 'number' && typeof value !== 'string') return;
+  const count = Number(value);
+  if (count === 2 || count === 3 || count === 4) return count;
+}
+export function woodHingesPerLeaf(spec, jobCount) {
+  if (!spec?.wood || spec.mode === 'chain' || spec.mode === 'alu' ||
+    spec.mode === 'split' && spec.srGate === 'tube' || spec.horiz && spec.pkOverPost === 'between') return;
+  return specifiedHingeCount(jobCount) ?? 2;
+}
 
 export const IN = 1 / 12;
 const NWI = 'Nationwide Industries';
@@ -117,11 +130,11 @@ export function gateBuilder(spec) {
   if (!s.wood && m !== 'chain' && m !== 'alu' && m !== 'split' && m !== 'ranch' && (s.gStyle || 'panel') !== 'framed') return 'vinyl';
   return 'generic';
 }
-/** Hinges per leaf, as the viewer counts them (fence3d.html): wire gates draw 2; otherwise gHinges clamped to
- *  2..4, else a tall gate gets 3. The height tests are buildWoodGate `gateHFt >= 5.5`, buildVinylGate `gh > 6.3`
- *  and buildGate `gh > 5`. gate.hFt is the gate body height in feet. Pure. */
+// The viewer provides a resolved explicit count for wood. Other builders retain their own height rules.
 export function hingeCountFor(spec, gate) {
   const s = spec || {}, b = gateBuilder(s);
+  const woodCount = woodHingesPerLeaf(s, s.gHinges);
+  if (woodCount !== undefined) return woodCount;
   if (b === 'wire') return 2;
   if (s.gHinges != null && s.gHinges !== '' && Number.isFinite(+s.gHinges)) return Math.max(2, Math.min(4, Math.round(+s.gHinges)));
   const g = gate || {}, h = Number.isFinite(g.hFt) ? g.hFt : (Number.isFinite(+s.h) && +s.h > 0 ? +s.h : 6) + (+s.gRiseIn || 0) / 12;
@@ -466,13 +479,14 @@ export function createHardwareKit(viewer, opts = {}) {
     const kinds = {ghinge:'hinges',glatch:'latches',gdrop:'dropRods',ghandle:'handles'};
     const seen = new Set();
     fg.traverse(o => {
-      if (o.userData.hardwareStock) o.visible = !on || !cfg.hideStock;
+      const approved = o.userData.labWoodHardware || o.userData.standardPostLatch || o.userData.vinylGateHardware || o.userData.aluminumGateLatch || o.userData.approvedGateDropRod;
+      if (o.userData.hardwareStock) o.visible = !approved && (!on || !cfg.hideStock);
       if (!o.userData.hardwareDetail) return;
       const {hardwareModel:model, hardwareUnit:unit} = o.userData;
-      o.visible = on;
+      o.visible = approved || on;
       if (!stats) return;
       const {kind} = o.userData.parts[0];
-      const triangles = o.geometry.attributes.position.count / 3;
+      const triangles = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
       stats.triangles += triangles;
       stats.trianglesById[model] = (stats.trianglesById[model] || 0) + triangles;
       if (seen.has(unit)) return;

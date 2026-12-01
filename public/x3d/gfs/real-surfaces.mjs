@@ -40,6 +40,85 @@ export function tierSettings(name, {dpr = 1, maxTexture = 4096, maxAniso = 16} =
     tex: Math.min(maxTexture, t.tex), lawn: Math.min(maxTexture, t.lawn), aniso: Math.max(1, Math.min(maxAniso || 1, t.aniso))};
 }
 
+// Display tints from docs/FENCE-MODEL-SPECS.md and the wood finish swatch
+// proof in pending/executive-ipad-pencil/notes/v3-283-shots/swatches.webp.
+// These are approximate sRGB base colors before lighting and textures.
+export const RAFAB_VINYL = Object.freeze({
+  white: 0xf4f2ed,
+  tan: 0xe4d6b8,
+  adobe: 0xcdb696,
+  'dark gray': 0xa49594,
+  'aspen latte': 0xd2cccd,
+  'chai gray': 0x8e8898,
+  'mocha walnut': 0x836352,
+  'green teak': 0x72604b,
+});
+
+export const WOOD_TINT = Object.freeze({
+  treated: 0xb9ae81,
+  cedarTone: 0xc08a4a,
+  westernRed: 0xb88157,
+  northernWhite: 0xdec69d,
+});
+
+const BLACK = 0x1b1e24;
+const rafabFinishes = /\b(mocha walnut|aspen latte|chai gr[ae]y|dark gr[ae]y|green teak|white|tan|adobe)\b/i;
+const twoTone = /\bwhite\s*(?:\/|&|and)\s*(tan|adobe)\b|\bwhite\s+post(?:s)?\s*\/\s*rail(?:s)?\s+(tan|adobe)\s+picket/i;
+
+export function rafabFinishName(name) {
+  const accents = name.match(twoTone);
+  if (accents) return 'white/' + (accents[1] || accents[2]).toLowerCase();
+  return name.match(rafabFinishes)?.[1].toLowerCase().replace('grey', 'gray') || '';
+}
+
+function stock(panel, frame = panel, trim = panel) {
+  return {cPanel: panel, cPost: frame, cRail: frame, cAccent: trim};
+}
+
+/** Resolve catalog finishes on a copy used for drawing. Saved model profiles keep their original fields. */
+export function withStyleFinishes(spec, name = '') {
+  if (!name) return spec;
+  let paint;
+  if (spec.mode === 'chain') {
+    if (/\b(?:black|blk)\b/i.test(name) && spec.clFrameFinish !== 'galvanized') {
+      paint = {cPost: BLACK, clFrameFinish: 'coated'};
+    }
+  } else if (spec.mode === 'alu') {
+    if (/\bbronze\b/i.test(name)) paint = stock(0x3a2e26);
+    else if (!/\b(?:white|sandstone|khaki|tan|green|hunter)\b/i.test(name)) paint = stock(BLACK);
+  } else if (spec.wood) {
+    if (spec.srWood === 'grey' || spec.srWood === 'locust' || spec.woodWeathered) return spec;
+    if (/^slip\s*fence\b/i.test(name)) {
+      paint = {...stock(WOOD_TINT.treated), cPost: BLACK};
+    } else if (spec.mode === 'split') {
+      if (/\bcedar\b/i.test(name)) {
+        paint = {...stock(WOOD_TINT.northernWhite), woodSpecies: 'northern-white'};
+      }
+    } else if (/\bcedar[\s-]?tone\b/i.test(name)) {
+      paint = {...stock(WOOD_TINT.cedarTone), woodSpecies: 'treated'};
+    } else if (/\bcedar\b/i.test(name)) {
+      const mixed = /\bp\/?t\s*[/&+]\s*cedar\b/i.test(name);
+      const northern = spec.woodSpecies === 'northern-white';
+      const cedar = northern ? WOOD_TINT.northernWhite : WOOD_TINT.westernRed;
+      paint = {...stock(cedar, mixed ? WOOD_TINT.treated : cedar),
+        woodSpecies: northern ? 'northern-white' : 'western-red'};
+    } else {
+      paint = {...stock(WOOD_TINT.treated), woodSpecies: 'treated'};
+    }
+  } else {
+    const finish = rafabFinishName(name);
+    if (finish.startsWith('white/')) {
+      const white = RAFAB_VINYL.white;
+      paint = {...stock(RAFAB_VINYL[finish.slice(6)], white, white), woodgrain: false};
+    } else if (Object.hasOwn(RAFAB_VINYL, finish)) {
+      paint = {...stock(RAFAB_VINYL[finish]), woodgrain: !['white', 'tan', 'adobe'].includes(finish)};
+    }
+  }
+  return paint && Object.entries(paint).some(([key, value]) => spec[key] !== value)
+    ? {...spec, ...paint}
+    : spec;
+}
+
 // ------------------------------------------------------------------------------------------------ species
 // Saved colours stay as they are; the species decides the grain's character. Cedar: the viewer's cedar, cedar tone
 // and the cedar split rail colours. Anything else drawn as wood is pressure treated pine.
@@ -55,13 +134,13 @@ export function speciesOf(hex, pal) {
 export const SPECIES_TINT = {pt: [1, 1, 0.99], cedar: [1.02, 0.99, 0.97], grain: [1, 1, 1]};
 
 const WOOD_FINISHES = {
-  pt:     {color: 0xb9ae81, weathered: 0x9a9789, rings: 19, bump: 0.0030, rough: 0.94},
-  cedar:  {color: 0xb88157, weathered: 0x928e86, rings: 31, bump: 0.0032, rough: 0.91},
-  white:  {color: 0xdec69d, weathered: 0x9d9c91, rings: 38, bump: 0.0045, rough: 1.00},
+  pt:     {color: WOOD_TINT.treated, weathered: 0x9a9789, rings: 19, bump: 0.0030, rough: 0.94},
+  cedar:  {color: WOOD_TINT.westernRed, weathered: 0x928e86, rings: 31, bump: 0.0032, rough: 0.91},
+  white:  {color: WOOD_TINT.northernWhite, weathered: 0x9d9c91, rings: 38, bump: 0.0045, rough: 1.00},
   sawn:   {color: 0x8b6548, weathered: 0x928b7a, rings: 21, bump: 0.0040, rough: 0.98},
 };
 const WOOD_COLORS = {
-  cedar: 0xb5793f, cedarTone: 0xc08a4a, white: 0xf0c48e, pt: 0xc9b076, splitPt: 0x9a6a45,
+  cedar: 0xb5793f, cedarTone: WOOD_TINT.cedarTone, white: 0xf0c48e, pt: 0xc9b076, splitPt: 0x9a6a45,
   weathered: 0x8e8c86, accent: 0x7d5430,
 };
 const WOOD_PALETTE = new Set(Object.values(WOOD_COLORS));
@@ -73,7 +152,7 @@ export function resolveWoodFinish(spec = {}, value, pal) {
   const isSplit = spec.mode === 'split';
   const cedarTone = main === WOOD_COLORS.cedarTone || main === pal?.cedartone;
   let kind;
-  if (spec.srWood === 'locust') kind = 'pt';
+  if (spec.srWood === 'locust' || hex === WOOD_TINT.treated || spec.woodSpecies === 'treated') kind = 'pt';
   else if (!isSplit && hex !== main && hex === WOOD_COLORS.pt) kind = 'pt';
   else if (!isSplit && hex !== main && hex === WOOD_COLORS.cedar) kind = 'cedar';
   else if (spec.srWood === 'cedar' || main === WOOD_COLORS.white) kind = 'white';
@@ -231,14 +310,14 @@ export function grayBytes(f, n) {
 // ------------------------------------------------------------------------------------------------ other surfaces
 // The keys are existing catalog colors. The values are rendering estimates from Rafab's printed swatches.
 const RAFAB_VINYL_COLORS = new Map([
-  [16053487, 0xf4f2ed], // White
-  [14207395, 0xe4d6b8], // Tan
-  [14272944, 0xcdb696], // Adobe
-  [6251366, 0xa49594],  // Dark Gray
-  [12100746, 0xd2cccd], // Aspen Latte
-  [9407104, 0x8e8898],  // Chai Gray
-  [6178355, 0x836352],  // Mocha Walnut
-  [8223326, 0x72604b],  // Green Teak
+  [16053487, RAFAB_VINYL['white']], // White
+  [14207395, RAFAB_VINYL['tan']], // Tan
+  [14272944, RAFAB_VINYL['adobe']], // Adobe
+  [6251366, RAFAB_VINYL['dark gray']],  // Dark Gray
+  [12100746, RAFAB_VINYL['aspen latte']], // Aspen Latte
+  [9407104, RAFAB_VINYL['chai gray']],  // Chai Gray
+  [6178355, RAFAB_VINYL['mocha walnut']],  // Mocha Walnut
+  [8223326, RAFAB_VINYL['green teak']],  // Green Teak
 ]);
 const HOMEWOOD = new Map([
   [6251366, {bump: 0.00035, contrast: 0.16}],
@@ -247,6 +326,8 @@ const HOMEWOOD = new Map([
   [6178355, {bump: 0.0013, contrast: 1}],
   [8223326, {bump: 0.0012, contrast: 0.88}],
 ]);
+const HOMEWOOD_FINISHES = new Map([...HOMEWOOD].map(([key, surface]) => [RAFAB_VINYL_COLORS.get(key), surface]));
+const homewood = hex => HOMEWOOD_FINISHES.get(hex) ?? HOMEWOOD.get(hex);
 const HOMEWOOD_MAP_LEVEL = 0.8;
 const vinylColor = hex => RAFAB_VINYL_COLORS.get(hex) ?? hex;
 
@@ -502,7 +583,7 @@ const WOOD_MAP = `
   cutBand *= 1.0 - smoothstep(0.15, 0.60, fwidth(rings));
   vec3 cutWood = mix(vec3(0.61, 0.58, 0.53), vec3(0.43, 0.37, 0.30), cutBand);
   cutWood = mix(cutWood, vec3(0.53) * (1.0 - cutBand * 0.14), gfsWoodLook.y * 0.8);
-  float boardTone = (1.0 + (seed - 0.5) * 0.12);
+  float boardTone = (1.0 + (seed - 0.5) * 0.06);
   vec3 wood = mix(faceWood, cutWood, endGrain);
   float gray = dot(wood, vec3(0.2126, 0.7152, 0.0722));
   diffuseColor.rgb *= mix(wood, vec3(gray), gfsWoodLook.y * 0.72) * boardTone;
@@ -660,7 +741,7 @@ export function surfaceMaterial(T, family, hex, {species = 'pt', size, weathered
   const lift = 1 / srgbToLinear(set.level);
   if (family === 'wood') { const t = SPECIES_TINT[species] || SPECIES_TINT.pt; col.r *= t[0] * lift; col.g *= t[1] * lift; col.b *= t[2] * lift; }
   else if (set.map && !set.absolute) col.multiplyScalar(lift);
-  const grain = family === 'grain' ? HOMEWOOD.get(hex) ?? {bump: F.bump, contrast: 0.65} : null;
+  const grain = family === 'grain' ? homewood(hex) ?? {bump: F.bump, contrast: 0.65} : null;
   const bumpScale = grain?.bump ?? F.bump;
   const p = {color: col, map: set.map, bumpMap: set.bumpMap, bumpScale, roughnessMap: set.roughnessMap,
     roughness: family === 'vinyl' ? vinylRough(hex) : F.rough, metalness: F.metal, envMapIntensity: F.env};
@@ -709,13 +790,13 @@ export function upgradeMatLib(MatLib, T, pal) {
   };
   p.vinyl = function (hex) {
     // Older styles can specify a stock color without a grain flag, including Dark Gray.
-    return HOMEWOOD.has(hex) ? this.vinylGrain(hex) : mk(this, 'v' + hex, () => surfaceMaterial(T, 'vinyl', hex));
+    return homewood(hex) ? this.vinylGrain(hex) : mk(this, 'v' + vinylColor(hex), () => surfaceMaterial(T, 'vinyl', hex));
   };
   p.vinylGrain = function (hex, spec) {
     // A named Homewood style can mix in stock smooth trim. A generic woodgrain style uses its chosen base tint.
-    if (spec && RAFAB_VINYL_COLORS.has(hex) && !HOMEWOOD.has(hex)
-      && [spec.cPanel, spec.cPost, spec.cRail].some(color => HOMEWOOD.has(color))) return this.vinyl(hex);
-    return mk(this, 'g' + hex, () => surfaceMaterial(T, 'grain', hex));
+    if (spec && RAFAB_VINYL_COLORS.has(hex) && !homewood(hex)
+      && [spec.cPanel, spec.cPost, spec.cRail].some(homewood)) return this.vinyl(hex);
+    return mk(this, 'g' + vinylColor(hex), () => surfaceMaterial(T, 'grain', hex));
   };
   p.alu = function (hex) { return mk(this, 'a' + hex, () => surfaceMaterial(T, 'powder', hex)); };
   p.galv = function (hex) { return mk(this, 'z' + hex, () => surfaceMaterial(T, 'galv', hex)); };

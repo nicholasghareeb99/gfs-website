@@ -4,10 +4,11 @@
 import { niceModel, $, $$, esc, clamp, asset, cssUrl, pageImg, icons, fly, reduced, toast } from './ui.mjs';
 import { openPhotos, initPhotos, execItems } from './photos.mjs';
 import { visit } from './visit.mjs';
+import {finishSwatch} from './model-variants.mjs';
 let comparing = false, picks = [];
 
 let app, root, D, fam = null, deck, rail, dots, cycle = 0, detailEl = null;
-const COLOR = { White: '#f4f5f2', Tan: '#d9c7a3', Adobe: '#c9a984', 'White/Tan': 'linear-gradient(90deg,#f4f5f2 50%,#d9c7a3 50%)', 'Aspen Latte': '#b89c7c', 'Chai Gray': '#9c978e', 'Dark Gray': '#5b5d5f', 'Mocha Walnut': '#6b4b35', Black: '#151515', Bronze: '#5a4632' };
+
 
 export async function init(a, el) {
   app = a; root = el; D = app.data; initPhotos(app);
@@ -69,7 +70,7 @@ export const where = () => { const id = detailEl?.dataset.id || rail?.children[c
 const photoUrls = s => app.photosFor(s.models);
 function heroList(s) { return photoUrls(s).slice(0, 4).map(cssUrl); }
 const NOPHOTO = `<div class="nophoto">${icons.noPhoto}<b>No photo available</b></div>`;
-const swatch = c => COLOR[c] ? `<i title="${esc(c)}" style="background:${COLOR[c]}"></i>` : '';
+const swatch = c => finishSwatch(c) ? `<i title="${esc(c)}" style="background:${finishSwatch(c)}"></i>` : '';
 const heights = s => s.heights?.length ? s.heights.map(h => (h % 1 ? h.toFixed(1) : h)).join(' · ') + ' ft' : 'Built to fit';
 
 function tileHTML(s, i, total) {
@@ -182,7 +183,7 @@ async function openDetail(s, tile) {
           ${s.specs.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}
         </dl></div>
         <div style="display:grid;gap:18px;align-content:start">
-          ${s.colors ? `<div class="panel"><h3>Colors</h3><div class="opts">${s.colors.map(c => `<span class="chip">${COLOR[c] ? `<i style="width:16px;height:16px;border-radius:50%;background:${COLOR[c]};box-shadow:0 0 0 2px rgba(255,255,255,.2)"></i>` : ''}${esc(c)}</span>`).join('')}</div></div>` : ''}
+          ${s.colors ? `<div class="panel"><h3>Colors</h3><div class="opts">${s.colors.map(c => `<span class="chip">${finishSwatch(c) ? `<i style="width:16px;height:16px;border-radius:50%;background:${finishSwatch(c)};box-shadow:0 0 0 2px rgba(255,255,255,.2)"></i>` : ''}${esc(c)}</span>`).join('')}</div></div>` : ''}
           ${s.options ? `<div class="panel"><h3>${s.family === 'wood' ? 'Lumber' : 'Options'}</h3><div class="opts">${s.options.map(o => `<span class="chip">${esc(o)}</span>`).join('')}</div></div>` : ''}
           ${s.models.length ? `<div class="panel"><h3>Blueprints <span class="mono" style="font-size:12px;color:var(--mute)">${s.models.length}</span></h3><div class="opts">${s.models.map(m => `<button class="chip" data-bp="${esc(m)}">${icons.blueprint.replace('<svg', '<svg width="14" height="14"')} ${esc(m)}</button>`).join('')}</div></div>` : ''}
           ${s.models.length ? `<div class="panel"><h3>3D models <span class="mono" style="font-size:12px;color:var(--mute)">${s.models.length}</span></h3><div class="opts">${s.models.map(m => `<button class="chip" data-model="${esc(m)}">${icons.cube.replace('<svg', '<svg width="14" height="14"')} ${esc(niceModel(m))}</button>`).join('')}</div></div>` : ''}
