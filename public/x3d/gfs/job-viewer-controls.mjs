@@ -143,6 +143,12 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
   rail.setAttribute('aria-label','Viewer tools');
   stage.append($('c'));
   summary.append($('hud'));
+  if (!mode.customer && spec.customSkipped) {
+    const note = document.createElement('div');
+    note.setAttribute('role', 'status');
+    note.textContent = 'Showing the plain fence. Check the custom pieces in Model Studio.';
+    notices.append(note);
+  }
   statusLine.append($('hint'),toolName);
   footer.append(notices,$('sheet'),statusLine);
 
@@ -156,6 +162,12 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
   shell.append(document.querySelector('body > header'),summary,viewport,footer);
   document.body.prepend(shell);
   const [sceneOption, qualityOption] = settings.querySelectorAll('select');
+  const mapHelp = mode.customer ? null : node('p','job-viewer-export-status');
+  if (mapHelp) {
+    mapHelp.id = 'staffViewerMapHelp';
+    mapHelp.setAttribute('role','status');
+    sceneOption.parentElement.after(mapHelp);
+  }
   const status = settings.querySelector('[role=status]');
   const tools = new Map([[settings,'btnViewerOptions']]);
   if ($('gfsShape')) tools.set($('gfsShape'),'btnShape');
@@ -244,6 +256,15 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
   let aerial, pending, attempted = false, approximate = spec.site?.approximate === true;
   const propertyOption = sceneOption.querySelector('option[value=outdoor]');
   let noMapPosition = mode.job && !spec.site?.aerial && !spec.site?.mapAddress;
+  function updatePropertyOption() {
+    propertyOption.disabled = noMapPosition;
+    if (!mapHelp) return;
+    mapHelp.textContent = noMapPosition
+      ? 'Property context needs a map location. In the job layout, open Map & property, find the house and apply the location. Then reopen 3D.'
+      : '';
+    if (noMapPosition) sceneOption.setAttribute('aria-describedby', mapHelp.id);
+    else sceneOption.removeAttribute('aria-describedby');
+  }
   const property = () => sceneOption.value === 'outdoor';
   const draw = () => { renderer.shadowMap.needsUpdate = true; renderer.render(scene,cam); };
   function showScene() {
@@ -278,7 +299,7 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
           const fromAddress = await findAddressAerial(spec.site.mapAddress);
           if (!fromAddress) {
             noMapPosition = true;
-            propertyOption.disabled = true;
+            updatePropertyOption();
             sceneOption.value = 'showroom';
             return;
           }
@@ -291,7 +312,7 @@ export function mountJobViewer({mode,spec,T,scene,renderer,cam,ground,siteGroup,
       finally { attempted = true; pending = false; showScene(); }
     } else showScene();
   }
-  propertyOption.disabled = noMapPosition;
+  updatePropertyOption();
   sceneOption.value = mode.job && !noMapPosition ? 'outdoor' : 'showroom';
   sceneOption.onchange = changeScene;
   qualityOption.onchange = () => {

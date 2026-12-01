@@ -3,7 +3,7 @@
 import {requireCompleteGateModel} from './model-review.mjs';
 import {withCompleteFence} from './fence-layers.mjs';
 import {upgradeMatLib} from './real-surfaces.mjs';
-export const RENDER_VERSION = 'studio-8-v3191-real';
+export const RENDER_VERSION = 'studio-8-v3191-real-v3271';
 export function qualityProfile(mode = 'auto', {dpr = 1, mobile = false, maxTextureSize = 4096} = {}) {
   const field = mode === 'field' || (mode === 'auto' && mobile);
   return {mode, pixelRatio: Math.min(dpr, field ? 1.25 : mode === 'presentation' ? 2 : 1.75),
@@ -14,8 +14,35 @@ export function autoBoolean(value, fallback = false) {
   if (value == null || value === '' || value === 'auto') return !!fallback;
   return value === true || value === 1 || value === '1' || value === 'true';
 }
+
+// Slipfence uses the same full pickets on every leaf and section. Measure the
+// courses in inches, as the material list does, before converting to model feet.
+export function slipPicketStack(sp, heightFt) {
+  const width = Number.isFinite(+sp.boardIn) && +sp.boardIn > 0 ? +sp.boardIn : 5.5;
+  const gap = Math.max(0, +sp.gapIn || 0);
+  const base = Math.max(1.5, Number.isFinite(+sp.kickIn) ? +sp.kickIn : 0);
+  const pitch = width + gap;
+  return {count: Math.max(1, Math.round((heightFt * 12 - base) / pitch)),
+    boardHeight: width / 12, base: base / 12, pitch: pitch / 12, gap: gap / 12};
+}
+
+export function addSlipGatePickets(T, leaf, select, material, sp, heightFt, {span, x, z, depth, grain, tint, station}) {
+  const stack = slipPicketStack(sp, heightFt);
+  const bottom = stack.base + (+sp.gRiseIn || 0) / 12;
+  for (let i = 0; i < stack.count; i++) {
+    const geometry = grain(new T.BoxGeometry(span, stack.boardHeight, depth), span / 2.4);
+    const seed = Math.sin((station + 7) * 12.9898 + i * 78.233) * 43758.5453;
+    const variation = seed - Math.floor(seed) - .5;
+    tint(geometry, [1 + variation * .17, 1 + variation * .13, 1 + variation * .09]);
+    const picket = new T.Mesh(geometry, material);
+    picket.position.set(x, bottom + i * stack.pitch + stack.boardHeight / 2, z);
+    picket.castShadow = picket.receiveShadow = true;
+    leaf.add(select(picket, 'gpicket', i));
+  }
+}
+
 export function shotKey(name, height, options = {}, spec = {}) {
-  return JSON.stringify([RENDER_VERSION, name, height, options, spec]);
+  return JSON.stringify([RENDER_VERSION, "v3284-finishes", name, height, options, spec, spec?.wood ? 'v3283' : null]);
 }
 const textureSets = new WeakMap();
 function random(seed) { return () => ((seed = Math.imul(seed ^ seed >>> 15, 1 | seed) + 0x6d2b79f5 | 0) >>> 0) / 4294967296; }

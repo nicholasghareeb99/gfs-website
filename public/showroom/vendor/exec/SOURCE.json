@@ -1,14 +1,17 @@
 {
   "from": "nicholasghareeb99/gfence-app",
-  "commit": "7379d547af49d41b03330666c2fe2d4854a54ca3",
+  "commit": "653be9168696642a39d87956b259db556997078d",
   "built": "buildCandidate({allowMissing:true}) → gfs/fence-engine.mjs and its imports",
   "files": {
-    "fence-engine.mjs": "3187166ff736c5a206727f8e13ff7436445f46f3da41b3a34e4e794625b7fe44",
-    "audited-model-corrections.mjs": "09dc5c8f97eadbf96015a422a2f5baf4978557c7c4c538a638839d5f4182de89",
-    "ranch-model-contract.mjs": "4a30ba820d411b69e60d43b41acb3e7a750b47a8965babc491d8b78d36432515",
-    "studio-rendering.mjs": "3d4b1fdfe7b857aec411edea5dce3f6f00304f364889f56bb9aa80150d22a02a",
+    "fence-engine.mjs": "54edafb088b7ab11511e47c3ed1e5a3b47ab1ce12ff41d7ef88e3d18f2fc4012",
+    "audited-model-corrections.mjs": "f03a3dc71b5702a7b28ce7a77470b9ea5399846a03f14e719dccec75a6097913",
+    "wood-gate-hardware.mjs": "3281998633c1f3bdd19b60d44cb5c7faaf0cb333e6e0338ccde7daecd13ba4e0",
+    "wood-hinge-count.mjs": "61c1224b208d83bd74239f68f3fbce586d42e1f5fe2f44fbae299d2fd7a7434f",
+    "ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
+    "aluminum-gate-hardware.mjs": "ad7eff13f32929f376fbfaa17ac038b9a14b6e881c924b8626dd5e32227fd9ca",
+    "studio-rendering.mjs": "4a4cb3a66b335b2979bf0f9fc97450ab28532e785c755d3fec4421d9be3b41ae",
     "model-review.mjs": "b1e135163ba17a0fc89e6dd00f57dbb2390bf10c7e616b1a5d9b0937c3cd86ee",
     "fence-layers.mjs": "c9cce6441bb3e6e1a6a9226097d92f122cb50888d6434bb7e2604e70f509eeb7",
-    "real-surfaces.mjs": "3015493f1487c2a3838323d89a334e9bafd212c67ad6f6041138ecb508c53a7c"
+    "real-surfaces.mjs": "c041b0313b72d177eab7b63459f95f41fe9f104cf7b36821b78ad1f17a54b621"
   }
 }
