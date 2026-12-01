@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {expandViewerRedirects} from './viewer-redirects.mjs';
 
 // 1. Copy the editable source into dist (start clean so removed files don't linger).
 fs.rmSync('dist', { recursive: true, force: true });
 fs.mkdirSync('dist', { recursive: true });
 fs.cpSync('public', 'dist', { recursive: true });
+const redirects = path.join('dist', '_redirects');
+fs.writeFileSync(redirects, expandViewerRedirects(fs.readFileSync(redirects, 'utf8')));
 
 // 2. Merge each run of back-to-back local stylesheets into one file.
 //    Order is kept exactly, so the cascade is unchanged. public/ is never touched.

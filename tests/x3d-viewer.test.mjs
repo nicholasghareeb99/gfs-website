@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
 import {viewerAlias, viewerTarget} from '../tools/e2e-site/viewer-rules.mjs';
+import {expandViewerRedirects} from '../scripts/viewer-redirects.mjs';
 
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
-const rules = read('_redirects').trim().split('\n').map(line => line.split(/\s+/));
+const rules = expandViewerRedirects(read('_redirects')).trim().split('\n').map(line => line.split(/\s+/));
 const allowed = [
   'fence3d.html', 'studio/custom-parts.mjs',
   ...'aluminum-gate-hardware ar-model ar-workspace audited-model-corrections fence-engine fence-layers fence-studio-scene interactive-map-projection job-viewer-controls job-viewer-map-position job-viewer-site model-review pool-code portal-camera-controls portal-viewer-mode ranch-model-contract real-surfaces studio-rendering viewer-workspace website-scene wood-gate-hardware wood-hinge-count'.split(' ').map(name => 'gfs/' + name + '.mjs'),
@@ -16,11 +17,18 @@ test('exact rewrites expose only reviewed imports and target a versioned custome
   assert.deepEqual(JSON.parse(read('shared-viewer-routes.json')), {version:1,site:'website',files:allowed});
   const app = 'https://gfence.netlify.app/app/';
   const endpoint = 'fence3d-customer-v1.html';
-  assert.deepEqual(rules, [
-    ...allowed.map(file => ['/x3d/' + file, app + (file === 'fence3d.html' ? endpoint : file), '200!']),
-    ...["/x3d","/x3d/index","/x3d/index.html","/x3d/fence3d"].map(path => [path, '/x3d/fence3d.html', '302!']),
-    ['/x3d/*', '/viewer-unavailable.html', '404!'],
-  ]);
+  assert.deepEqual(rules.filter(([, , status]) => status === '200!'),
+    allowed.map(file => ['/x3d/' + file, app + (file === 'fence3d.html' ? endpoint : file), '200!']));
+  const aliases = rules.filter(([, , status]) => status === '302!');
+  assert.equal(aliases.length, 6531);
+  assert.equal(new Set(aliases.map(([from]) => from)).size, aliases.length);
+  for (const [path, destination] of aliases) {
+    assert.match(path, /^\/x3d(?:\/(?:index|fence3d)(?:\.html)?)?$/i);
+    assert.equal(destination, '/x3d/fence3d.html');
+    assert.notEqual(path, destination);
+  }
+  assert.deepEqual(rules.slice(-4), ['/x3d', '/x3D', '/X3d', '/X3D'].map(path =>
+    [path + '/*', '/viewer-unavailable.html', '404!']));
   for (const file of allowed) {
     assert.equal(viewerTarget(rules, '/x3d/' + file), app + (file === 'fence3d.html' ? endpoint : file));
   }
@@ -32,6 +40,7 @@ test('exact rewrites expose only reviewed imports and target a versioned custome
     const base = new URL('../' + dir + '/', import.meta.url);
     if (!existsSync(base)) continue;
     assert.equal(existsSync(new URL('x3d', base)), false);
+    if (dir === 'dist') assert.equal(readFileSync(new URL('_redirects', base), 'utf8'), expandViewerRedirects(read('_redirects')));
     const local = new Set(readdirSync(new URL('gfs', base), {recursive:true}).map(p => 'gfs/' + p.toLowerCase()));
     for (const file of allowed) assert.equal(local.has(file.toLowerCase()), false, 'local viewer copy: ' + file);
   }
@@ -45,6 +54,7 @@ test('all live legacy viewer entry URL shapes resolve to the same customer docum
     '/x3d/', '/x3d/index/', '/x3d/index.html/', '/x3d/fence3d/', '/x3d/fence3d.html/',
     '/X3D/', '/x3d/INDEX.HTML', '/x3d/Fence3D.html', '/x3d//', '/x3d//fence3d.html',
     '/x%33d/', '/x3d/%69ndex.html', '/x3d/fence3d%2ehtml',
+    '/X3d/iNdEx.hTmL', '/x3D/FeNcE3d.HTmL', '/X3D/fence3d',
   ];
   for (const path of shapes) {
     const link = new URL(path + suffix, origin);
@@ -56,7 +66,7 @@ test('all live legacy viewer entry URL shapes resolve to the same customer docum
     redirected.hash = link.hash;
     assert.equal(redirected.pathname + redirected.search + redirected.hash, '/x3d/fence3d.html' + suffix, path);
   }
-  for (const path of ['/x3d/index.js', '/x3d/sign-in', '/x3d/studio/in-viewer.mjs']) {
+  for (const path of ['/x3d/index.js', '/x3D/sign-in', '/X3d/studio/in-viewer.mjs', '/X3D/STUDIO/APP.MJS']) {
     assert.equal(viewerAlias(rules, path), null, path);
     assert.equal(viewerTarget(rules, path), null, path);
   }
