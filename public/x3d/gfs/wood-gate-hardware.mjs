@@ -189,9 +189,8 @@ export function createWoodGateHardware(THREE) {
   function exposeFrame(leaf, offset, frame, face, boxes) {
     const mid = (frame.min.z + frame.max.z) / 2;
     if (!boxes.length || boxes.some(box => face * ((box.min.z + box.max.z) / 2 - mid) <= 0)) return;
-    // A single-sided clad leaf swings toward its bare rails. Keep the frame
-    // on its original centerline and fit the cladding and nail heads to the
-    // other side of it when the saved fence-face orientation covers the mount.
+    // Keep single-sided cladding on the street side for both swings so
+    // changing the hardware leaves the leaf and its finish in place.
     for (const mesh of leaf.children) {
       const kind=mesh.userData.parts?.[0]?.kind;
       if (kind !== 'gpicket' && kind !== 'fastener') continue;
@@ -239,13 +238,17 @@ export function createWoodGateHardware(THREE) {
   }
 
   function hinges(G, metal, count) {
-    const {root, leaf, pivot, dir, swingFace: face, hingeJamb, hingeSurface, railCenters} = G;
+    const {root, leaf, pivot, dir, swingFace: face, hingeJamb, hingeSurface, hingeFrame, hingeStock, edge, railCenters} = G;
     const post = hingeJamb?.box;
     const thickness = BFLY.t * IN, radius = BFLY.barrelR * IN;
-    // The fixed plate laps the jamb face, perpendicular to the moving plate
-    // on the gate frame. Reflect the corner for the provisional outward mounting.
+    const flat = pivot.userData.gateMotion.direction === 'out';
+    const postFace = post ? front(post,face) : hingeSurface;
     const jambX = post ? (dir > 0 ? post.max.x : post.min.x) : pivot.position.x - dir * radius;
-    const pin = new THREE.Vector3(jambX + dir * radius,0,hingeSurface + face * radius);
+    // On an inward gate the fixed leaf sits on the jamb edge. On an outward
+    // gate both leaves face the street and the pin sits between the two edges.
+    const pinX = flat ? (jambX+edge)/2 : jambX+dir*radius;
+    const faceZ = flat ? face*Math.max(face*postFace,face*hingeSurface) : hingeSurface;
+    const pin = new THREE.Vector3(pinX,0,faceZ + face*radius);
     leaf.position.add(pivot.position).sub(pin);
     pivot.position.copy(pin);
     G.offset.copy(leaf.position).add(pivot.position);
@@ -254,17 +257,41 @@ export function createWoodGateHardware(THREE) {
     const up = new THREE.Vector3(0,1,0);
     const fixedZ = post ? face * clamp(face * pin.z,
       face * front(post,-face) + 1.95 * IN,face * front(post,face) + 1.27 * IN) : pin.z;
+    const supports=hingeJamb?.supports ?? [];
+    const streetTimber=flat ? BFLY.holes.map(([hx])=>{
+      const x=pinX-dir*hx*IN;
+      const solid=supports.filter(b=>x>=b.min.x && x<=b.max.x && b.max.z-b.min.z>=IN);
+      return solid.sort((a,b)=>face*(front(b,face)-front(a,face)))[0] ?? post;
+    }) : [];
+    const leafTimber=flat ? BFLY.holes.map(([hx])=>{
+      const x=pinX+dir*hx*IN;
+      const solid=hingeStock.filter(b=>x>=b.min.x && x<=b.max.x);
+      return solid.length ? solid : [hingeFrame];
+    }) : [];
     const lagMargin=.27*IN;
-    let highest=Infinity;
-    for (const [hx,hy] of BFLY.holes) {
+    let highest=Infinity, lowest=-Infinity;
+    for (const [k,[hx,hy]] of BFLY.holes.entries()) {
       const z=fixedZ-face*hx*IN;
-      const timber=hingeJamb?.supports.filter(b=>
-        Math.abs((dir>0?b.max.x:b.min.x)-jambX)<.04*IN &&
-        z>b.min.z && z<b.max.z) ?? [];
-      const top=timber.length ? Math.max(...timber.map(b=>b.max.y)) : post?.max.y ?? Infinity;
+      const timber=supports.filter(b=>
+        Math.abs((dir>0?b.max.x:b.min.x)-jambX)<.04*IN && z>b.min.z && z<b.max.z);
+      const top=flat ? streetTimber[k]?.max.y ?? Infinity :
+        timber.length ? Math.max(...timber.map(b=>b.max.y)) : post?.max.y ?? Infinity;
       highest=Math.min(highest,top-hy*IN-lagMargin);
+      if(flat){
+        const topOfFrame=Math.max(...leafTimber[k].map(b=>b.max.y));
+        const foot=Math.max(streetTimber[k]?.min.y ?? -Infinity,Math.min(...leafTimber[k].map(b=>b.min.y)));
+        highest=Math.min(highest,topOfFrame-hy*IN-lagMargin);
+        lowest=Math.max(lowest,foot-hy*IN+lagMargin);
+      }
     }
-    const wings = [
+    // The two outward plates are flat against their own stock. A short steel
+    // return at the knuckle spans any depth offset between post and pickets.
+    const wings = flat ? [
+      {host:root,along:new THREE.Vector3(-dir,0,0),normal:new THREE.Vector3(0,0,face),
+        center:new THREE.Vector3(pinX,0,postFace+face*thickness/2),surface:postFace,stock:post},
+      {host:leaf,along:new THREE.Vector3(dir,0,0),normal:new THREE.Vector3(0,0,face),
+        center:new THREE.Vector3(pinX,0,hingeSurface+face*thickness/2),surface:hingeSurface,stock:hingeFrame},
+    ] : [
       {host:root, along:new THREE.Vector3(0,0,-face), normal:new THREE.Vector3(dir,0,0),
         center:new THREE.Vector3(jambX + dir * thickness / 2,0,fixedZ),
         web:face * (pin.z-fixedZ)},
@@ -274,19 +301,20 @@ export function createWoodGateHardware(THREE) {
     stations.forEach((railY, index) => {
       const target = index === 0 ? G.grade + 7.75 * IN : index === stations.length - 1 ? G.grade + 66.75 * IN : railY;
       const nominal = Math.abs(railY - target) < .7 * IN ? target : railY;
-      const y = Math.min(highest,nominal);
+      const y = clamp(nominal,lowest,highest);
       const unit = {};
       const put = (host, geometry, matrix, component) =>
         add(G,host,geometry,metal,matrix,'ghinge','NW38943',unit,component,index);
       put(root,butterflyBarrel(),at(pin.x,y,pin.z),'barrel');
-      for (const {host, along, normal, center, web:reach} of wings) {
+      for (const {host, along, normal, center, web:reach, surface, stock} of wings) {
         const matrix = new THREE.Matrix4().makeBasis(along,up,normal).setPosition(center.x,y,center.z);
         put(host,butterflyLeaf(),matrix,'wing');
         // Bent steel web joins each flush plate to its pin. Neither plate
         // uses a wood spacer or a fictitious extension of the post.
-        const start=Math.min(0,-reach),end=Math.max((BFLY.barrelR + .04) * IN,-reach);
-        const web = new THREE.BoxGeometry(end-start, BFLY.barrelH * IN / 3 - .06 * IN,thickness);
-        web.translate((start+end)/2,host === leaf ? 0 : BFLY.barrelH * IN / 3,0);
+        const start=flat?0:Math.min(0,-reach),end=Math.max((BFLY.barrelR + .04) * IN,flat?0:-reach);
+        const depth=flat?face*(pin.z-surface):thickness;
+        const web = new THREE.BoxGeometry(end-start, BFLY.barrelH * IN / 3 - .06 * IN,depth);
+        web.translate((start+end)/2,host === leaf ? 0 : BFLY.barrelH * IN / 3,flat?(depth-thickness)/2:0);
         put(host,web,matrix,'knuckle web');
         const lags = new THREE.InstancedMesh(hexHead(.25,.2),metal,BFLY.holes.length);
         BFLY.holes.forEach(([hx,hy],k)=>lags.setMatrixAt(k,at(hx*IN,hy*IN,(BFLY.t/2+.1)*IN)));
@@ -296,6 +324,18 @@ export function createWoodGateHardware(THREE) {
         lags.userData = {selectable:true,hardwareDetail:true,labWoodHardware:true,hardwareModel:'NW38943',hardwareUnit:unit,
           hardwareComponent:'lag',parts:BFLY.holes.map(()=>({...G.part,kind:'ghinge',index}))};
         host.add(lags);
+        if (flat && stock) {
+          for (const [k,[hx,hy]] of BFLY.holes.entries()) {
+            const holeY=y+hy*IN;
+            const timber=host===root ? streetTimber[k] :
+              leafTimber[k].find(b=>holeY>=b.min.y && holeY<=b.max.y) ?? stock;
+            const embed=Math.min(.65*IN,(timber.max.z-timber.min.z)*.65);
+            const depth=face*(surface-front(timber,face))+embed+thickness/2;
+            const shank=new THREE.CylinderGeometry(.10*IN,.10*IN,depth,8).rotateX(Math.PI/2);
+            shank.translate(hx*IN,hy*IN,-depth/2);
+            add(G,host,shank,metal,matrix,'fastener','NW38943',unit,'lag shank',index);
+          }
+        }
       }
     });
   }

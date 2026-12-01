@@ -2649,7 +2649,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     let pivot = leaf === first ? null : first;
     const offset = leaf.position.clone();
     if (pivot) offset.add(pivot.position);
-    const structural = [], panels = [], pickets = [], wire = [], railLevels = [], stock = [];
+    const structural = [], panels = [], pickets = [], wire = [], woodRails = [], railLevels = [], stock = [];
     let leafMaterial;
     for (const mesh of leaf.children) {
       const kind = mesh.userData.parts?.[0]?.kind;
@@ -2676,6 +2676,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
         const box = bounds(mesh, offset);
         if (kind === 'gpicket') pickets.push(box);
         else {
+          if (kind === 'grail') woodRails.push(box);
           leafMaterial ||= mesh.material;
           if (kind === 'gframe' && box.max.x - box.min.x > box.max.y - box.min.y) {
             railLevels.push((box.min.y + box.max.y) / 2);
@@ -2757,12 +2758,12 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     leaves.push(G);
     if (lab) {
       const swingFace = -swing * mirrored;
-      if (swing === 1) lab.exposeFrame(leaf, offset, near, swingFace, pickets);
+      lab.exposeFrame(leaf, offset, near, -mirrored, pickets);
       const leafFace = box => swingFace * Math.max(swingFace * lab.front(box,swingFace),
         ...[...pickets,...wire].map(part => swingFace * lab.front(part,swingFace)));
       Object.assign(G, {
         pivot, swingFace, leafMaterial, wire,
-        hingeSurface: leafFace(near),
+        hingeSurface: leafFace(near), hingeFrame: near, hingeStock: [...structural,...woodRails], edge,
         farFace: leafFace(far), stockBounds: far.clone(),
         railCenters: railLevels.length > 1 ? railLevels.sort((a,b) => a-b) : [bottom + 2.5*inch, top - 2.5*inch],
         hingeJamb: lab.jamb(B, run, station, root),
