@@ -58,6 +58,7 @@ export async function init(a, el) {
       <label id="arDirection" hidden>Gate swing for AR
         <select><option value="as-shown">As shown in 3D</option><option value="in">Into the yard</option><option value="out">Out of the yard</option></select>
       </label>
+      <p class="ar-status" id="arPoolSwing" hidden>Pool gates must swing out.</p>
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
@@ -69,8 +70,10 @@ export async function init(a, el) {
   $('#arPick', root).onclick = picker;
   $('#arLayouts', root).onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; if (b.dataset.l === 'yard' && !yardGeometry()) { toast('Draw the fence on the Permits map first, then come back here.'); return; } state.layout = b.dataset.l; load(); };
   $('#arDirection select', root).onchange = event => {
+    const preview = frame.contentWindow.__f3dGatePreview;
+    if (!preview?.canChangeDirection()) return;
     state.direction = event.target.value;
-    frame.contentWindow.__f3dGatePreview?.setDirection(state.direction);
+    preview.setDirection(state.direction);
     resetAR();
     void prepareAR();
   };
@@ -94,7 +97,7 @@ export async function init(a, el) {
     if (frame.contentWindow.location.search !== frame.dataset.load) return;
     try { // keep the viewer clean: the showroom has its own controls around it
       const doc = frame.contentDocument;
-      if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(script):not(style){display:none!important}'; doc.head.append(st); }
+      if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(#gateSwingNote):not(script):not(style){display:none!important}'; doc.head.append(st); }
     } catch {}
     frame.classList.add('ready'); $('.ar-load', root).hidden = true;
     const child = frame.contentWindow;
@@ -147,8 +150,12 @@ function render() {
   $('#arVariants', root).hidden = !colorChips && !heightChips;
   $('#arStyle', root).hidden = !state.styleId;
   const gates = leaves().length;
-  $('#arDirection',root).hidden = !gates || !frame?.contentWindow?.__f3dGatePreview?.canChangeDirection();
+  const preview = frame?.classList.contains('ready') && frame.contentWindow.__f3dGatePreview;
+  const canReverse = gates > 0 && preview?.canChangeDirection();
+  $('#arDirection',root).hidden = !canReverse;
+  $('#arDirection select',root).disabled = !canReverse;
   $('#arDirection select',root).value = state.direction;
+  $('#arPoolSwing',root).hidden = !preview?.hasPoolGates?.();
   $('#arSwing', root).hidden = !frame?.classList.contains('ready');
   for (const b of $$('#arSwing [data-s]', root)) { b.hidden = !gates; b.setAttribute('aria-pressed', String(b.dataset.s === state.swing)); }
   $('#arSwing .sep', root).hidden = !gates;

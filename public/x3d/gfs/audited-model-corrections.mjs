@@ -1,3 +1,5 @@
+import {isPoolGateStyle} from './aluminum-gate-hardware.mjs';
+
 // Corrects known legacy dimensions at read time. Call before per-job/per-run
 // overlays so explicit specifications keep priority.
 const spaced = new Set(["PT/CEDAR spaced picket 4'", "3'/4' wood spaced picket",
@@ -159,6 +161,16 @@ export function enclosureSwings(runs) {
       return path.find(edge=>edge.end>=at)?.outward || null;
     });
   });
+}
+
+export function gateModelSwing(run, opening, spec) {
+  // A checked enclosure has already found the physical outward side for this
+  // run. A named pool style without an enclosure uses its outward convention.
+  if (run.poolLayout) return {direction:opening.swing === 'in' ? 'in' : 'out', locked:true};
+  if (isPoolGateStyle(run.styleName) || isPoolGateStyle(run.sourceStyleName)) {
+    return {direction:'out', locked:true};
+  }
+  return {direction:(opening.swing ?? spec.gSwing) === 'out' ? 'out' : 'in', locked:false};
 }
 
 // Pool settings are a job-wide preview. Derive a fresh profile on every build so

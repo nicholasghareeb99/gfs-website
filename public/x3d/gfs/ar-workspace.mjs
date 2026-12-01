@@ -33,6 +33,12 @@ export function openAR({getFence,name='Fence model'}) {
     select.addEventListener('change',()=>gatePreview.setDirection(select.value==='preview'?'as-shown':select.value));
     label.append(select);
     if(gatePreview.canChangeDirection())status.before(label);
+    if(gatePreview.hasPoolGates?.()){
+      const note=document.createElement('p');
+      note.className='ws-ar-note';
+      note.textContent='Pool gates must swing out.';
+      status.before(note);
+    }
     const help=document.createElement('p');
     help.className='ws-ar-note';
     help.textContent='In AR, tap the latch or pull to see the gate swing open and closed.';

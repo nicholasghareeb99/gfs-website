@@ -1,4 +1,4 @@
-import {applyAuditedModelCorrection,fixedSpacedPicketLayout,poolBarrierRun} from './audited-model-corrections.mjs';
+import {applyAuditedModelCorrection,fixedSpacedPicketLayout,poolBarrierRun,gateModelSwing} from './audited-model-corrections.mjs';
 import {createWoodGateHardware, hingeStations, usesVinylGateHardware, usesWoodGateHardware, VINYL_HINGES_PER_LEAF, vinylSingleGateIssue} from './wood-gate-hardware.mjs';
 import {specifiedHingeCount, woodHingesPerLeaf} from './wood-hinge-count.mjs';
 import {resolveRanchModelSpec,ranchModelGeometry,ranchWireSandwich} from './ranch-model-contract.mjs';
@@ -2539,7 +2539,8 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
   const latch = run.poolLayout && (aluminum || vinyl) ? poolGateLatch(run.styleName,sp,hole.latch) :
     aluminum ? aluminumGateLatch(run.styleName, sp, hole.latch) : null;
   const poolSwing = latch?.pool;
-  const swing = (hole.swing ?? sp.gSwing ?? (poolSwing ? 'out' : 'in')) === 'out' ? -1 : 1;
+  const {direction, locked} = gateModelSwing(run, hole, sp);
+  const swing = direction === 'out' ? -1 : 1;
   const latchChoice = latch?.choice;
   const pool = latchChoice === 'trident';
   const hand = !!(hole.hingeRight ?? sp.gHingeRight);
@@ -2744,8 +2745,7 @@ function fitGateHardware(T, B, run, hole, along, ctx, roots, chainFinish) {
     }
     const motion = {
       run: run.i, gate: hole.reviewIndex ?? 0, active: index === 0,
-      sign: postSide * swing * mirrored, direction: swing === 1 ? 'in' : 'out',
-      locked: !!run.poolLayout,
+      sign: postSide * swing * mirrored, direction, locked,
     };
     pivot.userData.gateMotion = motion;
     pivot.rotation.y = (motion.locked && !motion.active ? 0 : run.gateOpen || 0) * Math.PI / 180 * motion.sign;
@@ -3139,6 +3139,8 @@ buildGate = function(B, run, hole, along, ctx) {
     window.GFSGateReview.add(B,run,hole.reviewIndex ?? 0,issue);
     return;
   }
+  const swing = gateModelSwing(run, hole, ctx.sp);
+  if (swing.locked && hole.swing !== swing.direction) hole = {...hole, swing:swing.direction};
   const start = B.group.children.length;
   const result = buildGateWithoutHardware(B, run, hole, along, ctx);
   if (B instanceof FenceBuilder) {

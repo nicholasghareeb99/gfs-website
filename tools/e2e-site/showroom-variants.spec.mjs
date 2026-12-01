@@ -12,16 +12,18 @@ const response = spec => ({
   },
 });
 
-async function openModel(page, context, model, styleId, {gatePreview=false}={}) {
+async function openModel(page, context, model, styleId, {gatePreview=false,pool=false}={}) {
   await mockSite(context);
   // Exercise the Showroom controls and their iframe contract without requiring a GPU.
   await page.route('**/x3d/fence3d.html?*', route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><title>Fixture viewer</title><body><script>
-      const fenceGroup={};window.__f3d={fenceGroup};
+      const fenceGroup={direction:${pool?"'out'":"null"}};window.__f3d={fenceGroup};
       if (${gatePreview}) window.__f3dGatePreview={
-        canChangeDirection:()=>true,
+        canChangeDirection:()=>!${pool},
+        hasPoolGates:()=>${pool},
         setDirection(direction){
+          if (${pool}) return;
           fenceGroup.direction=direction;
           window.dispatchEvent(new CustomEvent('gfs:gate-preview',{detail:'select'}));
         },
@@ -56,6 +58,19 @@ test('the Showroom applies the chosen swing to the shared viewer before preparin
   await direction.selectOption('out');
   await expect.poll(()=>page.locator('.ar-stage iframe').evaluate(frame=>frame.contentWindow.__f3d.fenceGroup.direction)).toBe('out');
   await expect(page.locator('#arStatus')).toHaveText(/tap the latch or pull to open the gate/);
+});
+
+test('the Showroom hides swing reversal for a LifeGard pool gate and explains the outward swing', async ({page, context}) => {
+  await openModel(page,context,'Aluminum 2-Rail LifeGard Pool 4ft','aluminum',{gatePreview:true,pool:true});
+  await expect(page.getByText('Pool gates must swing out.')).toBeVisible();
+  const swing=page.locator('#arDirection select');
+  await expect(swing).toBeHidden();
+  await expect(swing).toBeDisabled();
+  await swing.evaluate(select=>{
+    select.value='in';
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  await expect.poll(()=>page.locator('.ar-stage iframe').evaluate(frame=>frame.contentWindow.__f3d.fenceGroup.direction)).toBe('out');
 });
 
 const chip = (page, name) => page.locator('#arVariants').getByRole('button', {name, exact: true});

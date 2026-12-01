@@ -1,10 +1,10 @@
 {
   "from": "nicholasghareeb99/gfence-app",
-  "commit": "b16d24ea2adaf6206394fb990a4b54bbb427a93f",
+  "commit": "8a0747f72d5982ece9394840d18a26a1e624a5c4",
   "built": "buildCandidate({allowMissing:true}) → gfs/fence-engine.mjs and its imports",
   "files": {
-    "fence-engine.mjs": "ad69bf96d78b9f6481ed86ded5ee37ea82e4a09f3318aa1ed64256c879a1bbfb",
-    "audited-model-corrections.mjs": "955b82503a55b243b937d7fb052bbdddf2641aae169c1528ccc0867fc37cd5d4",
+    "fence-engine.mjs": "0ca54c4ba4026d9a15a061730c6593dd0ce9393dc131834904461d34af511ee4",
+    "audited-model-corrections.mjs": "2e6cb17890521d968f659c93b56a4e01599a9257b74486def37e3214cb3b9fe1",
     "wood-gate-hardware.mjs": "ea1b8c3b736e00dc11484e18677cb25fe3818d712cf591da1a38b6eb8e315600",
     "wood-hinge-count.mjs": "61c1224b208d83bd74239f68f3fbce586d42e1f5fe2f44fbae299d2fd7a7434f",
     "ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
