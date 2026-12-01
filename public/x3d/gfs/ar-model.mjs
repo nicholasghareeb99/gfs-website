@@ -178,11 +178,12 @@ function addGateAnimation(data,fence,model,leaves,tap) {
       return head+`\tmatrix4d xformOp:transform.timeSamples = {\n${samples}\n\t}`;
     });
   source=source.replace('\tupAxis = "Y"\n',`\tupAxis = "Y"\n\tstartTimeCode = 0\n\tendTimeCode = ${end}\n\ttimeCodesPerSecond = ${fps}\n${tap?'\tautoPlay = false\n':''}`);
+  const behaviors=[];
   if(tap)leaves.forEach(({pivot,run,gate},index)=>{
     const targets=model.scene.children.filter(mesh=>mesh.userData.gateTap===run+':'+gate).map(prim);
     const movers=model.scene.children.filter(mesh=>mesh.userData.motionPivot===pivot).map(prim);
     if(!movers.length||!targets.length)return;
-    source+=`
+    behaviors.push(`
 def Preliminary_Behavior "Gate_${index}"
 {
     rel triggers = [<Tap>]
@@ -198,8 +199,12 @@ def Preliminary_Behavior "Gate_${index}"
         rel affectedObjects = [${movers.join(', ')}]
     }
 }
-`;
+`);
   });
+  // The exporter uses an Apple scene library. Keep the interaction in its
+  // active scene so it travels with the fence when Quick Look loads that scene.
+  if(behaviors.length)source=source.replace(/(token preliminary:planeAnchoring:alignment = "[^"]+"\n)/,
+    (_,anchor)=>anchor+behaviors.join(''));
   files['model.usda']=new TextEncoder().encode(source);
   return {bytes:zipUSDZ(files),seconds:end/fps};
 }
