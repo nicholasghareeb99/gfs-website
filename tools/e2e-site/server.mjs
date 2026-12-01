@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
-import {viewerTarget} from './viewer-rules.mjs';
+import {viewerAlias, viewerTarget} from './viewer-rules.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const port = Number(process.env.GFS_E2E_PORT || 4178);
@@ -73,6 +73,8 @@ export async function startServer(listenPort = port) {
     try {
       const url = new URL(request.url, BASE);
       let path = url.pathname;
+      const alias = viewerAlias(viewer, path);
+      if (alias) return response.writeHead(302, {Location: alias + url.search}).end();
       if (path.startsWith('/x3d/')) {
         const target = viewerTarget(viewer, path);
         if (!target) return response.writeHead(404).end();

@@ -33,5 +33,8 @@
 /x3d/gfs/wood-gate-hardware.mjs https://gfence.netlify.app/app/gfs/wood-gate-hardware.mjs 200!
 /x3d/gfs/wood-hinge-count.mjs https://gfence.netlify.app/app/gfs/wood-hinge-count.mjs 200!
 /x3d/studio/custom-parts.mjs https://gfence.netlify.app/app/studio/custom-parts.mjs 200!
-/x3d /viewer-unavailable.html 404!
+/x3d /x3d/fence3d.html 302!
+/x3d/index /x3d/fence3d.html 302!
+/x3d/index.html /x3d/fence3d.html 302!
+/x3d/fence3d /x3d/fence3d.html 302!
 /x3d/* /viewer-unavailable.html 404!

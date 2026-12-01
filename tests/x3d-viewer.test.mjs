@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import vm from 'node:vm';
-import {viewerTarget} from '../tools/e2e-site/viewer-rules.mjs';
+import {viewerAlias, viewerTarget} from '../tools/e2e-site/viewer-rules.mjs';
 
 const read = file => readFileSync(new URL('../public/' + file, import.meta.url), 'utf8');
 const rules = read('_redirects').trim().split('\n').map(line => line.split(/\s+/));
@@ -18,14 +18,14 @@ test('exact rewrites expose only reviewed imports and target a versioned custome
   const endpoint = 'fence3d-customer-v1.html';
   assert.deepEqual(rules, [
     ...allowed.map(file => ['/x3d/' + file, app + (file === 'fence3d.html' ? endpoint : file), '200!']),
-    ['/x3d', '/viewer-unavailable.html', '404!'],
+    ...["/x3d","/x3d/index","/x3d/index.html","/x3d/fence3d"].map(path => [path, '/x3d/fence3d.html', '302!']),
     ['/x3d/*', '/viewer-unavailable.html', '404!'],
   ]);
   for (const file of allowed) {
     assert.equal(viewerTarget(rules, '/x3d/' + file), app + (file === 'fence3d.html' ? endpoint : file));
   }
   for (const file of ['gfs/app-sheets.mjs', 'studio/app.mjs', 'studio/in-viewer.mjs', 'gfs/executive-login.mjs',
-    'gfs/new/module.mjs', 'studio/new-part.mjs', endpoint, 'index.html', 'sw.js', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
+    'gfs/new/module.mjs', 'studio/new-part.mjs', endpoint, 'sw.js', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
     assert.equal(viewerTarget(rules, '/x3d/' + file), null);
   }
   for (const dir of ['public', 'dist']) {
@@ -34,6 +34,31 @@ test('exact rewrites expose only reviewed imports and target a versioned custome
     assert.equal(existsSync(new URL('x3d', base)), false);
     const local = new Set(readdirSync(new URL('gfs', base), {recursive:true}).map(p => 'gfs/' + p.toLowerCase()));
     for (const file of allowed) assert.equal(local.has(file.toLowerCase()), false, 'local viewer copy: ' + file);
+  }
+});
+
+test('all live legacy viewer entry URL shapes resolve to the same customer document', () => {
+  const origin = 'https://public.example';
+  const suffix = '?embed=1&width=36&encoded=a%2Bb#design%2B%2F%3D';
+  const shapes = [
+    '/x3d', '/x3d/index', '/x3d/index.html', '/x3d/fence3d', '/x3d/fence3d.html',
+    '/x3d/', '/x3d/index/', '/x3d/index.html/', '/x3d/fence3d/', '/x3d/fence3d.html/',
+    '/X3D/', '/x3d/INDEX.HTML', '/x3d/Fence3D.html', '/x3d//', '/x3d//fence3d.html',
+    '/x%33d/', '/x3d/%69ndex.html', '/x3d/fence3d%2ehtml',
+  ];
+  for (const path of shapes) {
+    const link = new URL(path + suffix, origin);
+    const target = viewerAlias(rules, link.pathname) ?? link.pathname;
+    assert.equal(target, '/x3d/fence3d.html', path);
+    assert.equal(viewerTarget(rules, target), 'https://gfence.netlify.app/app/fence3d-customer-v1.html', path);
+    const redirected = new URL(target + link.search, origin);
+    // With an empty fragment in Location, browsers retain the original.
+    redirected.hash = link.hash;
+    assert.equal(redirected.pathname + redirected.search + redirected.hash, '/x3d/fence3d.html' + suffix, path);
+  }
+  for (const path of ['/x3d/index.js', '/x3d/sign-in', '/x3d/studio/in-viewer.mjs']) {
+    assert.equal(viewerAlias(rules, path), null, path);
+    assert.equal(viewerTarget(rules, path), null, path);
   }
 });
 

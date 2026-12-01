@@ -12,3 +12,13 @@ export function viewerTarget(rules, pathname) {
   }
   return null;
 }
+
+const documentPath = '/x3d/fence3d.html';
+
+export function viewerAlias(rules, pathname) {
+  if (pathname === documentPath) return null;
+  const path = decodeURIComponent(pathname).replace(/\/+/g, '/').replace(/\/$/, '').toLowerCase();
+  if (path === documentPath) return viewerTarget(rules, documentPath) ? documentPath : null;
+  const rule = rules.find(([from]) => from === path);
+  return rule?.[1] === documentPath && rule[2] === '302!' ? documentPath : null;
+}
