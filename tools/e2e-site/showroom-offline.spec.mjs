@@ -41,7 +41,7 @@ test('Showroom reopens its 3D frame and builds Fence Lab geometry with no signal
       const viewer = document.querySelector('iframe').contentWindow;
       return [viewer.location.pathname, viewer.location.search, viewer.location.hash];
     });
-    expect(design).toEqual(['/x3d/fence3d.html', '?embed=1&website=1&modelLoad=offline', hash]);
+    expect(design).toEqual(['/showroom/x3d/fence3d.html', '?embed=1&website=1&modelLoad=offline', hash]);
     // Use a new Showroom document offline so the Lab must load modules again.
     await page.goto(origin + '/showroom/viewer-files.mjs?offline=1');
     const meshes = await page.evaluate(async model => {
