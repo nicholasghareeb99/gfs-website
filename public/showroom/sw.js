@@ -2,7 +2,7 @@
    Shell: network first so updates arrive, cache as fallback for no-signal yards.
    Brochure pages, photos and fonts: cache first (they are versioned by file name).
    "Save for offline" in the app fills gfs-showroom-media-v1 ahead of time. */
-const SHELL = 'gfs-showroom-shell-v45', VIEWER = 'gfs-showroom-x3d-v1', MEDIA = 'gfs-showroom-media-v1';
+const SHELL = 'gfs-showroom-shell-v46', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
 const CORE = ['./', 'viewer-frame.html', 'viewer-files.mjs', 'index.html', 'app.css?v=22', 'app.js?v=12', 'ui.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'ar.mjs', 'model-variants.mjs', './style-finishes.mjs', '/gfs/owner-model-corrections.mjs', 'ar-export.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
   '/assets/fonts/archivo-latin-wght-normal.woff2', '/assets/fonts/source-sans-3-latin-wght-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-500-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
@@ -32,23 +32,32 @@ self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.pathname.startsWith('/.netlify/') || url.hostname.includes('firestore') || url.hostname.includes('arcgis') || url.hostname.includes('nominatim') || url.hostname.includes('overpass')) return;
-  if (url.origin === location.origin && url.pathname.startsWith('/x3d/')) {
+  const scopedViewer = url.pathname.startsWith('/showroom/x3d/');
+  if (url.origin === location.origin && (scopedViewer || url.pathname.startsWith('/x3d/'))) {
     e.respondWith((async () => {
       // Query strings go upstream. The published file is static, so the same
       // saved bytes also work for a different design or iframe load number.
-      const key = url.origin + url.pathname;
+      const source = new URL(url);
+      if (scopedViewer) source.pathname = url.pathname.slice('/showroom'.length);
+      const key = source.origin + source.pathname;
+      // A real document response preserves its CSP. Relative imports from a
+      // scoped navigation resolve under /showroom/x3d and use the same cache.
+      const localResponse = response => scopedViewer
+        ? new Response(response.body, {status: response.status, headers: response.headers})
+        : response;
       let response;
       try {
-        response = await fetch(req, {cache:'no-store'});
+        response = await fetch(source, {cache:'no-store', credentials:'omit', redirect:'error'});
       } catch {
-        return (await (await caches.open(VIEWER)).match(key)) || Response.error();
+        const cached = await (await caches.open(VIEWER)).match(key);
+        return cached ? localResponse(cached) : Response.error();
       }
       try {
         const cache = await caches.open(VIEWER);
         if (response.status === 200) await cache.put(key, response.clone());
         else if (response.status === 404 || response.status === 410) await cache.delete(key);
       } catch { /* A full or unavailable cache must still allow the online view. */ }
-      return response;
+      return localResponse(response);
     })());
     return;
   }

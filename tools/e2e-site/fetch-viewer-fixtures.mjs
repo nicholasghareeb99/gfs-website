@@ -10,10 +10,14 @@ const rules = (await readFile(new URL('../../dist/_redirects', import.meta.url),
 await visitViewerFiles(async file => {
   const target = viewerTarget(rules, '/x3d/' + file);
   if (!target) return null;
-  const res = await fetch(target, {redirect:'error', signal:AbortSignal.timeout(30000)});
-  if (res.status === 404) return null;
-  if (!res.ok) throw Error(file + ' returned ' + res.status);
-  const bytes = Buffer.from(await res.arrayBuffer());
+  const local = process.env.GFS_VIEWER_APP_FILES;
+  const readPublic = async () => {
+    const res = await fetch(target, {redirect:'error', signal:AbortSignal.timeout(30000)});
+    if (!res.ok) throw Error(file + ' returned ' + res.status + ' (the versioned app viewer must be live first)');
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const relative = new URL(target).pathname.slice('/app/'.length);
+  const bytes = local ? await readFile(resolve(local, relative)) : await readPublic();
   const path = resolve(directory, file);
   await mkdir(dirname(path), {recursive:true});
   await writeFile(path, bytes);

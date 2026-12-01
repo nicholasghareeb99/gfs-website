@@ -1,14 +1,14 @@
-// Apply the first matching forced rule, just as the customer site does.
+// Apply the first matching forced rule in the fixture server. Netlify's
+// normalization is verified on actual preview responses by the release check.
 export function viewerTarget(rules, pathname) {
   for (const [from, to, status] of rules) {
-    const prefix = from.endsWith('*') ? from.slice(0, -1) : null;
-    if (prefix === null ? pathname !== from : !pathname.startsWith(prefix)) continue;
+    if (pathname !== from && !(from.endsWith('*') && pathname.startsWith(from.slice(0, -1)))) continue;
     if (status === '404!') return null;
-    const target = prefix === null ? to : to.replace(':splat', () => pathname.slice(prefix.length));
-    if (status !== '200!' || target !== 'https://gfence.netlify.app/app/' + pathname.slice(5)) {
+    const relative = pathname === '/x3d/fence3d.html' ? 'fence3d-customer-v1.html' : pathname.slice(5);
+    if (status !== '200!' || from.includes('*') || to !== 'https://gfence.netlify.app/app/' + relative) {
       throw Error('Unexpected viewer rule for ' + pathname);
     }
-    return target;
+    return to;
   }
   return null;
 }

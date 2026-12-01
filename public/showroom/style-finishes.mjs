@@ -1,4 +1,5 @@
-// Approximate display tints for the Showroom finish swatches.
+// Display tints from docs/FENCE-MODEL-SPECS.md and the wood finish swatch
+// proof in pending/executive-ipad-pencil/notes/v3-283-shots/swatches.webp.
 // These are approximate sRGB base colors before lighting and textures.
 export const RAFAB_VINYL = Object.freeze({
   white: 0xf4f2ed,
