@@ -1,3 +1,5 @@
+import {RAFAB_VINYL, WOOD_TINT} from './style-finishes.mjs';
+
 // V3-191 Real materials and light for the common 3D viewer (the app, the portal and the website draw with it).
 // Owner, 19 Nov: "upgrade textures shaders, effects, remove fog make thes models more realistic".
 //
@@ -55,13 +57,13 @@ export function speciesOf(hex, pal) {
 export const SPECIES_TINT = {pt: [1, 1, 0.99], cedar: [1.02, 0.99, 0.97], grain: [1, 1, 1]};
 
 const WOOD_FINISHES = {
-  pt:     {color: 0xb9ae81, weathered: 0x9a9789, rings: 19, bump: 0.0030, rough: 0.94},
-  cedar:  {color: 0xb88157, weathered: 0x928e86, rings: 31, bump: 0.0032, rough: 0.91},
-  white:  {color: 0xdec69d, weathered: 0x9d9c91, rings: 38, bump: 0.0045, rough: 1.00},
+  pt:     {color: WOOD_TINT.treated, weathered: 0x9a9789, rings: 19, bump: 0.0030, rough: 0.94},
+  cedar:  {color: WOOD_TINT.westernRed, weathered: 0x928e86, rings: 31, bump: 0.0032, rough: 0.91},
+  white:  {color: WOOD_TINT.northernWhite, weathered: 0x9d9c91, rings: 38, bump: 0.0045, rough: 1.00},
   sawn:   {color: 0x8b6548, weathered: 0x928b7a, rings: 21, bump: 0.0040, rough: 0.98},
 };
 const WOOD_COLORS = {
-  cedar: 0xb5793f, cedarTone: 0xc08a4a, white: 0xf0c48e, pt: 0xc9b076, splitPt: 0x9a6a45,
+  cedar: 0xb5793f, cedarTone: WOOD_TINT.cedarTone, white: 0xf0c48e, pt: 0xc9b076, splitPt: 0x9a6a45,
   weathered: 0x8e8c86, accent: 0x7d5430,
 };
 const WOOD_PALETTE = new Set(Object.values(WOOD_COLORS));
@@ -73,7 +75,7 @@ export function resolveWoodFinish(spec = {}, value, pal) {
   const isSplit = spec.mode === 'split';
   const cedarTone = main === WOOD_COLORS.cedarTone || main === pal?.cedartone;
   let kind;
-  if (spec.srWood === 'locust') kind = 'pt';
+  if (spec.srWood === 'locust' || hex === WOOD_TINT.treated || spec.woodSpecies === 'treated') kind = 'pt';
   else if (!isSplit && hex !== main && hex === WOOD_COLORS.pt) kind = 'pt';
   else if (!isSplit && hex !== main && hex === WOOD_COLORS.cedar) kind = 'cedar';
   else if (spec.srWood === 'cedar' || main === WOOD_COLORS.white) kind = 'white';
@@ -231,14 +233,14 @@ export function grayBytes(f, n) {
 // ------------------------------------------------------------------------------------------------ other surfaces
 // The keys are existing catalog colors. The values are rendering estimates from Rafab's printed swatches.
 const RAFAB_VINYL_COLORS = new Map([
-  [16053487, 0xf4f2ed], // White
-  [14207395, 0xe4d6b8], // Tan
-  [14272944, 0xcdb696], // Adobe
-  [6251366, 0xa49594],  // Dark Gray
-  [12100746, 0xd2cccd], // Aspen Latte
-  [9407104, 0x8e8898],  // Chai Gray
-  [6178355, 0x836352],  // Mocha Walnut
-  [8223326, 0x72604b],  // Green Teak
+  [16053487, RAFAB_VINYL['white']], // White
+  [14207395, RAFAB_VINYL['tan']], // Tan
+  [14272944, RAFAB_VINYL['adobe']], // Adobe
+  [6251366, RAFAB_VINYL['dark gray']],  // Dark Gray
+  [12100746, RAFAB_VINYL['aspen latte']], // Aspen Latte
+  [9407104, RAFAB_VINYL['chai gray']],  // Chai Gray
+  [6178355, RAFAB_VINYL['mocha walnut']],  // Mocha Walnut
+  [8223326, RAFAB_VINYL['green teak']],  // Green Teak
 ]);
 const HOMEWOOD = new Map([
   [6251366, {bump: 0.00035, contrast: 0.16}],
@@ -247,6 +249,8 @@ const HOMEWOOD = new Map([
   [6178355, {bump: 0.0013, contrast: 1}],
   [8223326, {bump: 0.0012, contrast: 0.88}],
 ]);
+const HOMEWOOD_FINISHES = new Map([...HOMEWOOD].map(([key, surface]) => [RAFAB_VINYL_COLORS.get(key), surface]));
+const homewood = hex => HOMEWOOD_FINISHES.get(hex) ?? HOMEWOOD.get(hex);
 const HOMEWOOD_MAP_LEVEL = 0.8;
 const vinylColor = hex => RAFAB_VINYL_COLORS.get(hex) ?? hex;
 
@@ -502,7 +506,7 @@ const WOOD_MAP = `
   cutBand *= 1.0 - smoothstep(0.15, 0.60, fwidth(rings));
   vec3 cutWood = mix(vec3(0.61, 0.58, 0.53), vec3(0.43, 0.37, 0.30), cutBand);
   cutWood = mix(cutWood, vec3(0.53) * (1.0 - cutBand * 0.14), gfsWoodLook.y * 0.8);
-  float boardTone = (1.0 + (seed - 0.5) * 0.12);
+  float boardTone = (1.0 + (seed - 0.5) * 0.06);
   vec3 wood = mix(faceWood, cutWood, endGrain);
   float gray = dot(wood, vec3(0.2126, 0.7152, 0.0722));
   diffuseColor.rgb *= mix(wood, vec3(gray), gfsWoodLook.y * 0.72) * boardTone;
@@ -660,7 +664,7 @@ export function surfaceMaterial(T, family, hex, {species = 'pt', size, weathered
   const lift = 1 / srgbToLinear(set.level);
   if (family === 'wood') { const t = SPECIES_TINT[species] || SPECIES_TINT.pt; col.r *= t[0] * lift; col.g *= t[1] * lift; col.b *= t[2] * lift; }
   else if (set.map && !set.absolute) col.multiplyScalar(lift);
-  const grain = family === 'grain' ? HOMEWOOD.get(hex) ?? {bump: F.bump, contrast: 0.65} : null;
+  const grain = family === 'grain' ? homewood(hex) ?? {bump: F.bump, contrast: 0.65} : null;
   const bumpScale = grain?.bump ?? F.bump;
   const p = {color: col, map: set.map, bumpMap: set.bumpMap, bumpScale, roughnessMap: set.roughnessMap,
     roughness: family === 'vinyl' ? vinylRough(hex) : F.rough, metalness: F.metal, envMapIntensity: F.env};
@@ -709,12 +713,12 @@ export function upgradeMatLib(MatLib, T, pal) {
   };
   p.vinyl = function (hex) {
     // Older styles can specify a stock color without a grain flag, including Dark Gray.
-    return HOMEWOOD.has(hex) ? this.vinylGrain(hex) : mk(this, 'v' + hex, () => surfaceMaterial(T, 'vinyl', hex));
+    return homewood(hex) ? this.vinylGrain(hex) : mk(this, 'v' + hex, () => surfaceMaterial(T, 'vinyl', hex));
   };
   p.vinylGrain = function (hex, spec) {
     // A named Homewood style can mix in stock smooth trim. A generic woodgrain style uses its chosen base tint.
-    if (spec && RAFAB_VINYL_COLORS.has(hex) && !HOMEWOOD.has(hex)
-      && [spec.cPanel, spec.cPost, spec.cRail].some(color => HOMEWOOD.has(color))) return this.vinyl(hex);
+    if (spec && RAFAB_VINYL_COLORS.has(hex) && !homewood(hex)
+      && [spec.cPanel, spec.cPost, spec.cRail].some(homewood)) return this.vinyl(hex);
     return mk(this, 'g' + hex, () => surfaceMaterial(T, 'grain', hex));
   };
   p.alu = function (hex) { return mk(this, 'a' + hex, () => surfaceMaterial(T, 'powder', hex)); };

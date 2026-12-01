@@ -1,10 +1,10 @@
 {
- "source": "nicholasghareeb99/gfence-app main 63366133735bc224b34c98ff873e693430e453d6, Executive build after #431",
+ "source": "nicholasghareeb99/gfence-app main 63366133735bc224b34c98ff873e693430e453d6, Executive build after #431; catalog finish overlay for the AUD1 style color fixes",
  "websiteOwned": [
   "index.html"
  ],
  "files": {
-  "fence3d.html": "2ae65a207ceac7167d1a6bf1baa081ac32f914c88032fc009d4cb256c898354b",
+  "fence3d.html": "77f7ed6b62e962ec030c6dafa6d6126ba79d947f188bb465ba6229495b9550fe",
   "gfs/ar-model.mjs": "6e4dcb43cb128cc0b34fa4433ec5e499e7da76b2c98fe780e3cc043b7c97c9ee",
   "gfs/ar-workspace.css": "daee53ea4b1c98b66dce1cb2ffae6e0dd9600f7a38757b08f5d27a80c67ad376",
   "gfs/ar-workspace.mjs": "c41ca8b9d62ee45d5d88631ddbac9a952d62be3d7a3f0aedb7d2e5aed28c1c60",
@@ -23,8 +23,9 @@
   "gfs/portal-camera-controls.mjs": "cee44e25275e12b6e8dd50ad02d76024154b76b72f19910b79dd2e7295818c47",
   "gfs/portal-viewer-mode.mjs": "8c8020bdd15ab3122797b29fa4e9180e77e5bb0a990ac12d48a1f11c7beedbbc",
   "gfs/ranch-model-contract.mjs": "840ee6c0bc771e45f0bd6d6856141f8132c43df7f3f2f90232ed6fee5258e632",
-  "gfs/real-surfaces.mjs": "c041b0313b72d177eab7b63459f95f41fe9f104cf7b36821b78ad1f17a54b621",
+  "gfs/real-surfaces.mjs": "848d5d0712f5a5bc146de9ed31eaaad422571234fe3d80c5cc11c13f3e0847e8",
   "gfs/studio-rendering.mjs": "6b606ae41f94d4de10245b9807e2b338e6fa53c2012e7556d8670b9b02db18f3",
+  "gfs/style-finishes.mjs": "c6d451a1acd6efdd997f0d817076437965e03020e291b14fb1360c1fe396b85d",
   "gfs/vendor/TextureUtils.js": "d485829499c59dc16167167ded61eb2e9dadab89e39d18c8b281929c7a064627",
   "gfs/vendor/USDZExporter.js": "f45fd26e2c0230ea9b7a04214e2439c98a307dd0573af0058634b514ee2e31f0",
   "gfs/vendor/fflate.module.js": "5686c3d02432a47d8e31f16cabc2d725bbf4531a3abb37cc6fd00142256e3730",
