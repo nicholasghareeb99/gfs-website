@@ -5,7 +5,7 @@
 // GFS's steel driven 4 ft. The steel inside the GFS post above the ground isn't drawn; the
 // cross-sections beside the picture show it.
 import { THREE, IN, createStage, fence, reveal, pipe, squarePost, concreteCut, footingTop, solids, overlaps } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { bend, railLoads, POSTS, STEEL } from './vinyl-plan.mjs';
 import { VINYL_SET } from './build-plan.mjs';
 

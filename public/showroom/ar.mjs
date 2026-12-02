@@ -1,3 +1,4 @@
+import {showroomViewerPath} from './viewer-files.mjs';
 // 3D · AR mode. The model on screen is the Executive App's own viewer (/x3d/),
 // built from the same published style specs. "Place it in the yard" exports that
 // exact model at 1:1 scale to USDZ and hands it to Apple's AR Quick Look.
@@ -5,9 +6,9 @@ import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
 import {colorLabel, colorOf, finishSwatch, heightOptions, modelVariants} from './model-variants.mjs';
 
-let app, root, D, frame, state = { model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
+let app, root, D, frame, state = { model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', direction: 'as-shown', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
 // In the preview and in AR, gates can stay shut, stand open, or swing open and shut on a loop.
-const SWINGS = [['shut', 'Gate shut'], ['open', 'Gate open'], ['swing', 'Gate swinging']];
+const SWINGS = [['shut', 'Tap to open'], ['open', 'Gate open'], ['swing', 'Gate swinging']];
 // In AR the fence is shown at its true size. "Free size" lets a pinch shrink it to fit the space you
 // have (Quick Look shows the scale, and snaps back to 100%).
 const SIZES = [['true', 'True size'], ['free', 'Resizable']];
@@ -55,6 +56,10 @@ export async function init(a, el) {
       <div class="ar-row" id="arGates">${GATES.map(([id, n]) => `<button class="chip" data-g="${id}">${n}</button>`).join('')}</div>
       <div class="ar-row" id="arLayouts">${LAYOUTS.map(l => `<button class="chip" data-l="${l.id}">${esc(l.name)}</button>`).join('')}</div>
       <div class="ar-row" id="arSwing" hidden>${SWINGS.map(([id, n]) => `<button class="chip" data-s="${id}">${n}</button>`).join('')}<span class="sep"></span>${SIZES.map(([id, n]) => `<button class="chip" data-z="${id}">${n}</button>`).join('')}</div>
+      <label id="arDirection" hidden>Gate swing for AR
+        <select><option value="as-shown">As shown in 3D</option><option value="in">Into the yard</option><option value="out">Out of the yard</option></select>
+      </label>
+      <p class="ar-status" id="arPoolSwing" hidden>Pool gates must swing out.</p>
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
@@ -65,6 +70,14 @@ export async function init(a, el) {
   frame = $('iframe', root);
   $('#arPick', root).onclick = picker;
   $('#arLayouts', root).onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; if (b.dataset.l === 'yard' && !yardGeometry()) { toast('Draw the fence on the Permits map first, then come back here.'); return; } state.layout = b.dataset.l; load(); };
+  $('#arDirection select', root).onchange = event => {
+    const preview = frame.contentWindow.__f3dGatePreview;
+    if (!preview?.canChangeDirection()) return;
+    state.direction = event.target.value;
+    preview.setDirection(state.direction);
+    resetAR();
+    void prepareAR();
+  };
   $('#arGates', root).onclick = e => { const b = e.target.closest('[data-g]'); if (b) { state.gate = b.dataset.g; load(); } };
   $('#arSwing', root).onclick = e => {
     const s = e.target.closest('[data-s]'), z = e.target.closest('[data-z]');
@@ -81,13 +94,26 @@ export async function init(a, el) {
     }
   });
   addEventListener('message', e => {
-    if (e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
+    if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
     if (frame.contentWindow.location.search !== frame.dataset.load) return;
     try { // keep the viewer clean: the showroom has its own controls around it
       const doc = frame.contentDocument;
-      if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(script):not(style){display:none!important}'; doc.head.append(st); }
+      if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(#gateSwingNote):not(script):not(style){display:none!important}'; doc.head.append(st); }
     } catch {}
     frame.classList.add('ready'); $('.ar-load', root).hidden = true;
+    const child = frame.contentWindow;
+    child.__f3dGatePreview?.setDirection(state.direction);
+    child.addEventListener('gfs:gate-preview', event => {
+      if (event.detail === 'hinge') state.direction = 'as-shown';
+      if (event.detail !== 'select') {
+        motion = null;
+        state.swing = 'shut';
+      } else {
+        moveGates();
+      }
+      resetAR();
+      render();
+    });
     motion = null; render(); moveGates(true);
     setTimeout(prepareAR, 900); // build the AR file in the background so the first tap opens it
   });
@@ -125,6 +151,12 @@ function render() {
   $('#arVariants', root).hidden = !colorChips && !heightChips;
   $('#arStyle', root).hidden = !state.styleId;
   const gates = leaves().length;
+  const preview = frame?.classList.contains('ready') && frame.contentWindow.__f3dGatePreview;
+  const canReverse = gates > 0 && preview?.canChangeDirection();
+  $('#arDirection',root).hidden = !canReverse;
+  $('#arDirection select',root).disabled = !canReverse;
+  $('#arDirection select',root).value = state.direction;
+  $('#arPoolSwing',root).hidden = !preview?.hasPoolGates?.();
   $('#arSwing', root).hidden = !frame?.classList.contains('ready');
   for (const b of $$('#arSwing [data-s]', root)) { b.hidden = !gates; b.setAttribute('aria-pressed', String(b.dataset.s === state.swing)); }
   $('#arSwing .sep', root).hidden = !gates;
@@ -135,15 +167,13 @@ function render() {
 let exportMods = null, exportLoading = null;
 const loadExport = () => exportLoading ||= import('./ar-export.mjs').then(m => (exportMods = m));
 const fenceGroup = () => { try { return frame?.contentWindow?.__f3d?.fenceGroup || null; } catch { return null; } };
-let leafCache = { group: null, list: [] };
 function leaves() {
   const g = fenceGroup(); if (!g || !exportMods?.gateLeaves) return [];
-  if (leafCache.group !== g) leafCache = { group: g, list: exportMods.gateLeaves(g) };
-  return leafCache.list;
+  return exportMods.gateLeaves(g);
 }
 // Swing the preview's gates to match the choice: ease to shut or open, or keep swinging.
 async function moveGates(first) {
-  const E = await loadExport(); if (first) { leafCache = { group: null, list: [] }; render(); }
+  const E = await loadExport(); if (first) render();
   const list = leaves(); if (!list.length) return;
   const doc = frame.contentDocument, from = motion?.f ?? 0, t0 = performance.now(), id = {};
   motion = { id, f: from };
@@ -187,12 +217,21 @@ async function load() {
     if (sequence !== loadSequence) return;
     frame.dataset.key = key();
     frame.dataset.load = '?embed=1&website=1&modelLoad=' + sequence;
-    frame.src = '/x3d/fence3d.html' + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
+    frame.src = showroomViewerPath() + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
   } catch (error) {
-    if (sequence === loadSequence) $('#arLoadText', root).textContent = error.message.toUpperCase();
+    if (sequence === loadSequence) showLoadError();
     return;
   }
-  clearTimeout(load.t); load.t = setTimeout(() => { if (!frame.classList.contains('ready')) $('#arLoadText', root).textContent = navigator.onLine ? 'STILL LOADING…' : 'THE 3D VIEWER NEEDS A CONNECTION THE FIRST TIME'; }, 15000);
+  clearTimeout(load.t); load.t = setTimeout(() => { if (!frame.classList.contains('ready')) showLoadError(); }, 15000);
+}
+
+function showLoadError() {
+  const status = $('#arLoadText', root);
+  const retry = document.createElement('button');
+  retry.className = 'btn';
+  retry.textContent = 'Try again';
+  retry.onclick = load;
+  status.replaceChildren("3D view isn't available right now. ", retry);
 }
 
 function resetAR() {
@@ -213,12 +252,12 @@ async function prepareAR() {
       if (!fence) throw Error('The model is still loading.');
       status.textContent = 'Preparing posts, rails, pickets and textures for AR…';
       const { exportFenceAR } = await loadExport();
-      const gate = !leaves().length ? 'closed' : state.swing === 'shut' ? 'closed' : state.swing;
+      const gate = !leaves().length ? 'closed' : state.swing === 'shut' ? 'tap' : state.swing;
       const res = await exportFenceAR(fence, { gate, isCurrent: () => ticket === ar.ticket });
       if (ticket !== ar.ticket) return false;
       ar.url = URL.createObjectURL(res.blob); ar.key = arKey();
       const d = res.dimensionsFt || [], dims = d.length === 3 ? ` · ${Math.round(d[0])} × ${Math.round(d[2])} ft, ${+d[1].toFixed(1)} ft tall` : '';
-      status.textContent = `AR ready${dims}${res.seconds ? ' · gate swings every ' + Math.round(res.seconds) + ' s' : ''}`;
+      status.textContent = `AR ready${dims}${res.gates && gate === 'tap' ? ' · tap the latch or pull to open the gate' : res.seconds ? ' · gate swings every ' + Math.round(res.seconds) + ' s' : ''}`;
       return true;
     } catch (e) {
       if (ticket === ar.ticket) status.textContent = e.message || 'The AR file could not be made. Try a shorter layout.';
@@ -257,7 +296,7 @@ function coach() {
       <li><b>Drag with one finger</b> to move the fence where you want it.</li>
       <li><b>Twist with two fingers</b> to turn it along your property line.</li>
       <li>${free ? '<b>Pinch</b> to shrink or grow it. It snaps back to true size at 100%.' : 'It is shown at <b>true size</b>. Choose <b>Resizable</b> first if you want to shrink it to fit.'}</li>
-      ${leaves().length ? `<li>${state.swing === 'swing' ? 'The gate swings open and shut on its own, so you can see the space it needs.' : 'Choose <b>Gate swinging</b> to watch the gate open and close in your yard.'}</li>` : ''}
+      ${leaves().length ? `<li>${state.swing === 'swing' ? 'The gate swings open and shut on its own, so you can see the space it needs.' : 'Tap the latch or pull to open and close a gate in AR. You can also choose <b>Gate swinging</b> before you launch.'}</li>` : ''}
       <li>Tap <b>Get a free quote</b> at the bottom when you like what you see.</li>
     </ol>
     <div class="ar-go"><button class="btn primary" data-go>${icons.ar} <span>Place it in the yard</span></button></div></div>`;

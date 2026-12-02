@@ -3,7 +3,7 @@
 // the cut show where frozen soil grips each post (up) and where unfrozen soil holds it (down).
 // Movement is drawn DRAWN times bigger than life; the numbers are in frost-plan.mjs.
 import { THREE, IN, createStage, fence, reveal, squarePost, pipe, concreteCut, footingTop, collar, facePatch, arrows, dashLine, ticks, clamp, solids, overlaps } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { POSTS, MONTHS, SNOW, DRAWN, frozenAt, lift } from './frost-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 

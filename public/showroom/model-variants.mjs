@@ -1,5 +1,5 @@
 import {ownerModelHeight} from '../gfs/owner-model-corrections.mjs';
-import {RAFAB_VINYL, WOOD_TINT, rafabFinishName} from '../x3d/gfs/style-finishes.mjs';
+import {RAFAB_VINYL, WOOD_TINT, rafabFinishName} from './style-finishes.mjs';
 
 const VINYL = /^(?:HW )?(?:Kingston|Rockport|Wellington|Whitney|Windsor|Hartford|Bedford|Cascade|Midland|Montgomery|Dover|Shadowbox\s+-)|\bvinyl\b/i;
 const HEIGHT = /(\d+(?:\.\d+)?)\s*(?:ft\b|['’])/gi;

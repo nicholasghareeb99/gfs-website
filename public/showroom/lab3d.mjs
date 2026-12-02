@@ -1,21 +1,17 @@
 // Fence Lab 3D: the stage every 3D Lab tool draws on.
 //
-// The fences are the Executive App's own models: ./vendor/exec/ is a byte-for-byte copy of the
-// Executive App's built fence engine (see vendor/exec/SOURCE.json), so a post, rail or picket here
-// is the same size and in the same place as in the app's 3D viewer. Wood, steel, concrete, soil and
-// lawn use the app's own photoreal surfaces (real-surfaces.mjs).
-//
+// The fence engine and surfaces come from the published viewer.
 // What is in the ground is drawn as a section: the yard is cut along a straight line through the
 // post centres and we look at the cut face. Following the usual drafting rule, round and square
 // stock (posts, pipe) is drawn whole and only the soil and the concrete are cut.
 //
 // Units are feet; x runs along the fence, y is up (0 = grade), +z is toward the viewer, and the cut
 // face is the plane z = 0. Nothing is drawn until something changes (render on demand).
-import * as THREE from '/gfs/vendor/three.module.js';
-import { createFenceEngine } from './vendor/exec/fence-engine.mjs';
-import { withStyleFinishes } from '../x3d/gfs/style-finishes.mjs';
+import * as THREE from '/x3d/gfs/vendor/three.module.js';
+import { createFenceEngine } from '/x3d/gfs/fence-engine.mjs';
+import { withStyleFinishes } from './style-finishes.mjs';
 import { modelOverrides } from '/gfs/website-model.mjs';
-import { surfaceMaterial, textureSet, setAnisotropy } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial, textureSet, setAnisotropy } from '/x3d/gfs/real-surfaces.mjs';
 
 export { THREE };
 export const IN = 1 / 12;

@@ -10,7 +10,7 @@
 // The fence parts above ground are the Executive App's own models. The whole picture is worked out
 // from one number, p (0 = start of the day, 1 = done), so playing and scrubbing show the same thing.
 import { THREE, IN, createStage, fence, reveal, squarePost, pipe, footingCut, footingTop, cavity, pile, pileSize, clods, bagStack, auger, driver, dashLine, ticks, seg, ease, clamp, solids, overlaps } from './lab3d.mjs';
-import { surfaceMaterial } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { DIG, digNumbers } from './ui.mjs';
 
 import { STYLE, STYLE_ND, DUR, DUG, ND } from './dig-plan.mjs';
