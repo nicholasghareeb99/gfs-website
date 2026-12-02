@@ -93,3 +93,54 @@ test('the website viewer draws in its customer iframe and a blocking policy keep
     server.closeAllConnections();
   }
 });
+
+
+test.describe('online Showroom', () => {
+  test.use({serviceWorkers:'block'});
+
+  test('the served Showroom launch page frames 3D only when its own policy allows it', async ({page}) => {
+    test.setTimeout(120000);
+    const server = await startServer(0);
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const parent = origin + '/showroom/';
+    let deny = false;
+    try {
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
+      await page.route(url => url.origin === origin && url.pathname === '/showroom/', async route => {
+        if (!deny) return route.continue();
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        await route.fulfill({response, headers:{...response.headers(), 'content-security-policy':"frame-src 'none'"}});
+      });
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', event => {
+          if (event.effectiveDirective === 'frame-src') window.viewerFrameWasBlocked = true;
+        });
+        localStorage.setItem('gfs-showroom-help-ar', '1');
+        localStorage.setItem('gfs-showroom-ar', JSON.stringify({model:'Standard Privacy 6ft (PT)', styleId:'wood-privacy'}));
+      });
+      const openShowroom = async () => {
+        await page.goto(parent + (deny ? '?framePolicy=deny' : '?framePolicy=allow') + '#ar', {waitUntil:'domcontentloaded'});
+        const splash = page.locator('#splash');
+        await splash.evaluate(element => element.click());
+      };
+      const frame = page.locator('.ar-stage iframe');
+      const draws = () => frame.evaluate(element => {
+        try {
+          const viewer = element.contentWindow;
+          return !!(viewer?.document.querySelector('canvas')?.width && viewer.__f3d?.fenceGroup?.children.length);
+        } catch { return false; }
+      });
+      await openShowroom();
+      await expect.poll(draws, {timeout:75000}).toBe(true);
+      deny = true;
+      await openShowroom();
+      await expect(frame).toHaveAttribute('src', /\/x3d\/fence3d\.html/);
+      await expect.poll(() => page.evaluate(() => window.viewerFrameWasBlocked)).toBe(true);
+      expect(await draws()).toBe(false);
+    } finally {
+      server.close();
+      server.closeAllConnections();
+    }
+  });
+});
