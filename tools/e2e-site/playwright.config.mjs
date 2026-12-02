@@ -21,6 +21,11 @@ export default defineConfig({
   projects: [
     mobile('iphone', 'iPhone 13', 390, 844),
     mobile('ipad', 'iPad Pro 11', 834, 1194),
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 960 } } },
+    {
+      name: 'desktop',
+      // The canvas matrix exercises the phone and iPad layout sizes.
+      testIgnore: '**/viewer-visibility.spec.mjs',
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 960 } },
+    },
   ],
 });
