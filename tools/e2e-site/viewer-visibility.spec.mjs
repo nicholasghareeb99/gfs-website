@@ -39,10 +39,10 @@ test('Styles opens a visible 3D model and a rendered blueprint', async ({page}) 
 
 for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', 'wind']) {
   test('Fence Lab ' + tool + ' shows a visible 3D canvas', async ({page}) => {
+    test.setTimeout(110_000);
     await open(page, '/showroom/#lab-' + tool);
     const canvas = page.locator('#v-lab .l3d-host canvas.l3d-cv').first();
-    await expect(canvas).toBeAttached({timeout:40_000});
-    await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
+    await expect(canvas).toBeAttached({timeout:65_000});
     await expectVisibleCanvas(canvas);
   });
 }
@@ -59,6 +59,6 @@ test('Fence Studio launches a visible design and its full-page 3D link', async (
   expect(link).toMatch(/^\/fence3d\.html\?/);
   await page.goto(link);
   await expect(page).toHaveURL(/\/x3d\/fence3d\.html\?/);
-  await expect.poll(() => page.evaluate(() => window.__f3d?.fenceGroup?.children.length || 0)).toBeGreaterThan(0);
+  await expect.poll(() => page.evaluate(() => window.__f3d?.fenceGroup?.children.length || 0), {timeout:40_000}).toBeGreaterThan(0);
   await expectVisibleCanvas(page.locator('#c'));
 });

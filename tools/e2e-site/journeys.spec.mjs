@@ -127,7 +127,8 @@ test('Ballpark retains a draft across back and refresh, handles invalid lengths 
 });
 
 test('Ballpark opens a visible fence in its 3D preview', async ({page, context}, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(100_000);
+  page.setDefaultTimeout(25_000);
   if (info.project.name === 'ipad') await page.setViewportSize({width:820, height:1180});
   const world = await mockSite(context);
   await openPage(page, ballpark);

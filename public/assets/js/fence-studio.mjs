@@ -34,7 +34,7 @@ export function studioPreview(row,mode='detail',specs=catalogSpecs) {
   const issue=studioModelIssue(row,specs);if(issue)throw Error(issue);
   const spec=buildPreviewSpec({name:row.name,height:row.height,length:24,detail:mode==='detail',overrides:specs});
   spec.job=mode==='detail'?'Illustrative panel detail':'Illustrative 24 ft straight run';
-  return {spec,url:'/fence3d.html?embed=1&website=1&studio=1#'+encodePreview(spec),fullUrl:'/fence3d.html?website=1&studio=1#'+encodePreview(spec)};
+  return {spec,url:'/fence3d.html?embed=1&studio=1#'+encodePreview(spec),fullUrl:'/fence3d.html?studio=1#'+encodePreview(spec)};
 }
 export function studioInstallationMaterial(row){return row.material==='rail'?(row.railMaterial==='vinyl'?'vinyl':'split-rail'):row.material;}
 
