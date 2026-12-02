@@ -209,31 +209,92 @@ test('the Styles compare hint and action leave the deck in place', async ({page,
   }
 });
 
-for (const [tool, module, slider, value, status] of [
-  ['build', 'build3d', 'yr', '30', '#vsPreS'],
-  ['dig', 'dig3d', 'p', '25', '#dgA'],
+const waitForLabFallback = async (page, tool) => {
+  await page.route(`**/showroom/${tool}3d.mjs`, route => route.abort());
+  await openShowroom(page, '#lab-' + tool);
+  const stage = page.locator('.lab-body .l3d-host');
+  await expect(stage).toBeAttached();
+  await expect(stage).toBeHidden();
+};
+
+const setRange = (control, sequence) => control.evaluate(async (input, sequence) => {
+  for (const value of sequence) {
+    input.value = value;
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    for (let frame = 0; frame < 2; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+}, sequence);
+
+for (const [tool, ranges, extraAnchors] of [
+  ['build', {yr:[0, 1, 1.7, 9.7, 10, 10.7, 20.8, 24.8, 30]}, ['.vs-card.pre', '.vs-card.gfs', '#vsPreS', '#vsGfsS']],
+  ['dig', {p:[0, 9, 10, 25, 45, 70, 99, 100], len:[40, 150, 400]}, ['.vs-card.pre', '.vs-card.gfs', '#dgA', '#dgB', '#dgLen', '.dig-t']],
+  ['frost', {m:[0, 1, 2, 3, 4, 5], w:[1, 2, 9, 10]}, ['.lab-vis', '#fWhy', '#fWhyS']],
+  ['gate', {y:[0, 1, 5, 9, 10, 15], gw:[3, 3.5, 4, 5, 6]}, ['.lab-vis', '#gState', '#gStateS']],
+  ['wind', {V:[10, 32, 57, 80, 98, 100, 120]}, ['.lab-vis', '#rP', '#rF', '#rM', '.wbar .wb-t']],
+  ['vinyl', {V:[20, 35, 58, 72, 90]}, ['.lab-vis', '#vBig', '#vGfs', '#vLoad']],
 ]) {
-  test(`Fence Lab ${tool} captions keep the fallback diagrams and controls steady`, async ({page, context}, info) => {
+  test(`Fence Lab ${tool} sliders keep fallback controls and readouts steady`, async ({page, context}, info) => {
+    test.setTimeout(90_000);
     await mockSite(context);
     await page.addInitScript(() => localStorage.setItem('gfs-showroom-help-lab', '1'));
-    await page.route(`**/showroom/${module}.mjs`, route => route.abort());
-    await openShowroom(page, '#lab-' + tool);
-    await expect(page.getByText("3D view isn't available right now. Try again.")).toBeVisible();
-    const control = page.locator(`#v-lab input[name=${slider}]`);
-    const set = next => control.evaluate((input, next) => {
-      input.value = next;
-      input.dispatchEvent(new Event('input', {bubbles:true}));
-    }, next);
+    await waitForLabFallback(page, tool);
+    const controls = Object.keys(ranges).flatMap(name => [
+      `label:has(input[name=${name}])`, `input[name=${name}]`, `[data-out=${name}]`,
+    ]);
+    const play = await page.locator('.lab-body .vs-years').count() ? ['.vs-years', '.vs-years > button'] : [];
+    const anchors = ['.vs-ctl', ...play, ...controls, ...extraAnchors].map(selector => '.lab-body ' + selector);
     for (const [width, height] of statusSizes[info.project.name]) {
       await page.setViewportSize({width, height});
-      await set('0');
-      const caption = page.locator(status);
-      const before = await caption.textContent();
-      await recordStatusFrames(page, info, `${tool}-caption-${width}x${height}.json`, {
-        status, anchors:['.vs-card.pre', '.vs-card.gfs', '.vs-ctl'],
-      }, async () => {
-        await set(value);
-        await expect(caption).not.toHaveText(before);
+      for (const [name, values] of Object.entries(ranges)) {
+        const control = page.locator(`.lab-body input[name=${name}]`);
+        await setRange(control, values.slice(0, 1));
+        await recordStatusFrames(page, info, `${tool}-${name}-${width}x${height}.json`, {
+          status:`.lab-body [data-out=${name}]`, anchors,
+        }, async () => {
+          const max = Number(await control.getAttribute('max'));
+          await setRange(control, values.slice(1));
+          await expect(control).toHaveValue(String(Math.min(values.at(-1), max)));
+        });
+      }
+      if (tool === 'build' || tool === 'dig') {
+        const control = page.locator('.lab-body .vs-years input');
+        const button = page.locator('.lab-body .vs-years button');
+        await page.emulateMedia({reducedMotion:'no-preference'});
+        await page.locator('.lab-body').evaluate(async body => {
+          const animations = body.getAnimations({subtree:true}).filter(a => Number.isFinite(a.effect.getComputedTiming().endTime));
+          await Promise.allSettled(animations.map(a => a.finished));
+        });
+        await setRange(control, [0]);
+        await recordStatusFrames(page, info, `${tool}-playback-${width}x${height}.json`, {
+          status:'.lab-body .vs-years button', anchors,
+        }, async () => {
+          await button.evaluate(element => element.click());
+          await expect(button).toHaveText('Pause');
+          await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+          await setRange(control, [25]);
+          await expect(button).toHaveText(/^Play /);
+        });
+        await page.emulateMedia({reducedMotion:'reduce'});
+      }
+    }
+  });
+}
+
+for (const [tool, action, status, anchors] of [
+  ['life', '[data-k=seal]', '#lY', ['.life-vis', '.life-big', '#lY', '.life-big span', '.life-axis', '#lFirst']],
+  ['grade', '[data-a=gfs]', '#glSay', ['.gl-stage', '.gl-hud', '#glSay', '.gl-more', '.gl-read']],
+]) {
+  test(`Fence Lab ${tool} readouts keep nearby controls steady`, async ({page, context}, info) => {
+    await mockSite(context);
+    await page.addInitScript(() => localStorage.setItem('gfs-showroom-help-lab', '1'));
+    await waitForLabFallback(page, tool);
+    for (const [width, height] of statusSizes[info.project.name]) {
+      await page.setViewportSize({width, height});
+      if (tool === 'grade') await page.locator('.lab-body [data-pre=lumpy]').evaluate(button => button.click());
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await recordStatusFrames(page, info, `${tool}-readout-${width}x${height}.json`, {status, anchors}, async () => {
+        await page.locator('.lab-body ' + action).evaluate(element => element.click());
+        if (tool === 'grade') await expect(page.locator(status)).toHaveText(/^Then dirt raked in /);
       });
     }
   });
