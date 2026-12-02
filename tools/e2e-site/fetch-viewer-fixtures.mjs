@@ -12,7 +12,7 @@ await visitViewerFiles(async file => {
   if (!target) return null;
   const local = process.env.GFS_VIEWER_APP_FILES;
   const readPublic = async () => {
-    const res = await fetch(target, {redirect:'error', signal:AbortSignal.timeout(30000)});
+    const res = await fetch(target, {cache:'no-store', redirect:'error', signal:AbortSignal.timeout(30000)});
     if (!res.ok) throw Error(file + ' returned ' + res.status + ' (the versioned app viewer must be live first)');
     return Buffer.from(await res.arrayBuffer());
   };

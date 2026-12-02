@@ -605,6 +605,7 @@ body.present .top .brand{cursor:default}
 .lab-tabs{margin-top:6px}
 .lab-body{display:grid;gap:16px}
 .lab-body.in>*{animation:riseIn .55s var(--ease) both}.lab-body.in>:nth-child(2){animation-delay:.06s}.lab-body.in>:nth-child(3){animation-delay:.12s}
+@media (prefers-reduced-motion:reduce){.lab-body.in>*{animation:none}}
 .lab-grid{display:grid;gap:16px}
 @media (min-width:860px){.lab-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}}
 .lab-vis{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--line-2);background:radial-gradient(ellipse at 40% 20%,#173052,#0a1522);min-height:280px;box-shadow:0 30px 80px rgba(0,0,0,.45)}

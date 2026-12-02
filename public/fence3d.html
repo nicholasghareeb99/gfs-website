@@ -18,7 +18,13 @@
   async function openViewer() {
     retry.hidden = true;
     statusText.textContent = 'Opening your fence in 3D…';
-    const target = '/x3d/fence3d.html' + location.search;
+    let query = location.search;
+    if (new URLSearchParams(query).get('studio') === '1') {
+      // Keep the original encoding and order of every other parameter.
+      const keep = query.slice(1).split('&').filter(field => !new URLSearchParams(field).has('website'));
+      query = '?' + keep.join('&');
+    }
+    const target = '/x3d/fence3d.html' + query;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {

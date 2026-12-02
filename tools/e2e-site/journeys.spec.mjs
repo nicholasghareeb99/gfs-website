@@ -3,6 +3,7 @@ import { formatRange } from '../../public/assets/js/ballpark-pricing-rules.mjs';
 import { catalogue, mockSite } from './mocks.mjs';
 import { localURL } from './server.mjs';
 import { press } from './actions.mjs';
+import { expectVisibleCanvas } from './visible-canvas.mjs';
 
 const ballpark = '/quote/ballpark/';
 
@@ -123,6 +124,23 @@ test('Ballpark retains a draft across back and refresh, handles invalid lengths 
   await submitBallpark(page);
   const { input } = await verifyRange(page, world);
   expect(input.parts[0].feet).toBe(1);
+});
+
+test('Ballpark opens a visible fence in its 3D preview', async ({page, context}, info) => {
+  test.setTimeout(100_000);
+  page.setDefaultTimeout(25_000);
+  if (info.project.name === 'ipad') await page.setViewportSize({width:820, height:1180});
+  const world = await mockSite(context);
+  await openPage(page, ballpark);
+  await pickBallpark(page, 'Cedar Privacy 6 ft Dug', 6, 48);
+  await submitBallpark(page);
+  await verifyRange(page, world);
+  await press(page.locator('#bp-action-3d'));
+  const frame = page.locator('.gfs-model-shell iframe');
+  await expect(frame).toBeVisible();
+  await expectVisibleCanvas(frame, {viewer:true});
+  const full = await page.getByRole('link', {name:/Open full screen/}).getAttribute('href');
+  expect(full).toBe('/fence3d.html' + new URL(await frame.getAttribute('src'), page.url()).hash);
 });
 
 test('Ballpark survives delayed pricing, shows retry after a function error, and saves once', async ({ page, context }, info) => {
