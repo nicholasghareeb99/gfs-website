@@ -59,13 +59,15 @@ export async function init(a, el) {
       <label id="arDirection" hidden>Gate swing for AR
         <select><option value="as-shown">As shown in 3D</option><option value="in">Into the yard</option><option value="out">Out of the yard</option></select>
       </label>
-      <p class="ar-status" id="arPoolSwing" hidden>Pool gates must swing out.</p>
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
         <button class="btn blue" id="arStyle" hidden>${icons.photos} Style</button>
       </div>
-      <div class="ar-status" id="arStatus"></div>
+      <div class="ar-notices">
+        <p id="arPoolSwing" hidden>Pool gates must swing out.</p>
+        <div id="arStatus" role="status"></div>
+      </div>
     </div>`;
   frame = $('iframe', root);
   $('#arPick', root).onclick = picker;

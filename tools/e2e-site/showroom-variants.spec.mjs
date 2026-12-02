@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
 import { press } from './actions.mjs';
 import { mockSite } from './mocks.mjs';
 
@@ -12,16 +13,24 @@ const response = spec => ({
   },
 });
 
-async function openModel(page, context, model, styleId, {gatePreview=false,pool=false}={}) {
+async function openShowroom(page, path) {
+  await page.goto('/showroom/' + path, {waitUntil:'domcontentloaded'});
+  await expect(page.locator('.view.on')).toHaveCount(1, {timeout:40_000});
+  const splash = page.locator('#splash');
+  await splash.evaluate(element => element.click());
+  await expect(splash).toBeHidden({timeout:40_000});
+}
+
+async function openModel(page, context, model, styleId, {gatePreview=false,pool=false,slowExport=false}={}) {
   await mockSite(context);
   // Exercise the Showroom controls and their iframe contract without requiring a GPU.
   await page.route('**/x3d/fence3d.html?*', route => route.fulfill({
     contentType: 'text/html',
     body: `<!doctype html><title>Fixture viewer</title><body><script>
-      const fenceGroup={direction:${pool?"'out'":"null"}};window.__f3d={fenceGroup};
+      const fenceGroup={direction:${pool?"'out'":"null"},pool:${pool}};window.__f3d={fenceGroup};
       if (${gatePreview}) window.__f3dGatePreview={
         canChangeDirection:()=>!${pool},
-        hasPoolGates:()=>${pool},
+        hasPoolGates:()=>fenceGroup.pool,
         setDirection(direction){
           if (${pool}) return;
           fenceGroup.direction=direction;
@@ -37,6 +46,10 @@ async function openModel(page, context, model, styleId, {gatePreview=false,pool=
     body: `export const gateLeaves = () => ${gatePreview?'[{}]':'[]'};
       export const setGates = () => {};
       export async function exportFenceAR(fence,{gate}) {
+        if (${slowExport}) {
+          for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+        }
+        if (fence.exportError) throw Error(fence.exportError);
         return { blob:new Blob(), gates:${gatePreview?1:0}, dimensionsFt:[16,6,1],
           seconds: gate==='tap' && fence.direction ? 5 : 0 };
       }`,
@@ -45,10 +58,7 @@ async function openModel(page, context, model, styleId, {gatePreview=false,pool=
     localStorage.setItem('gfs-showroom-help-ar', '1');
     localStorage.setItem('gfs-showroom-ar', JSON.stringify({model, styleId}));
   }, {model, styleId});
-  await page.goto('/showroom/#ar', {waitUntil: 'domcontentloaded'});
-  await expect(page.locator('#v-ar')).toHaveClass(/on/);
-  await page.locator('#splash').evaluate(element => element.click());
-  await expect(page.locator('#splash')).toBeHidden();
+  await openShowroom(page, '#ar');
 }
 
 test('the Showroom applies the chosen swing to the shared viewer before preparing AR', async ({page, context}) => {
@@ -72,6 +82,162 @@ test('the Showroom hides swing reversal for a LifeGard pool gate and explains th
   });
   await expect.poll(()=>page.locator('.ar-stage iframe').evaluate(frame=>frame.contentWindow.__f3d.fenceGroup.direction)).toBe('out');
 });
+
+async function recordStatusFrames(page, info, name, {status, anchors}, action) {
+  await page.evaluate(async ({status, anchors}) => {
+    await document.fonts.ready;
+    const samples = [];
+    const time = performance.now();
+    const read = () => {
+      const rects = anchors.map(selector => {
+        const {x, y, width, height} = document.querySelector(selector).getBoundingClientRect();
+        return [x, y, width, height];
+      });
+      samples.push({ms:performance.now() - time, status:document.querySelector(status).textContent.trim(), rects});
+      window.statusFrame = requestAnimationFrame(read);
+    };
+    window.statusSamples = samples;
+    read();
+  }, {status, anchors});
+  let samples;
+  try {
+    await action();
+  } finally {
+    samples = await page.evaluate(async () => {
+      for (let i = 0; i < 4; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+      cancelAnimationFrame(window.statusFrame);
+      return window.statusSamples;
+    });
+    const path = info.outputPath(name);
+    await writeFile(path, JSON.stringify({anchors, samples}, null, 2));
+    await info.attach(name, {path, contentType:'application/json'});
+  }
+  expect(samples.length).toBeGreaterThan(3);
+  expect(new Set(samples.map(frame => frame.status)).size, 'the status actually changes during the recording').toBeGreaterThan(1);
+  const shifts = anchors.flatMap((selector, index) => {
+    const maxPx = Math.max(...samples.flatMap(frame =>
+      frame.rects[index].map((pos, axis) => Math.abs(pos - samples[0].rects[index][axis]))));
+    return maxPx > 0 ? [{selector, maxPx}] : [];
+  });
+  expect(shifts, 'frame-by-frame movement when a status changes').toEqual([]);
+  return samples;
+}
+
+const statusSizes = {
+  iphone:[[390, 844], [430, 932]],
+  ipad:[[820, 1180]],
+  desktop:[[1366, 768]],
+};
+
+test('gate export statuses keep the 3D stage and swing controls steady on every frame', async ({page, context}, info) => {
+  test.setTimeout(90_000);
+  await openModel(page, context, 'Standard Privacy 6ft (PT)', 'wood-privacy', {gatePreview:true, slowExport:true});
+  const direction = page.getByRole('combobox', {name:'Gate swing for AR'});
+  const status = page.locator('#arStatus');
+  const gateOpen = page.getByRole('button', {name:'Gate open', exact:true});
+  const anchors = ['.ar-stage', '.ar-stage iframe', '#arSwing', '#arDirection', '.ar-go'];
+  const setViewerState = values => page.locator('.ar-stage iframe').evaluate((frame, values) => {
+    Object.assign(frame.contentWindow.__f3d.fenceGroup, values);
+  }, values);
+  for (const [width, height] of statusSizes[info.project.name]) {
+    await test.step(width + '×' + height, async () => {
+      await page.setViewportSize({width, height});
+      await setViewerState({pool:false, exportError:''});
+      await press(page.getByRole('button', {name:'Tap to open', exact:true}));
+      await direction.selectOption('out');
+      await expect(status).toContainText('tap the latch or pull to open the gate');
+      const samples = await recordStatusFrames(page, info, `gate-open-${width}x${height}.json`, {status:'#arStatus', anchors}, async () => {
+        await press(gateOpen);
+        await expect(status).toHaveText(/^AR ready.+ft tall$/);
+      });
+      expect(samples.some(frame => frame.status.startsWith('Preparing posts'))).toBe(true);
+      await setViewerState({pool:true, exportError:'The AR file could not be made. Try a shorter layout or use fewer gates and try again.'});
+      await recordStatusFrames(page, info, `pool-notice-and-error-${width}x${height}.json`, {status:'#arStatus', anchors}, async () => {
+        await press(page.getByRole('button', {name:'Gate swinging', exact:true}));
+        await expect(page.getByText('Pool gates must swing out.')).toBeVisible();
+        await expect(status).toContainText('The AR file could not be made');
+      });
+    });
+  }
+});
+
+test('Showroom quote validation keeps the submit button in place', async ({page, context}, info) => {
+  await mockSite(context);
+  await page.addInitScript(() => localStorage.setItem('gfs-showroom-help-lab', '1'));
+  await openShowroom(page, '#lab');
+  await press(page.getByRole('button', {name:'Your picks', exact:true}));
+  await expect(page.locator('.recap')).toHaveClass(/\bon\b/);
+  const submit = page.getByRole('button', {name:'Send my picks', exact:true});
+  await submit.evaluate(async button => {
+    const animations = button.closest('.recap').getAnimations({subtree:true});
+    await Promise.allSettled(animations.filter(a => Number.isFinite(a.effect.getComputedTiming().endTime)).map(a => a.finished));
+  });
+  for (const [width, height] of statusSizes[info.project.name]) {
+    await page.setViewportSize({width, height});
+    await submit.evaluate(button => {
+      button.form.reset();
+      button.form.querySelector('.lead-msg').textContent = '';
+      button.scrollIntoView({block:'center', behavior:'instant'});
+    });
+    await recordStatusFrames(page, info, `quote-validation-${width}x${height}.json`, {
+      status:'.lead-msg', anchors:['.lead-msg', '.lead [type=submit]'],
+    }, async () => {
+      await submit.evaluate(button => button.form.requestSubmit());
+      await expect(page.locator('.lead-msg')).toHaveText('Add your name. Add a 10-digit phone number. Pick call, text or email.');
+    });
+  }
+});
+
+test('the Styles compare hint and action leave the deck in place', async ({page, context}, info) => {
+  await mockSite(context);
+  await page.addInitScript(() => localStorage.setItem('gfs-showroom-help-styles', '1'));
+  await openShowroom(page, '#styles');
+  const toggle = page.locator('#cmpToggle');
+  const tiles = page.locator('#v-styles .tile');
+  for (const [width, height] of statusSizes[info.project.name]) {
+    await page.setViewportSize({width, height});
+    await press(toggle);
+    await expect(page.locator('#cmpHint')).toBeVisible();
+    await recordStatusFrames(page, info, `compare-hint-${width}x${height}.json`, {
+      status:'#cmpGo', anchors:['.st-tools', '.mats', '#v-styles .deck'],
+    }, async () => {
+      await tiles.nth(0).evaluate(tile => tile.click());
+      await tiles.nth(1).evaluate(tile => tile.click());
+      await expect(page.locator('#cmpGo')).toBeVisible();
+    });
+    await press(toggle);
+  }
+});
+
+for (const [tool, module, slider, value, status] of [
+  ['build', 'build3d', 'yr', '30', '#vsPreS'],
+  ['dig', 'dig3d', 'p', '25', '#dgA'],
+]) {
+  test(`Fence Lab ${tool} captions keep the fallback diagrams and controls steady`, async ({page, context}, info) => {
+    await mockSite(context);
+    await page.addInitScript(() => localStorage.setItem('gfs-showroom-help-lab', '1'));
+    await page.route(`**/showroom/${module}.mjs`, route => route.abort());
+    await openShowroom(page, '#lab-' + tool);
+    await expect(page.getByText("3D view isn't available right now. Try again.")).toBeVisible();
+    const control = page.locator(`#v-lab input[name=${slider}]`);
+    const set = next => control.evaluate((input, next) => {
+      input.value = next;
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+    }, next);
+    for (const [width, height] of statusSizes[info.project.name]) {
+      await page.setViewportSize({width, height});
+      await set('0');
+      const caption = page.locator(status);
+      const before = await caption.textContent();
+      await recordStatusFrames(page, info, `${tool}-caption-${width}x${height}.json`, {
+        status, anchors:['.vs-card.pre', '.vs-card.gfs', '.vs-ctl'],
+      }, async () => {
+        await set(value);
+        await expect(caption).not.toHaveText(before);
+      });
+    }
+  });
+}
 
 const chip = (page, name) => page.locator('#arVariants').getByRole('button', {name, exact: true});
 const frameSpec = page => page.locator('.ar-stage iframe').evaluate(frame => {
