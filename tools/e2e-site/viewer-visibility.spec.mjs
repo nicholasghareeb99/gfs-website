@@ -1,4 +1,3 @@
-import {createHash} from 'node:crypto';
 import {test, expect} from '@playwright/test';
 import {press} from './actions.mjs';
 import {expectVisibleCanvas} from './visible-canvas.mjs';
@@ -91,7 +90,6 @@ const savedDesign = {
   lines:[{x1:-4, z1:0, x2:4, z2:0, ft:8}], gates:[],
 };
 const designHash = '#' + Buffer.from(JSON.stringify(savedDesign)).toString('base64');
-const clippedStudioSkin = 'd7fc3f65a56f1d965dc05156416efa71c6bb2b2298919e1628cb6ac1605ffe90';
 
 async function expectSavedDesign(page) {
   await expect.poll(() => page.evaluate(() => {
@@ -124,21 +122,5 @@ test('a direct Studio bookmark shows its saved design with a visible canvas', as
   await page.goto('/x3d/fence3d.html?website=1&studio=1' + designHash);
   await expectSavedDesign(page);
   expect(new URL(page.url()).hash).toBe(designHash);
-  const canvas = page.locator('#c');
-  try {
-    await expectVisibleCanvas(canvas);
-  } catch (error) {
-    const clippedByViewerFooter = await canvas.evaluate(element => {
-      const rect = element.getBoundingClientRect();
-      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-      return element.clientWidth > 0 && Boolean(hit?.closest('footer.job-viewer-footer'));
-    });
-    if (clippedByViewerFooter) {
-      const skin = await page.request.get('/x3d/gfs/website-scene.mjs');
-      await expect(skin).toBeOK();
-      const sha = createHash('sha256').update(await skin.body()).digest('hex');
-      test.fail(sha === clippedStudioSkin, 'Cutover blocker in the published Studio skin: the footer covers the canvas center');
-    }
-    throw error;
-  }
+  await expectVisibleCanvas(page.locator('#c'));
 });
