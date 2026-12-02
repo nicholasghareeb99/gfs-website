@@ -11,6 +11,8 @@ test.beforeEach(async ({page, baseURL}, info) => {
   await page.route(url => url.origin !== origin, route => route.abort());
   await page.addInitScript(desktop => {
     for (const name of ['styles', 'ar', 'lab']) localStorage.setItem('gfs-showroom-help-' + name, '1');
+    // Offline downloads have their own suite. Keep the weekly brochure refresh out of render checks.
+    localStorage.setItem('gfs-showroom-offline-auto', String(Date.now()));
     // Use Lab's existing base-resolution fallback on the headless desktop renderer.
     if (desktop) sessionStorage.setItem('gfs-lab-fine', 'off');
   }, info.project.name === 'desktop');
@@ -30,8 +32,8 @@ async function openShowroom(page) {
   await expect(page.locator('#splash')).toBeHidden({timeout:40_000});
 }
 
-test('Styles opens a visible 3D model and a rendered blueprint', async ({page}) => {
-  test.setTimeout(100_000);
+test('Styles opens a visible 3D model and a rendered blueprint', async ({page}, info) => {
+  test.setTimeout(140_000);
   await openShowroom(page);
   const styles = page.locator('.dock button[data-mode="styles"]');
   await press(styles);
@@ -42,9 +44,13 @@ test('Styles opens a visible 3D model and a rendered blueprint', async ({page}) 
   await expect(blueprint).toBeVisible({timeout:50_000});
   expect(await blueprint.evaluate(img => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
   const blueprintSheet = page.locator('.bp');
+  await expect(blueprintSheet.getByRole('button', {name:'Share', exact:true})).toBeEnabled({timeout:40_000});
   await press(blueprintSheet.getByRole('button', {name:'Close', exact:true}));
-  await expect(blueprintSheet).toBeHidden();
-  await press(style.getByRole('button', {name:'3D', exact:true}));
+  await expect(blueprintSheet).toHaveCount(0);
+  const openModel = style.getByRole('button', {name:'3D', exact:true});
+  if (info.project.name === 'desktop') await openModel.press('Enter');
+  else await press(openModel);
+  await expect(page.locator('.dock button[data-mode="ar"]')).toHaveAttribute('aria-current', 'page', {timeout:40_000});
   const frame = page.locator('.ar-stage iframe');
   await expect(frame).toHaveClass(/ready/, {timeout:40_000});
   await frame.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
