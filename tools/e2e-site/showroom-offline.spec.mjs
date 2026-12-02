@@ -1,5 +1,6 @@
 import {test, expect} from '@playwright/test';
 import {startServer} from './server.mjs';
+import {expectVisibleCanvas} from './visible-canvas.mjs';
 
 test.use({serviceWorkers:'allow'});
 
@@ -100,6 +101,7 @@ test.describe('online Showroom', () => {
 
   test('the served Showroom launch page frames 3D only when its own policy allows it', async ({page}) => {
     test.setTimeout(120000);
+    if (test.info().project.name === 'ipad') await page.setViewportSize({width:820, height:1180});
     const server = await startServer(0);
     const origin = 'http://127.0.0.1:' + server.address().port;
     const parent = origin + '/showroom/';
@@ -125,14 +127,20 @@ test.describe('online Showroom', () => {
         await splash.evaluate(element => element.click());
       };
       const frame = page.locator('.ar-stage iframe');
-      const draws = () => frame.evaluate(element => {
+      const draws = () => page.evaluate(() => {
         try {
-          const viewer = element.contentWindow;
+          const viewer = document.querySelector('.ar-stage iframe')?.contentWindow;
           return !!(viewer?.document.querySelector('canvas')?.width && viewer.__f3d?.fenceGroup?.children.length);
         } catch { return false; }
       });
       await openShowroom();
       await expect.poll(draws, {timeout:75000}).toBe(true);
+      await expectVisibleCanvas(frame, {viewer:true});
+      const viewer = frame.contentFrame();
+      await expect(viewer.locator('.job-viewer-shell')).toBeVisible();
+      await expect(viewer.locator('.job-viewer-shell > header')).toBeHidden();
+      await expect(viewer.locator('#rail')).toBeHidden();
+      await expect(page.getByRole('button', {name:'All models'})).toBeVisible();
       deny = true;
       await openShowroom();
       await expect(frame).toHaveAttribute('src', /\/x3d\/fence3d\.html/);

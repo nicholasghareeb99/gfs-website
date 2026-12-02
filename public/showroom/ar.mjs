@@ -96,10 +96,22 @@ export async function init(a, el) {
   addEventListener('message', e => {
     if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
     if (frame.contentWindow.location.search !== frame.dataset.load) return;
-    try { // keep the viewer clean: the showroom has its own controls around it
-      const doc = frame.contentDocument;
-      if (doc && !doc.getElementById('showroomClean')) { const st = doc.createElement('style'); st.id = 'showroomClean'; st.textContent = 'body>*:not(canvas):not(#c):not(#load):not(#gateSwingNote):not(script):not(style){display:none!important}'; doc.head.append(st); }
-    } catch {}
+    // Showroom supplies the model, gate and AR controls. Keep the viewer's
+    // canvas, gestures and gate notice, with either viewer layout.
+    const doc = frame.contentDocument;
+    if (doc && !doc.getElementById('showroomClean')) {
+      const style = doc.createElement('style');
+      style.id = 'showroomClean';
+      style.textContent = `
+        body > :not(canvas, #load, #gateSwingNote, script, style, .job-viewer-shell) { display: none !important; }
+        .gfs-job-viewer .job-viewer-shell > :is(header, .job-viewer-summary, .job-viewer-footer),
+        .gfs-job-viewer .job-viewer-main > :is(#rail, .job-viewer-drawer) { display: none !important; }
+        .gfs-job-viewer .job-viewer-shell { grid-template-rows: minmax(0, 1fr); }
+        .gfs-job-viewer .job-viewer-main { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+        .gfs-job-viewer .job-viewer-stage { border-radius: 0; }
+      `;
+      doc.head.append(style);
+    }
     frame.classList.add('ready'); $('.ar-load', root).hidden = true;
     const child = frame.contentWindow;
     child.__f3dGatePreview?.setDirection(state.direction);
