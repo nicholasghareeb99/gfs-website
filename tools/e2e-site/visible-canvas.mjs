@@ -1,7 +1,7 @@
 import {expect} from '@playwright/test';
 
 // WebGL can draw into a hidden canvas. Check its CSS box and hit targets.
-export async function expectVisibleCanvas(locator, {viewer = false} = {}) {
+export async function expectVisibleCanvas(locator, {viewer = false, timeout = viewer ? 40_000 : 15_000} = {}) {
   await expect.poll(() => locator.evaluate((element, viewer) => {
     const canvas = viewer ? element.contentDocument?.querySelector('#c') : element;
     if (!canvas || (viewer && !element.contentWindow.__f3d?.fenceGroup?.children.length)) return 'model is not ready';
@@ -25,5 +25,5 @@ export async function expectVisibleCanvas(locator, {viewer = false} = {}) {
     const frameX = frame.left + x * frame.width / element.offsetWidth;
     const frameY = frame.top + y * frame.height / element.offsetHeight;
     return element.ownerDocument.elementFromPoint(frameX, frameY) === element ? 'visible' : 'canvas center misses the iframe';
-  }, viewer), {message:'the drawn canvas has a visible CSS box and receives hits at its center', timeout:viewer ? 40_000 : 15_000}).toBe('visible');
+  }, viewer), {message:'the drawn canvas has a visible CSS box and receives hits at its center', timeout}).toBe('visible');
 }

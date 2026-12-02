@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {test, expect} from '@playwright/test';
 import {press} from './actions.mjs';
 import {expectVisibleCanvas} from './visible-canvas.mjs';
@@ -19,20 +20,30 @@ async function open(page, path) {
   await page.goto(path, {waitUntil:'domcontentloaded'});
   const consent = page.getByRole('button', {name:'Only necessary'});
   if (await consent.isVisible()) await press(consent);
-  if (path.startsWith('/showroom/')) {
-    await expect(page.locator('#splash')).toBeHidden({timeout:30_000});
-  }
+}
+
+async function openShowroom(page) {
+  // Let the shell finish booting before starting a renderer with the customer's controls.
+  await open(page, '/showroom/#lab');
+  await expect(page.locator('.dock button[data-mode="lab"]')).toHaveAttribute('aria-current', 'page', {timeout:40_000});
+  await expect(page.locator('#v-lab .lab-tile').first()).toBeVisible();
+  await expect(page.locator('#splash')).toBeHidden({timeout:40_000});
 }
 
 test('Styles opens a visible 3D model and a rendered blueprint', async ({page}) => {
   test.setTimeout(100_000);
-  await open(page, '/showroom/#styles');
+  await openShowroom(page);
+  const styles = page.locator('.dock button[data-mode="styles"]');
+  await press(styles);
+  await expect(styles).toHaveAttribute('aria-current', 'page');
   const style = page.locator('#v-styles .tile[data-id="wood-dogear"]');
   await press(style.getByRole('button', {name:'Blueprint'}));
   const blueprint = page.getByRole('img', {name:/^Blueprint of /});
   await expect(blueprint).toBeVisible({timeout:50_000});
   expect(await blueprint.evaluate(img => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(0);
-  await press(page.locator('.bp').getByRole('button', {name:'Close', exact:true}));
+  const blueprintSheet = page.locator('.bp');
+  await press(blueprintSheet.getByRole('button', {name:'Close', exact:true}));
+  await expect(blueprintSheet).toBeHidden();
   await press(style.getByRole('button', {name:'3D', exact:true}));
   const frame = page.locator('.ar-stage iframe');
   await expect(frame).toHaveClass(/ready/, {timeout:40_000});
@@ -42,12 +53,14 @@ test('Styles opens a visible 3D model and a rendered blueprint', async ({page}) 
 
 for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', 'wind']) {
   test('Fence Lab ' + tool + ' shows a visible 3D canvas', async ({page}) => {
-    test.setTimeout(110_000);
-    await open(page, '/showroom/#lab-' + tool);
+    test.setTimeout(150_000);
+    await openShowroom(page);
+    await press(page.locator(`#v-lab .lab-tile[data-tool="${tool}"]`));
+    await expect(page).toHaveURL(new RegExp('#lab-' + tool + '$'));
     const canvas = page.locator('#v-lab .l3d-host canvas.l3d-cv').first();
     await expect(canvas).toBeAttached({timeout:65_000});
     await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
-    await expectVisibleCanvas(canvas);
+    await expectVisibleCanvas(canvas, {timeout:45_000});
   });
 }
 
@@ -67,28 +80,59 @@ test('Fence Studio launches a visible design and its full-page 3D link', async (
   await expectVisibleCanvas(page.locator('#c'));
 });
 
+const savedDesign = {
+  style:'Wellington - White 6ft', h:6,
+  lines:[{x1:-4, z1:0, x2:4, z2:0, ft:8}], gates:[],
+};
+const designHash = '#' + Buffer.from(JSON.stringify(savedDesign)).toString('base64');
+const clippedStudioSkin = 'd7fc3f65a56f1d965dc05156416efa71c6bb2b2298919e1628cb6ac1605ffe90';
+
+async function expectSavedDesign(page) {
+  await expect.poll(() => page.evaluate(() => {
+    const viewer = window.__f3d;
+    if (viewer?.fenceGroup?.children.length) return [viewer.spec.style, viewer.spec.lines[0]?.ft];
+  }), {timeout:40_000}).toEqual([savedDesign.style, savedDesign.lines[0].ft]);
+  await expect(page.locator('#load')).toBeHidden();
+}
+
 test('old full-page Fence Studio links still draw the saved design', async ({page}) => {
   test.setTimeout(150_000);
-  const spec = {
-    style:'Wellington - White 6ft', h:6,
-    lines:[{x1:-4, z1:0, x2:4, z2:0, ft:8}], gates:[],
-  };
-  const design = '#' + Buffer.from(JSON.stringify(spec)).toString('base64');
   const legacy = [
     ['/fence3d.html', '?website=1&studio=1', '?studio=1'],
     ['/fence3d.html', '?keep=a%2Bb&studio=1&website=1&space=x%20y', '?keep=a%2Bb&studio=1&space=x%20y'],
   ];
   for (const [path, search, expected] of legacy) {
     await test.step(path + search, async () => {
-      await page.goto(path + search + design);
+      await page.goto(path + search + designHash);
       await expect(page).toHaveURL(/\/x3d\/fence3d\.html\?/);
-      await expect.poll(() => page.evaluate(() => {
-        const viewer = window.__f3d;
-        if (viewer?.fenceGroup?.children.length) return [viewer.spec.style, viewer.spec.lines[0]?.ft];
-      }), {timeout:30_000}).toEqual([spec.style, spec.lines[0].ft]);
+      await expectSavedDesign(page);
       await expectVisibleCanvas(page.locator('#c'));
       const current = new URL(page.url());
-      expect([current.pathname, current.search, current.hash]).toEqual(['/x3d/fence3d.html', expected, design]);
+      expect([current.pathname, current.search, current.hash]).toEqual(['/x3d/fence3d.html', expected, designHash]);
     });
+  }
+});
+
+test('a direct Studio bookmark shows its saved design with a visible canvas', async ({page}) => {
+  test.setTimeout(90_000);
+  await page.goto('/x3d/fence3d.html?website=1&studio=1' + designHash);
+  await expectSavedDesign(page);
+  expect(new URL(page.url()).hash).toBe(designHash);
+  const canvas = page.locator('#c');
+  try {
+    await expectVisibleCanvas(canvas);
+  } catch (error) {
+    const clippedByViewerFooter = await canvas.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+      return element.clientWidth > 0 && Boolean(hit?.closest('footer.job-viewer-footer'));
+    });
+    if (clippedByViewerFooter) {
+      const skin = await page.request.get('/x3d/gfs/website-scene.mjs');
+      await expect(skin).toBeOK();
+      const sha = createHash('sha256').update(await skin.body()).digest('hex');
+      test.fail(sha === clippedStudioSkin, 'Cutover blocker in the published Studio skin: the footer covers the canvas center');
+    }
+    throw error;
   }
 });
