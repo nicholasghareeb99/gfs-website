@@ -117,16 +117,14 @@ test('old full-page Fence Studio links still draw the saved design', async ({pag
   }
 });
 
-test('a direct Studio bookmark shows its saved design with a visible canvas', async ({page}) => {
+test('a direct Studio bookmark shows its saved design with a visible canvas', async ({page, baseURL}) => {
   test.setTimeout(90_000);
-  await page.goto('/x3d/fence3d.html?website=1&studio=1' + designHash);
+  const bookmark = new URL('/x3d/fence3d.html?website=1&studio=1' + designHash, baseURL);
+  await page.goto(bookmark.href);
   await expectSavedDesign(page);
-  expect(new URL(page.url()).hash).toBe(designHash);
   // The legacy presentation can load after the model. Check the final customer layout.
-  await expect.poll(() => page.evaluate(() => {
-    const hasWebsiteFlag = new URLSearchParams(location.search).has('website');
-    return !hasWebsiteFlag || document.documentElement.classList.contains('website-model');
-  })).toBe(true);
+  await expect(page.locator('html')).toHaveClass(/\bwebsite-model\b/);
+  await expect(page).toHaveURL(bookmark.href);
   const canvas = page.locator('.job-viewer-stage #c');
   await expectVisibleCanvas(canvas);
   const clippedHeight = await canvas.evaluate(element => {
