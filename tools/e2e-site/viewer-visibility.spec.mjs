@@ -122,5 +122,16 @@ test('a direct Studio bookmark shows its saved design with a visible canvas', as
   await page.goto('/x3d/fence3d.html?website=1&studio=1' + designHash);
   await expectSavedDesign(page);
   expect(new URL(page.url()).hash).toBe(designHash);
-  await expectVisibleCanvas(page.locator('#c'));
+  // The legacy presentation can load after the model. Check the final customer layout.
+  await expect.poll(() => page.evaluate(() => {
+    const hasWebsiteFlag = new URLSearchParams(location.search).has('website');
+    return !hasWebsiteFlag || document.documentElement.classList.contains('website-model');
+  })).toBe(true);
+  const canvas = page.locator('.job-viewer-stage #c');
+  await expectVisibleCanvas(canvas);
+  const clippedHeight = await canvas.evaluate(element => {
+    const stage = element.closest('.job-viewer-stage');
+    return element.getBoundingClientRect().height - stage.getBoundingClientRect().height;
+  });
+  expect(clippedHeight, 'the canvas height fits the Studio stage').toBeLessThanOrEqual(1);
 });
