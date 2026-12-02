@@ -143,4 +143,45 @@ test.describe('online Showroom', () => {
       server.closeAllConnections();
     }
   });
+
+  test('the real Showroom cannot start 3D if its launcher is missing or CSP blocks its imports', async ({page}) => {
+    const server = await startServer(0);
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    const launcher = '/showroom/app.js';
+    const module = '/showroom/viewer-files.mjs';
+    let missing = true;
+    try {
+      await page.addInitScript(() => {
+        document.addEventListener('securitypolicyviolation', event => {
+          if (event.blockedURI.startsWith(location.origin + '/showroom/')) {
+            window.blockedShowroomImports ??= [];
+            window.blockedShowroomImports.push(new URL(event.blockedURI).pathname);
+          }
+        });
+      });
+      await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
+      await page.route(url => url.origin === origin && url.pathname === launcher, route =>
+        missing ? route.fulfill({status:404, contentType:'text/javascript', body:''}) : route.continue());
+      await page.route(url => url.origin === origin && url.pathname === '/showroom/', async route => {
+        if (missing) return route.continue();
+        const response = await route.fetch();
+        await route.fulfill({response, headers:{...response.headers(), 'content-security-policy':'script-src ' + origin + launcher}});
+      });
+      for (const [caseName, status] of [['missing',404], ['imports',200]]) {
+        missing = status === 404;
+        const ready = page.waitForResponse(response => new URL(response.url()).pathname === launcher);
+        await page.goto(origin + '/showroom/?launcherCheck=' + caseName + '#ar', {waitUntil:'domcontentloaded'});
+        const response = await ready;
+        expect(response.status()).toBe(status);
+        expect(response.headers()['content-type']).toMatch(/^text\/javascript/);
+        if (!missing) {
+          await expect.poll(() => page.evaluate(() => window.blockedShowroomImports || [])).toContain(module);
+        }
+        await expect(page.locator('.ar-stage iframe')).toHaveCount(0);
+      }
+    } finally {
+      server.close();
+      server.closeAllConnections();
+    }
+  });
 });
