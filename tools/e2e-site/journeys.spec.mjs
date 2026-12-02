@@ -139,6 +139,8 @@ test('Ballpark opens a visible fence in its 3D preview', async ({page, context},
   const frame = page.locator('.gfs-model-shell iframe');
   await expect(frame).toBeVisible();
   await expectVisibleCanvas(frame, {viewer:true});
+  const full = await page.getByRole('link', {name:/Open full screen/}).getAttribute('href');
+  expect(full).toBe('/fence3d.html' + new URL(await frame.getAttribute('src'), page.url()).hash);
 });
 
 test('Ballpark survives delayed pricing, shows retry after a function error, and saves once', async ({ page, context }, info) => {

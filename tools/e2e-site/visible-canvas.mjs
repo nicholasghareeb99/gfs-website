@@ -16,7 +16,9 @@ export async function expectVisibleCanvas(locator, {viewer = false} = {}) {
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
     if (!canvas.clientWidth || !canvas.clientHeight) return 'canvas has zero client size';
-    if (canvas.ownerDocument.elementFromPoint(x, y) !== canvas) return 'canvas center misses the canvas';
+    const hit = canvas.ownerDocument.elementFromPoint(x, y);
+    if (!hit) return 'canvas center is outside the viewport';
+    if (hit !== canvas) return 'canvas center hits ' + hit.tagName + (hit.id ? '#' + hit.id : '');
     if (!viewer) return 'visible';
 
     const frame = element.getBoundingClientRect();

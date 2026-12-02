@@ -74,21 +74,25 @@ test('all live legacy viewer entry URL shapes resolve to the same customer docum
 
 test('a design link keeps the customer origin, full query and exact fragment; an unavailable viewer offers retry', async () => {
   const script = read('fence3d.html').match(/<script>([\s\S]*?)<\/script>/)[1];
-  const query = '?embed=1&website=1&value=a%2Bb', hash = '#design+/%3D=';
-  for (const status of [200, 503]) {
+  const hash = '#design+/%3D=';
+  for (const [query, forwarded, status] of [
+    ['?embed=1&website=1&value=a%2Bb', '?embed=1&website=1&value=a%2Bb', 200],
+    ['?embed=1&website=1&value=a%2Bb', '?embed=1&website=1&value=a%2Bb', 503],
+    ['?value=a%2Bb&website=1&studio=1&space=x%20y', '?value=a%2Bb&studio=1&space=x%20y', 200],
+  ]) {
     const notice = {}, retry = {};
     let destination;
     const context = {
       document: {getElementById: () => notice, querySelector: () => retry},
       location: {search: query, hash, replace: url => { destination = url; }},
       fetch: async (url, options) => {
-        assert.equal(url, '/x3d/fence3d.html' + query);
+        assert.equal(url, '/x3d/fence3d.html' + forwarded);
         assert.equal(options.redirect, 'error');
         return new Response(null, {status, headers: {'content-type': 'text/html'}});
-      }, AbortController, setTimeout, clearTimeout,
+      }, URLSearchParams, AbortController, setTimeout, clearTimeout,
     };
     await vm.runInNewContext(script, context);
-    if (status === 200) assert.equal(destination, '/x3d/fence3d.html' + query + hash);
+    if (status === 200) assert.equal(destination, '/x3d/fence3d.html' + forwarded + hash);
     else {
       assert.equal(destination, undefined);
       assert.equal(retry.hidden, false);

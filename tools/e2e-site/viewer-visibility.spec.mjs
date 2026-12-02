@@ -1,14 +1,18 @@
 import {test, expect} from '@playwright/test';
 import {press} from './actions.mjs';
-import {mockSite} from './mocks.mjs';
 import {expectVisibleCanvas} from './visible-canvas.mjs';
 
-test.beforeEach(async ({page, context}, info) => {
+test.beforeEach(async ({page, baseURL}, info) => {
   if (info.project.name === 'ipad') await page.setViewportSize({width:820, height:1180});
-  await mockSite(context);
-  await page.addInitScript(() => {
+  page.setDefaultTimeout(30_000);
+  // Exercise the shipped catalogue without a background catalogue update changing the model.
+  const origin = new URL(baseURL).origin;
+  await page.route(url => url.origin !== origin, route => route.abort());
+  await page.addInitScript(desktop => {
     for (const name of ['styles', 'ar', 'lab']) localStorage.setItem('gfs-showroom-help-' + name, '1');
-  });
+    // Use Lab's existing base-resolution fallback on the headless desktop renderer.
+    if (desktop) sessionStorage.setItem('gfs-lab-fine', 'off');
+  }, info.project.name === 'desktop');
 });
 
 async function open(page, path) {
@@ -16,8 +20,7 @@ async function open(page, path) {
   const consent = page.getByRole('button', {name:'Only necessary'});
   if (await consent.isVisible()) await press(consent);
   if (path.startsWith('/showroom/')) {
-    await page.locator('#splash').evaluate(element => element.click());
-    await expect(page.locator('#splash')).toHaveClass(/\bdone\b/);
+    await expect(page.locator('#splash')).toBeHidden({timeout:30_000});
   }
 }
 
@@ -43,6 +46,7 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
     await open(page, '/showroom/#lab-' + tool);
     const canvas = page.locator('#v-lab .l3d-host canvas.l3d-cv').first();
     await expect(canvas).toBeAttached({timeout:65_000});
+    await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
     await expectVisibleCanvas(canvas);
   });
 }
@@ -61,4 +65,30 @@ test('Fence Studio launches a visible design and its full-page 3D link', async (
   await expect(page).toHaveURL(/\/x3d\/fence3d\.html\?/);
   await expect.poll(() => page.evaluate(() => window.__f3d?.fenceGroup?.children.length || 0), {timeout:40_000}).toBeGreaterThan(0);
   await expectVisibleCanvas(page.locator('#c'));
+});
+
+test('old full-page Fence Studio links still draw the saved design', async ({page}) => {
+  test.setTimeout(150_000);
+  const spec = {
+    style:'Wellington - White 6ft', h:6,
+    lines:[{x1:-4, z1:0, x2:4, z2:0, ft:8}], gates:[],
+  };
+  const design = '#' + Buffer.from(JSON.stringify(spec)).toString('base64');
+  const legacy = [
+    ['/fence3d.html', '?website=1&studio=1', '?studio=1'],
+    ['/fence3d.html', '?keep=a%2Bb&studio=1&website=1&space=x%20y', '?keep=a%2Bb&studio=1&space=x%20y'],
+  ];
+  for (const [path, search, expected] of legacy) {
+    await test.step(path + search, async () => {
+      await page.goto(path + search + design);
+      await expect(page).toHaveURL(/\/x3d\/fence3d\.html\?/);
+      await expect.poll(() => page.evaluate(() => {
+        const viewer = window.__f3d;
+        if (viewer?.fenceGroup?.children.length) return [viewer.spec.style, viewer.spec.lines[0]?.ft];
+      }), {timeout:30_000}).toEqual([spec.style, spec.lines[0].ft]);
+      await expectVisibleCanvas(page.locator('#c'));
+      const current = new URL(page.url());
+      expect([current.pathname, current.search, current.hash]).toEqual(['/x3d/fence3d.html', expected, design]);
+    });
+  }
 });
