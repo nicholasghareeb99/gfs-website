@@ -21,6 +21,9 @@ const LAYOUTS = [
   { id: 'yard', name: 'Your yard', yard: true }
 ];
 const GATES = [['none', 'No gate'], ['walk', 'Walk gate'], ['drive', 'Drive gate'], ['both', 'Walk + drive']];
+// The quote chooser and detailed form read the style from studio-style, the same way Fence Studio sends it.
+const arLabel = () => (state.styleId && D.styleById[state.styleId]?.name) || niceModel(state.model);
+const quoteLink = style => import('/assets/js/studio-quote-context.mjs').then(m => m.withStudioStyle('/quote/?from=ar', location.href, style)).catch(() => '/quote/?from=ar');
 const canAR = (() => { const a = document.createElement('a'); return !!a.relList?.supports?.('ar'); })();
 
 export function familyOfModel(n) {
@@ -292,7 +295,8 @@ function openQuickLook() {
     const p = new URLSearchParams({ allowsContentScaling: state.size === 'free' ? '1' : '0', checkoutTitle: niceModel(state.model), checkoutSubtitle: 'Ghareeb Fencing Solutions · (419) 214-2107', callToAction: 'Get a free quote' });
     a.href = ar.url + '#' + p.toString().replace(/\+/g, '%20');
     const img = document.createElement('img'); img.alt = ''; img.src = 'icon-192.png'; a.append(img);
-    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') location.href = '/quote/?from=ar&style=' + encodeURIComponent(niceModel(state.model)); });
+    const quote = quoteLink(arLabel());
+    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') quote.then(url => { location.href = url; }); });
   } else { a.href = ar.url; a.download = state.model.replace(/[<>:"/\\|?*]/g, '-').slice(0, 90) + '.usdz'; }
   a.style.display = 'none'; document.body.append(a); a.click(); qlLink = a;
 }
