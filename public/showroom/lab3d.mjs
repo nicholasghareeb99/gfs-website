@@ -1,20 +1,17 @@
 // Fence Lab 3D: the stage every 3D Lab tool draws on.
 //
-// The fences are the Executive App's own models: ./vendor/exec/ is a byte-for-byte copy of the
-// Executive App's built fence engine (see vendor/exec/SOURCE.json), so a post, rail or picket here
-// is the same size and in the same place as in the app's 3D viewer. Wood, steel, concrete, soil and
-// lawn use the app's own photoreal surfaces (real-surfaces.mjs).
-//
+// The fence engine and surfaces come from the published viewer.
 // What is in the ground is drawn as a section: the yard is cut along a straight line through the
 // post centres and we look at the cut face. Following the usual drafting rule, round and square
 // stock (posts, pipe) is drawn whole and only the soil and the concrete are cut.
 //
 // Units are feet; x runs along the fence, y is up (0 = grade), +z is toward the viewer, and the cut
 // face is the plane z = 0. Nothing is drawn until something changes (render on demand).
-import * as THREE from '/gfs/vendor/three.module.js';
-import { createFenceEngine } from './vendor/exec/fence-engine.mjs';
+import * as THREE from '/x3d/gfs/vendor/three.module.js';
+import { createFenceEngine } from '/x3d/gfs/fence-engine.mjs';
+import { withStyleFinishes } from './style-finishes.mjs';
 import { modelOverrides } from '/gfs/website-model.mjs';
-import { surfaceMaterial, textureSet, setAnisotropy } from './vendor/exec/real-surfaces.mjs';
+import { surfaceMaterial, textureSet, setAnisotropy } from '/x3d/gfs/real-surfaces.mjs';
 
 export { THREE };
 export const IN = 1 / 12;
@@ -785,7 +782,9 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
 // step it, the way a store panel goes up on a slope.
 export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level = false, gates, extra, pts } = {}) {
   const E = engine(name, specs), lib = new E.MatLib(), B = new E.FenceBuilder(lib);
-  const spec = Object.assign({}, E.parse(name) || {}, extra || {}); if (noDig != null) spec.noDig = noDig;
+  const profile = {...E.parse(name), ...extra};
+  if (noDig != null) profile.noDig = noDig;
+  const spec = withStyleFinishes(profile, name);
   const gy = grade || (() => 0);
   // pts: [[x, y], …] runs the fence through each point (a post at each), instead of x0 → x1 on the grade
   const run = { pts: pts ? pts.map(([x, y, pz]) => ({ x, y, z: pz ?? z })) : [{ x: x0, y: gy(x0), z }, { x: x1, y: gy(x1), z }], spec, h, styleName: name, racked: !level, gateOpen: 0, i: 0, ...(gates ? { gates } : {}) };

@@ -1,3 +1,4 @@
+import {saveViewerFiles} from './viewer-files.mjs';
 // GFS Showroom — app shell: data, modes, dock, offline, live catalog.
 import { $, $$, toast, vt, canVT, modal, esc, asset, pageImg, icons } from './ui.mjs';
 import { openHelp, helpOnce } from './help.mjs';
@@ -211,12 +212,12 @@ async function saveOffline(progress, { lite = false } = {}) {
   const d = app.data, urls = new Set();
   for (const p of d.pages) { urls.add(pageImg(p.n)); if (!lite) urls.add(pageImg(p.n, true)); }
   for (const s of d.styles) for (const u of app.photosFor(s.models).slice(0, lite ? 4 : 12)) urls.add(u);
-  for (const u of ['/x3d/fence3d.html', '/gfs/vendor/three.module.js', '/gfs/ar-model.mjs', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/gfs/model-review.mjs', '/gfs/fence-layers.mjs', '/gfs/vendor/usdzexporter.js', '/gfs/vendor/fflate.module.js', '/gfs/vendor/textureutils.js', '/assets/js/studio-public-catalog.mjs', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css']) urls.add(u);
+  for (const u of ['./style-finishes.mjs', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/assets/js/studio-public-catalog.mjs', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css']) urls.add(u);
   const cache = await caches.open('gfs-showroom-media-v1'), list = [...urls]; let done = 0, failed = 0;
   const worker = async () => { while (list.length) { const u = list.shift(); try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: u.includes('firebasestorage') ? 'no-cors' : u.startsWith('http') ? 'cors' : 'same-origin' }); if (r.ok || r.type === 'opaque') await cache.put(u, r); else failed++; } } catch { failed++; } progress(++done, urls.size); } };
   await Promise.all(Array.from({ length: lite ? 3 : 6 }, worker));
-  if (!lite && navigator.serviceWorker?.controller && !(await fetchLab())) failed++;
-  try { localStorage.setItem(lite ? 'gfs-showroom-offline-auto' : 'gfs-showroom-offline', lite ? String(Date.now()) : new Date().toLocaleDateString()); } catch {}
+  if (!lite && (!navigator.serviceWorker?.controller || !(await fetchLab()))) failed++;
+  try { if (!failed) localStorage.setItem(lite ? 'gfs-showroom-offline-auto' : 'gfs-showroom-offline', lite ? String(Date.now()) : new Date().toLocaleDateString()); } catch {}
   return failed === 0;
 }
 
@@ -239,11 +240,20 @@ function bindPresentExit() {
   logo.addEventListener('pointerdown', down); logo.addEventListener('pointerup', up); logo.addEventListener('pointerleave', up); logo.addEventListener('pointercancel', up);
 }
 // Everything the 3D Fence Lab needs. Fetched quietly after the app opens, so every Lab tool opens
-// fast and still works in a yard with no signal. The service worker keeps each file as it passes.
-export const LAB3D_FILES = ['lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
-  'vendor/exec/fence-engine.mjs', 'vendor/exec/real-surfaces.mjs', 'vendor/exec/fence-layers.mjs', 'vendor/exec/model-review.mjs', 'vendor/exec/studio-rendering.mjs', 'vendor/exec/audited-model-corrections.mjs', 'vendor/exec/ranch-model-contract.mjs',
-  '/gfs/vendor/three.module.js', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/gfs/audited-model-corrections.mjs', '/gfs/ranch-model-contract.mjs'];
-async function fetchLab() { let ok = true; for (const u of LAB3D_FILES) { try { const url = new URL(u, location.href).href; if (!(await caches.match(url))) { const r = await fetch(url); ok = ok && r.ok; } } catch { ok = false; } } return ok; }
+// quickly. Shared models always load from the app when a tool opens.
+export const LAB3D_FILES = ['./style-finishes.mjs', 'lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
+  '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs'];
+async function fetchLab() {
+  let ok = true;
+  for (const file of LAB3D_FILES) {
+    try {
+      const url = new URL(file, location.href);
+      if (!await caches.match(url) && !(await fetch(url)).ok) ok = false;
+    } catch { ok = false; }
+  }
+  try { await saveViewerFiles(); } catch { return false; }
+  return ok;
+}
 function warmLab() {
   if (warmLab.ran) return;
   if (!navigator.onLine || !('caches' in window) || !navigator.serviceWorker || navigator.connection?.saveData) return;

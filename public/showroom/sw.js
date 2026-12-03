@@ -2,11 +2,30 @@
    Shell: network first so updates arrive, cache as fallback for no-signal yards.
    Brochure pages, photos and fonts: cache first (they are versioned by file name).
    "Save for offline" in the app fills gfs-showroom-media-v1 ahead of time. */
-const SHELL = 'gfs-showroom-shell-v43', MEDIA = 'gfs-showroom-media-v1';
-const CORE = ['./', 'index.html', 'app.css?v=22', 'app.js?v=12', 'ui.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'ar.mjs', 'ar-export.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', '/assets/js/studio-quote-context.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
+const SHELL = 'gfs-showroom-shell-v47', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
+const CORE = ['./', 'viewer-frame.html', 'viewer-files.mjs', 'index.html', 'app.css?v=22', 'app.js?v=12', 'ui.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'ar.mjs', 'model-variants.mjs', './style-finishes.mjs', '/gfs/owner-model-corrections.mjs', 'ar-export.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', '/assets/js/studio-quote-context.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
   '/assets/fonts/archivo-latin-wght-normal.woff2', '/assets/fonts/source-sans-3-latin-wght-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-500-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
-self.addEventListener('activate', e => { e.waitUntil((async () => { for (const k of await caches.keys()) if (k.startsWith('gfs-showroom-') && ![SHELL, MEDIA, 'gfs-showroom-blueprints-v1'].includes(k)) await caches.delete(k); await self.clients.claim(); })()); });
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith('gfs-showroom-') && ![SHELL, MEDIA, VIEWER, 'gfs-showroom-blueprints-v1'].includes(key)) await caches.delete(key);
+    }
+    // Older offline downloads included the shared viewer. Keep the saved brochure and photos.
+    const media = await caches.open(MEDIA);
+    for (const request of await media.keys()) {
+      const url = new URL(request.url);
+      const path = url.pathname;
+      if (url.origin === location.origin && (path.startsWith('/x3d/') || path.startsWith('/gfs/') ||
+          path.startsWith('/showroom/vendor/exec/') || /^\/showroom\/.*\.m?js$/.test(path) || path === '/fence3d.html')) {
+        await media.delete(request);
+      }
+    }
+    await self.clients.claim();
+  })());
+});
+// Pending requests for the same static file share cache ordering.
+const viewerRefreshes = new Map();
 let slowUntil = 0;
 // waitUntil after an await can throw in some Safari versions; never let that break a response.
 const keep = (e, p) => { p.catch(() => {}); try { e.waitUntil(p.catch(() => {})); } catch {} };
@@ -15,6 +34,61 @@ self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.pathname.startsWith('/.netlify/') || url.hostname.includes('firestore') || url.hostname.includes('arcgis') || url.hostname.includes('nominatim') || url.hostname.includes('overpass')) return;
+  const scopedViewer = url.pathname.startsWith('/showroom/x3d/');
+  if (url.origin === location.origin && (scopedViewer || url.pathname.startsWith('/x3d/'))) {
+    // The same static viewer can be reused with a different design or load number.
+    const source = new URL(url);
+    if (scopedViewer) source.pathname = url.pathname.slice('/showroom'.length);
+    const key = source.origin + source.pathname;
+    const cache = caches.open(VIEWER).catch(() => null);
+    // Preserve HTTP protections and resolve scoped imports under /showroom/x3d.
+    const localResponse = response => scopedViewer
+      ? new Response(response.body, {status: response.status, headers: response.headers})
+      : response;
+    const online = fetch(source, {cache:'no-store', credentials:'omit', redirect:'error'}).catch(() => null);
+    let refresh = viewerRefreshes.get(key);
+    if (!refresh) {
+      refresh = {next:0, pending:0, authoritative:0, writes:Promise.resolve()};
+      viewerRefreshes.set(key, refresh);
+    }
+    const order = ++refresh.next;
+    refresh.pending++;
+    const updateCache = online.then(response => {
+      if (![200, 404, 410].includes(response?.status) || order < refresh.authoritative) return;
+      refresh.authoritative = order;
+      refresh.writes = refresh.writes.then(async () => {
+        if (order !== refresh.authoritative) return;
+        try {
+          const saved = await cache;
+          if (response.status === 200) await saved?.put(key, response.clone());
+          else await saved?.delete(key);
+        } catch { /* An unavailable cache must still allow an online response. */ }
+      });
+      return refresh.writes;
+    }).finally(() => {
+      if (--refresh.pending === 0) viewerRefreshes.delete(key);
+    });
+    // Finish a late refresh or authoritative removal after serving the saved page.
+    keep(e, updateCache);
+    e.respondWith((async () => {
+      let timer;
+      const timeout = new Promise(resolve => { timer = setTimeout(resolve, 3500); });
+      const first = await Promise.race([online, timeout]);
+      clearTimeout(timer);
+      if (first && first.status < 500) {
+        await updateCache;
+        return localResponse(first);
+      }
+      try {
+        const saved = await (await cache)?.match(key);
+        if (saved) return localResponse(saved);
+      } catch { /* Fall through to the network result when offline storage fails. */ }
+      const response = first === undefined ? await online : first;
+      await updateCache;
+      return response ? localResponse(response) : Response.error();
+    })());
+    return;
+  }
   if (cacheFirst.test(req.url)) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => { if ((res.ok && url.origin === location.origin) || res.type === 'opaque' || (res.ok && url.hostname === 'firebasestorage.googleapis.com')) { const copy = res.clone(); caches.open(MEDIA).then(c => c.put(req, copy)); } return res; })));
     return;
@@ -22,7 +96,7 @@ self.addEventListener('fetch', e => {
   if (url.origin !== location.origin) return;
   // Network first so updates arrive, but a weak signal can't hold the app hostage:
   // after 3.5 s with no answer, use the saved copy and let the download finish in the background.
-  const fresh = fetch(req).then(res => { if (res.ok && (url.pathname.startsWith('/showroom/') || url.pathname.startsWith('/gfs/') || url.pathname.startsWith('/x3d/'))) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)).catch(() => {}); } return res; });
+  const fresh = fetch(req).then(res => { if (res.ok && (url.pathname.startsWith('/showroom/') || url.pathname.startsWith('/gfs/'))) { const copy = res.clone(); caches.open(SHELL).then(c => c.put(req, copy)).catch(() => {}); } return res; });
   const saved = () => caches.match(req, { ignoreSearch: url.pathname.startsWith('/showroom/') });
   e.respondWith((async () => {
     try {

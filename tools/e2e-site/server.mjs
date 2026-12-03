@@ -4,6 +4,7 @@ import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
+import {viewerAlias, viewerTarget} from './viewer-rules.mjs';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const port = Number(process.env.GFS_E2E_PORT || 4178);
@@ -54,9 +55,17 @@ function readRedirects(config) {
   }).filter(Boolean);
 }
 
-export async function startServer() {
+// Read the same forced rewrites Netlify uses. In offline tests the published
+// app is represented by a local directory of its public viewer fixtures.
+async function sharedRoutes() {
+  const text = await readFile(join(DIST, '_redirects'), 'utf8');
+  return text.trim().split('\n').map(line => line.split(/\s+/));
+}
+
+export async function startServer(listenPort = port) {
   await stat(join(DIST, 'index.html'));
   const redirects = readRedirects(await readFile(join(ROOT, 'netlify.toml'), 'utf8'));
+  const viewer = await sharedRoutes();
   const cache = new Map();
   const server = createServer(async (request, response) => {
     // Only the browser's in-memory fixtures can process a lead or API request.
@@ -64,6 +73,20 @@ export async function startServer() {
     try {
       const url = new URL(request.url, BASE);
       let path = url.pathname;
+      const alias = viewerAlias(viewer, path);
+      if (alias) return response.writeHead(302, {Location: alias + url.search}).end();
+      if (path.startsWith('/x3d/')) {
+        const target = viewerTarget(viewer, path);
+        if (!target) return response.writeHead(404).end();
+        if (process.env.GFS_E2E_VIEWER_DIR) {
+          const bytes = await readFile(join(process.env.GFS_E2E_VIEWER_DIR, path.slice(5)));
+          return response.writeHead(200, {'content-type': types[extname(path)], 'cache-control':'no-cache'}).end(bytes);
+        }
+        const source = await fetch(target + url.search, {method:request.method, redirect:'error', signal:AbortSignal.timeout(15000)});
+        const headers = Object.fromEntries([...source.headers].filter(([name]) =>
+          ['content-type','cache-control','content-security-policy','x-frame-options','access-control-allow-origin'].includes(name)));
+        return response.writeHead(source.status, headers).end(Buffer.from(await source.arrayBuffer()));
+      }
       if (path.startsWith('/.netlify/functions/')) return response.writeHead(405).end();
       if (path === '/.netlify/images') {
         const source = url.searchParams.get('url');
@@ -96,7 +119,7 @@ export async function startServer() {
   });
   await new Promise((ok, fail) => {
     server.once('error', fail);
-    server.listen(port, '127.0.0.1', ok);
+    server.listen(listenPort, '127.0.0.1', ok);
   });
   return server;
 }

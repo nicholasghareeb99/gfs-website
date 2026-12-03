@@ -10,6 +10,14 @@ import { sag, gateGeom, BRACES as GBRACES, LATCH } from './gate-plan.mjs';
 import { YEARS as BUILD_YEARS } from './build-plan.mjs';
 import { flowField, streamlines, leanAt } from './wind-plan.mjs';
 import { bends } from './vinyl-plan.mjs';
+function showUnavailable(host) {
+  host.hidden = true;
+  const message = document.createElement('p');
+  message.setAttribute('role', 'status');
+  message.textContent = "3D view isn't available right now. Try again.";
+  host.before(message);
+}
+
 export { digNumbers } from './ui.mjs';
 import { visit } from './visit.mjs';
 import { helpOnce } from './help.mjs';
@@ -375,7 +383,7 @@ function wind(body) {
   if (webglOK()) {
     const host = $('.wind-3d', body); host.hidden = false; $('.lab-vis', body).hidden = true;
     import('./wind3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); cancelAnimationFrame(raf); scene = m.createWindScene(host, { specs: app.live?.specs }); body.__wind = scene; update(); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.lab-vis', body).hidden = false; scene = null; resize(); frame(); });
+      .catch(() => { if (!live) return; showUnavailable(host); $('.lab-vis', body).hidden = false; scene = null; resize(); frame(); });
   }
   return () => { live = false; cancelAnimationFrame(raf); ro.disconnect(); vis.stop(); scene?.dispose(); scene = null; };
 }
@@ -448,7 +456,7 @@ function life(body) {
   if (webglOK()) {
     const host = $('.life-3d', body); host.hidden = false;
     import('./life3d.mjs').then(x => { if (!live) return; $('.l3d-wait', host).remove(); scene = x.createLifeScene(host, { specs: app.live?.specs }); body.__life = scene; update(); })
-      .catch(() => { if (!live) return; host.hidden = true; scene = null; });
+      .catch(() => { if (!live) return; showUnavailable(host); scene = null; });
   }
   return () => { live = false; scene?.dispose(); scene = null; };
 }
@@ -540,7 +548,7 @@ function frost(body) {
   if (webglOK()) {
     const host = $('.frost-3d', body); host.hidden = false; $('.lab-vis', body).hidden = true; $('.f3d-note', body).hidden = false;
     import('./frost3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); scene = m.createFrostScene(host, { specs: app.live?.specs }); body.__frost = scene; update(); setTimeout(start, 900); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.lab-vis', body).hidden = false; $('.f3d-note', body).hidden = true; scene = null; update(); start(); });
+      .catch(() => { if (!live) return; showUnavailable(host); $('.lab-vis', body).hidden = false; $('.f3d-note', body).hidden = true; scene = null; update(); start(); });
   } else setTimeout(start, 600);
   update();
   return () => { live = false; stopPlay(); scene?.dispose(); scene = null; };
@@ -639,7 +647,7 @@ function gate(body) {
   if (webglOK()) {
     const host = $('.gate-3d', body); host.hidden = false; $('.lab-vis', body).hidden = true; $('.g3d-note', body).hidden = false;
     import('./gate3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); scene = m.createGateScene(host, { specs: app.live?.specs }); body.__gate = scene; scene.set({ w: st.w, brace: st.brace, post: st.post, y: st.y }); draw(); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.lab-vis', body).hidden = false; $('.g3d-note', body).hidden = true; scene = null; draw(); });
+      .catch(() => { if (!live) return; showUnavailable(host); $('.lab-vis', body).hidden = false; $('.g3d-note', body).hidden = true; scene = null; draw(); });
   }
   draw();
   return () => { live = false; st.playing = false; cancelAnimationFrame(raf); scene?.dispose(); scene = null; };
@@ -908,7 +916,7 @@ function build(body) {
     import('./build3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); yard3d = m.createBuildScene(host, { specs: app.live?.specs }); body.__build = yard3d; draw();
       // the years start rolling by themselves; touching the slider or the button takes over
       setTimeout(() => { if (live && !st.playing && st.years === 0 && !reduced.matches) play(); }, 1400); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.vs-grid', body).hidden = false; yard3d = null; draw(); });
+      .catch(() => { if (!live) return; showUnavailable(host); $('.vs-grid', body).hidden = false; yard3d = null; draw(); });
   }
   draw();
   return () => { live = false; st.playing = false; cancelAnimationFrame(raf); yard3d?.dispose(); yard3d = null; };
@@ -996,7 +1004,7 @@ function vinyl(body) {
   if (webglOK()) {
     const host = $('.vinyl-3d', body); host.hidden = false; $('.lab-vis', body).hidden = true;
     import('./vinyl3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); scene = m.createVinylScene(host, { specs: app.live?.specs }); body.__vinyl = scene; cancelAnimationFrame(raf); draw(); })
-      .catch(() => { if (!live) return; host.hidden = true; $('.lab-vis', body).hidden = false; scene = null; tick(); });
+      .catch(() => { if (!live) return; showUnavailable(host); $('.lab-vis', body).hidden = false; scene = null; tick(); });
   }
   tick();
   return () => { live = false; cancelAnimationFrame(raf); vis.stop(); scene?.dispose(); scene = null; };
@@ -1146,7 +1154,7 @@ function dig(body) {
       $('.l3d-wait', host).remove();
       scene = m.createDigScene(host, { len: st.len, specs: app.live?.specs }); body.__dig = scene; dur = m.DUR; paint();
       setTimeout(() => { if (live && !st.playing && st.p === 0 && !reduced.matches) play(); }, 1400);   // the install day plays by itself
-    }).catch(() => { if (!live) return; host.hidden = true; $('.vs-grid', body).hidden = false; pile.hidden = false; scene = null; paint(); });
+    }).catch(() => { if (!live) return; showUnavailable(host); $('.vs-grid', body).hidden = false; pile.hidden = false; scene = null; paint(); });
   }
   let dur = 9000;
   const play = () => {
