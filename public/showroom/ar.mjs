@@ -96,8 +96,14 @@ export async function init(a, el) {
     }
   });
   addEventListener('message', e => {
-    if (e.origin !== location.origin || e.source !== frame.contentWindow || e.data?.type !== 'GFS_F3D_READY') return;
+    if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     if (frame.contentWindow.location.search !== frame.dataset.load) return;
+    if (e.data?.type === 'GFS_F3D_PREVIEW_CHANGED') {
+      resetAR();
+      void prepareAR();
+      return;
+    }
+    if (e.data?.type !== 'GFS_F3D_READY') return;
     // Showroom supplies the model, gate and AR controls. Keep the viewer's
     // canvas, gestures and gate notice, with either viewer layout.
     const doc = frame.contentDocument;
@@ -109,6 +115,9 @@ export async function init(a, el) {
         .gfs-job-viewer .job-viewer-shell > :is(header, .job-viewer-summary, .job-viewer-footer),
         .gfs-job-viewer .job-viewer-main > :is(#rail, .job-viewer-drawer) { display: none !important; }
         .gfs-job-viewer .job-viewer-shell { grid-template-rows: minmax(0, 1fr); }
+        .gfs-job-viewer .job-viewer-shell:has(#splitRailPreview:not([hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+        .gfs-job-viewer .job-viewer-shell > .job-viewer-summary:has(#splitRailPreview:not([hidden])) { display: flex !important; }
+        .gfs-job-viewer .job-viewer-summary > #hud { display: none !important; }
         .gfs-job-viewer .job-viewer-main { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
         .gfs-job-viewer .job-viewer-stage { border-radius: 0; }
       `;
