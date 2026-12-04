@@ -4,7 +4,7 @@ import {showroomViewerPath} from './viewer-files.mjs';
 // exact model at 1:1 scale to USDZ and hands it to Apple's AR Quick Look.
 import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
-import {colorLabel, colorOf, finishSwatch, heightOptions, modelVariants} from './model-variants.mjs';
+import {colorLabel, colorOf, finishSwatch, heightOptions, modelVariants, splitRailModelGroups} from './model-variants.mjs';
 
 let app, root, D, frame, state = { model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', direction: 'as-shown', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
 // In the preview and in AR, gates can stay shut, stand open, or swing open and shut on a loop.
@@ -337,16 +337,25 @@ function picker() {
       <div class="chips">${['all', ...fams.map(f => f.id)].map(f => `<button class="chip" data-f="${f}" aria-pressed="${f === 'all'}">${f === 'all' ? 'All' : esc(D.familyById[f].name)}</button>`).join('')}</div></div>
     <div class="list"></div></div>`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('on'));
-  let f = 'all'; const input = $('input', el), list = $('.list', el);
+  let f = 'all', resolveSupplier; const input = $('input', el), list = $('.list', el);
   const draw = () => {
     const q = input.value.toLowerCase().split(/\s+/).filter(Boolean);
-    const rows = names.filter(n => (f === 'all' || familyOfModel(n) === f) && q.every(w => (n + " " + niceModel(n)).toLowerCase().includes(w)));
+    const rows = names.filter(n => (f === 'all' || familyOfModel(n) === f) && q.every(w => (n + " " + niceModel(n) + " " + (resolveSupplier?.(n)?.label ?? "")).toLowerCase().includes(w)));
     list.innerHTML = fams.filter(x => f === 'all' || x.id === f).map(x => {
       const r = rows.filter(n => familyOfModel(n) === x.id); if (!r.length) return '';
-      return `<div class="grp">${esc(x.name.toUpperCase())} · ${r.length}</div>` + r.map(n => `<button class="item${n === state.model ? ' on' : ''}" data-n="${esc(n)}"><i class="dot" style="background:${dotOf(n)}"></i>${esc(niceModel(n))}<small>${heightsOf(n).join(' / ')} FT</small></button>`).join('');
+      const groups = x.id === 'split-rail' ? splitRailModelGroups(r, resolveSupplier) : [[x.name, r]];
+      return Array.from(groups, ([heading, models]) =>
+        `<div class="grp">${esc(heading.toUpperCase())} · ${models.length}</div>` + models.map(n =>
+          `<button class="item${n === state.model ? ' on' : ''}" data-n="${esc(n)}"><i class="dot" style="background:${dotOf(n)}"></i>${esc(niceModel(n))}<small>${heightsOf(n).join(' / ')} FT</small></button>`
+        ).join('')).join('');
     }).join('') || '<div class="empty">No models match.</div>';
   };
   draw();
+  import('/x3d/gfs/ranch-model-contract.mjs').then(module => {
+    if (typeof module.resolveSplitRailSupplier !== 'function' || !el.isConnected) return;
+    resolveSupplier = module.resolveSplitRailSupplier;
+    draw();
+  }).catch(() => {}); // The picker can use its saved catalog while offline.
   const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 400); };
   el.onclick = e => {
     if (e.target === el || e.target.closest('[data-x]')) return close();
