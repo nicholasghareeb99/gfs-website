@@ -165,13 +165,13 @@ export const STYLES = [
     photoTags: [], pages: [60], keywords: 'pet panel dog puppy small gap' },
 
   // ── Split rail ─────────────────────────────────────────────────
-  { id: 'split-cedar', family: 'split-rail', name: 'Cedar Split Rail', line: 'Round Northern White Cedar from Michigan mills. The lighter look.',
+  { id: 'split-cedar', family: 'split-rail', name: 'Andon Cedar Split Rail (half-round)', line: 'Peeled Northern White Cedar posts and half-round field rails.',
     privacy: 'Open', heights: [3, 4], specs: [['Wood', 'Northern White Cedar, round posts'], ...SPLIT],
-    models: ['4’ cedar split rail', "3' cedar split rail", 'split rail'],
+    models: ['4’ cedar split rail', "3' cedar split rail"],
     photoTags: [['split-rail', 'Open rail'], ['split-rail', 'Walk gate'], ['split-rail', 'Double gate']], pages: [63, 64, 65, 67], keywords: 'split rail cedar round rustic farm' },
-  { id: 'split-pt', family: 'split-rail', name: 'Pressure-Treated Split Rail', line: 'Sawn PT rails. The darker look.',
+  { id: 'split-pt', family: 'split-rail', name: 'Menards West Virginia CedarTone Split Rail (square-cut)', line: 'Sawn pressure-treated rails in a warm CedarTone finish.',
     privacy: 'Open', heights: [3, 4], specs: [['Posts', 'Rectangular line posts; square at corners, ends and gates'], ...SPLIT.slice(1)],
-    models: ["4' P/T Split Rail", "3' P/T Split Rail"],
+    models: ["4' P/T Split Rail", "3' P/T Split Rail", 'split rail'],
     photoTags: [['split-rail', 'Open rail'], ['split-rail', 'Walk gate']], pages: [64, 65, 67], keywords: 'split rail pressure treated pt sawn' },
   { id: 'split-wire', family: 'split-rail', name: 'Split Rail with Pet Wire', line: 'Keeps the dog in. Still looks like split rail from the street.',
     privacy: 'Open', heights: [3, 4], specs: [['Wire', '2" × 4" welded, on the yard side'], ['Diggers', 'Ask for a bottom board'], ...SPLIT.slice(0, 2), SPLIT[3]],

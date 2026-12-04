@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { splitRailModelGroups } from '../public/showroom/model-variants.mjs';
 const d = JSON.parse(readFileSync('public/showroom/data.json', 'utf8'));
 const has = p => existsSync('public/' + p.replace(/^\//, ''));
 test('92 brochure pages with low and high-res images', () => {
@@ -23,6 +24,20 @@ test('styles use known families, pages and 3D models', () => {
     for (const m of s.models) assert.ok(d.models.includes(m), `${s.id}: ${m}`);
   }
 });
+test('split rail cards and picker keep the two supplier groups and the original model keys', () => {
+  const andon = d.styles.find(style => style.id === 'split-cedar');
+  const menards = d.styles.find(style => style.id === 'split-pt');
+  assert.match(andon.name, /^Andon Cedar Split Rail/);
+  assert.match(menards.name, /^Menards West Virginia CedarTone Split Rail/);
+  assert.ok(menards.models.includes('split rail'));
+  assert.ok(!andon.models.includes('split rail'));
+  const models = [...andon.models, ...menards.models];
+  const catalog = new Map([andon, menards].flatMap(({name, models}) => models.map(model => [model, {label: name}])));
+  assert.deepEqual([...splitRailModelGroups(models, name => catalog.get(name))],
+    [[andon.name, andon.models], [menards.name, menards.models]]);
+  assert.deepEqual([...splitRailModelGroups(models)], [['Split Rail', models]]);
+});
+
 test('no prices in showroom data', () => { assert.doesNotMatch(readFileSync('public/showroom/data.json', 'utf8'), /"(price|rate|perFoot|cost)[A-Za-z]*"\s*:/i); });
 test('blueprint dimensions print in feet and inches to the eighth', async () => {
   globalThis.window ??= {};

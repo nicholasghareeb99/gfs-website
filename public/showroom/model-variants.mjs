@@ -65,3 +65,14 @@ export function modelVariants(names, model, height, specs = {}) {
   }
   return {colors: [...colors.values()], heights: [...heights.values()].sort((a, b) => a.height - b.height)};
 }
+
+export function splitRailModelGroups(names, resolveSupplier) {
+  const groups = new Map();
+  for (const name of names) {
+    const label = resolveSupplier?.(name)?.label ?? 'Split Rail';
+    const rows = groups.get(label) ?? [];
+    rows.push(name);
+    groups.set(label, rows);
+  }
+  return groups;
+}
