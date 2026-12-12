@@ -13,12 +13,14 @@ function showUnavailable(host) {
   const message = document.createElement('p');
   message.setAttribute('role', 'status');
   message.textContent = "3D view isn't available right now. Try again.";
-  host.before(message);
+  const panel = host.closest('.lab-live')?.querySelector('.lab-panel');
+  if (panel) panel.prepend(message);
+  else host.before(message);
 }
 
 export { digNumbers } from './ui.mjs';
 import { visit } from './visit.mjs';
-import { helpOnce } from './help.mjs';
+import { HELP } from './help.mjs';
 
 let app, root, D, current = null, stop = null;
 
@@ -67,20 +69,20 @@ export async function init(a, el) {
     <div class="lab">
       <header class="lab-head">
         <div class="lab-nav" hidden>
-          <button class="btn sm" data-nav="home">${icons.grid}<span>All tools</span></button>
+          <button class="btn sm" data-nav="home" aria-label="All tools">${icons.grid}<span>All tools</span></button>
           <div class="grow"></div>
           <button class="iconbtn sm" data-nav="-1" aria-label="Previous tool">${icons.back}</button>
           <span class="mono lab-count"></span>
           <button class="iconbtn sm" data-nav="1" aria-label="Next tool">${icons.next}</button>
         </div>
         <div class="eyebrow">FENCE LAB<span class="lab-eb-more"> · POSTS, PANELS AND GATES</span></div>
-        <h2 id="labTitle"></h2><p id="labLine"></p>
+        <h2 id="labTitle" aria-live="polite"></h2><p id="labLine"></p>
       </header>
       <details class="lab-how" hidden><summary>${icons.help}<span>How to use</span><small></small></summary><ul class="hs-list"></ul></details>
       <div class="lab-body"></div>
       <footer class="lab-foot" hidden>
         <div class="lab-take"><div class="lab-label">Why it matters</div><p></p></div>
-        <div class="lab-next"><button class="btn sm" data-nav="home">${icons.grid}<span>All tools</span></button><button class="btn primary" data-nav="1"></button></div>
+        <div class="lab-next"><button class="btn sm" data-nav="home" aria-label="All tools">${icons.grid}<span>All tools</span></button><button class="btn primary" data-nav="1"></button></div>
       </footer>
     </div>`;
   root.addEventListener('click', e => {
@@ -100,18 +102,29 @@ export function show(opts = {}) {
   // get the 3D engine loading while the customer is still choosing a tool
   if (!show.warmed && webglOK()) { show.warmed = true; setTimeout(() => import('./lab3d.mjs').catch(() => {}), 400); }
 }
-export function hide() { visible = false; stop?.(); stop = null; }
+function stopTool() {
+  // A failed scene cleanup must not strand the visitor on a broken tool.
+  const dispose = stop;
+  stop = null;
+  try { dispose?.(); } catch (error) { console.warn('Fence Lab cleanup failed', error); }
+}
+export function hide() { visible = false; stopTool(); }
 export const where = () => ({ opts: { tool: current || 'home' }, label: current && current !== 'home' ? `Fence Lab · ${TOOLS.find(x => x.id === current).name}` : 'Fence Lab', short: current && current !== 'home' ? TOOLS.find(x => x.id === current).name : 'Lab' });
-export const help = () => { const t = TOOLS.find(x => x.id === current); return t ? { key: 'lab-' + t.id, extra: { title: t.name, steps: t.how, note: 'Tap <b>All tools</b> to see the other tools, or ‹ › to go to the next one.' } } : { key: 'lab' }; };
+export const help = () => { const t = TOOLS.find(x => x.id === current); return t ? { key: 'lab-' + t.id, extra: { title: t.name, steps: t.how, note: 'Tap <b>All tools</b> to see the other tools, or ‹ › to go to the next one.' } } : { key: 'lab-home', extra: HELP.lab }; };
 
 const RENDER = { dig, build, grade: gradeTool, vinyl, wind, life, frost, gate };
 function select(id, force) {
   if (id !== 'home' && !RENDER[id]) id = 'home';
   if (id === current && !force && (stop || id === 'home')) return;
-  stop?.(); stop = null; current = id;
+  stopTool(); current = id;
   // Each tool gets a brand-new container: tools hang their tap handlers on it, and reusing one
   // let handlers from tools seen earlier keep firing (wrong redraws, errors, memory growth).
-  const old = $('.lab-body', root), body = old.cloneNode(false); old.replaceWith(body);
+  // Keep the shared instructions and footer when discarding the previous tool.
+  const lab = $('.lab', root);
+  lab.append($('.lab-how', lab), $('.lab-foot', lab));
+  const old = $('.lab-body', root), body = document.createElement('div');
+  body.className = 'lab-body';
+  old.replaceWith(body);
   const home = id === 'home', t = TOOLS.find(x => x.id === id), i = TOOLS.indexOf(t);
   $('.lab-nav', root).hidden = home; $('.lab-foot', root).hidden = home; $('.lab-how', root).hidden = home;
   $('#labTitle', root).textContent = home ? 'Fence Lab' : t.name;
@@ -120,37 +133,39 @@ function select(id, force) {
     $('.lab-count', root).textContent = `${i + 1} / ${TOOLS.length}`;
     const how = $('.lab-how', root);
     $('ul', how).innerHTML = t.how.map(([g, s]) => `<li>${gesture(g)}<p>${s}</p></li>`).join('');
-    $('summary span', how).innerHTML = `<b>How to use:</b> ${t.how[0][1].replace(/<[^>]+>/g, '')}`;
     $('summary small', how).textContent = `${t.how.length} steps`;
-    // open the first time each tool is used on this device, folded after that
-    // Folded so the picture is the first thing you see; the first step shows in the bar.
-    const open = false;
-    how.open = open;
+    how.open = false;
     $('.lab-take p', root).textContent = t.take;
     const nx = TOOLS[(i + 1) % TOOLS.length];
     $('.lab-next [data-nav="1"]', root).innerHTML = `<span>Next: ${esc(nx.name)}</span>${icons.next}`;
   }
-  body.classList.remove('in'); void body.offsetWidth;
-  $('.lab', root).classList.toggle('tool', !home);
-  if (home) { body.innerHTML = homeHTML(); if (visible) helpOnce('lab'); }
+  lab.classList.toggle('tool', !home);
+  if (home) body.innerHTML = homeHTML();
   else { stop = RENDER[id](body) || null; liveWrap(body); if (!fromLink) visit.addLab(id); } // tools opened go in the picks summary and the share link
-  body.classList.add('in');
   root.scrollTo?.({ top: 0 }); $('.lab', root).scrollTop = 0;
   if (app.mode === 'lab') { const h = '#lab' + (home ? '' : '-' + id); if (location.hash !== h) history.replaceState(null, '', h); }
 }
-// The picture and everything that changes it (sliders, choices, the numbers that come out) go in one
-// block. On a phone the picture stays in view at the top of that block while its controls scroll
-// under it, so a choice and what it does are on screen together. Lists, charts and the math follow.
+// Keep the stage mounted while the controls, explanation and sources scroll together.
 function liveWrap(body) {
-  const kids = [...body.children], at = kids.findIndex(k => k.matches('.l3d-host'));
-  if (at < 0) return;
-  let end = at;
-  kids.forEach((k, i) => { if (i > at && k.matches('.lab-ctl, .lab-grid, .vs-grid') && !k.matches('.lab-card')) end = i; });
-  const live = document.createElement('div'); live.className = 'lab-live';
-  kids[at].before(live); live.append(...kids.slice(at, end + 1));
-  // what the tool is there to say, right under the picture and its controls, not at the foot of the page
-  const t = TOOLS.find(x => x.id === current);
-  if (t) { const pt = document.createElement('p'); pt.className = 'lab-point'; pt.innerHTML = `<b>Why it matters</b>${esc(t.take)}`; live.after(pt); }
+  const tool = TOOLS.find(t => t.id === current);
+  const host = $('.l3d-host', body);
+  if (!host) return;
+  const figure = document.createElement('div'), panel = document.createElement('div');
+  figure.className = 'lab-figure';
+  panel.className = 'lab-panel';
+  panel.tabIndex = 0;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', tool.name + ' controls and results');
+  figure.append(host);
+  panel.append(...body.children);
+  const last = [...panel.children].filter(k => k.matches('.lab-ctl, .lab-grid, .vs-grid')).at(-1);
+  const point = document.createElement('p');
+  point.className = 'lab-point';
+  point.innerHTML = `<b>Why it matters</b>${esc(tool.take)}`;
+  (last || panel.lastElementChild).after($('.lab-how', root), point);
+  panel.append($('.lab-foot', root));
+  body.classList.add('lab-live');
+  body.append(figure, panel);
 }
 function homeHTML() {
   const tile = (t, i) => `<button class="lab-card lab-tile${t.more ? ' more' : ''}" data-tool="${t.id}">
@@ -164,7 +179,7 @@ function homeHTML() {
 // ── shared bits ───────────────────────────────────────────────────
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const seg = (name, opts, val) => `<div class="seg" data-name="${name}">${opts.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(v) === String(val)}">${esc(l)}</button>`).join('')}</div>`;
-const slider = (name, label, min, max, step, val, unit = '') => `<label class="lab-slider"><span>${esc(label)} <b class="mono" data-out="${name}">${val}${unit}</b></span><input type="range" name="${name}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
+const slider = (name, label, min, max, step, val, unit = '') => `<label class="lab-slider"><span>${esc(label)} <b class="mono" data-out="${name}">${val}${unit}</b></span><input type="range" aria-label="${esc(label)}" name="${name}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
 function bindSeg(el, fn) { el.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; const s = b.closest('.seg'); for (const x of s.children) x.setAttribute('aria-pressed', String(x === b)); fn(s.dataset.name, b.dataset.v); }); }
 const math = (html) => `<details class="lab-math"><summary>${icons.spark}<span>Show the math and the sources</span></summary><div class="lab-math-b">${html}</div></details>`;
 // Canvas that follows its box size and device pixel ratio.
@@ -990,8 +1005,15 @@ function vinyl(body) {
 // Grade Lab lives in its own file; it loads the first time it's opened.
 function gradeTool(body) {
   let stopFn = null, gone = false;
-  body.innerHTML = '<div class="lab-vis" style="min-height:320px;display:grid;place-items:center;color:var(--dim)">Loading Grade Lab…</div>';
-  import('./gradelab.mjs').then(m => { if (gone || current !== 'grade') return; body.innerHTML = ''; stopFn = m.grade(body, { seg, bindSeg, math, fmt, specs: app.live?.specs }); liveWrap(body); });
+  body.innerHTML = '<div class="lab-loading" role="status">Loading Grade Lab…</div>';
+  import('./gradelab.mjs').then(m => {
+    if (gone || current !== 'grade') return;
+    body.replaceChildren();
+    stopFn = m.grade(body, { seg, bindSeg, math, fmt, specs: app.live?.specs });
+    liveWrap(body);
+  }).catch(() => {
+    if (!gone) body.innerHTML = '<p role="status">Grade Lab could not load. Tap All tools and try again.</p>';
+  });
   return () => { gone = true; stopFn?.(); };
 }
 
