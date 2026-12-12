@@ -21,7 +21,7 @@ const LAYOUTS = [
   { id: 'yard', name: 'Your yard', yard: true }
 ];
 const GATES = [['none', 'No gate'], ['walk', 'Walk gate'], ['drive', 'Drive gate'], ['both', 'Walk + drive']];
-const canAR = (() => { const a = document.createElement('a'); return !!a.relList?.supports?.('ar'); })();
+export const canAR = (() => { const a = document.createElement('a'); return !!a.relList?.supports?.('ar'); })();
 
 export function familyOfModel(n) {
   if (/chain/i.test(n)) return 'chainlink';

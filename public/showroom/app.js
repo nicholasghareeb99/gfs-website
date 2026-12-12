@@ -7,7 +7,7 @@ const VERSION = 'showroom-1.7 (2026-11-27)';
 // Start downloading the brochure page that will open, while the rest of the app is still loading.
 try { const h = location.hash.match(/^#brochure-(\d+)/), other = /^#(styles|ar|permits|lab)/.test(location.hash); if (!other) new Image().src = pageImg(Math.max(1, +(h?.[1] || localStorage.getItem('gfs-showroom-page') || 1))); } catch {}
 const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';
-import { bookLayout } from './book-layout.mjs';
+import { bookLayout, landingMode, layoutWatcher } from './book-layout.mjs';
 
 const segments = matchMedia('(horizontal-viewport-segments: 2)');
 const touchOnly = matchMedia('(pointer: coarse) and (hover: none)');
@@ -15,6 +15,12 @@ function isBook() {
   const panes = window.viewport?.segments || window.visualViewport?.segments || window.getWindowSegments?.();
   const horizontal = panes?.length === 2 && (panes[0].left ?? panes[0].x) !== (panes[1].left ?? panes[1].x);
   return bookLayout(innerWidth, innerHeight, segments.matches || horizontal, touchOnly.matches);
+}
+let bookTool = false;
+function applyLayout(mode) {
+  const splitTool = bookTool && isBook();
+  document.body.classList.toggle('book-tool', splitTool);
+  document.body.classList.toggle('open-book', mode === 'book' || splitTool);
 }
 const modes = {};
 const loaders = {
@@ -166,7 +172,8 @@ app.go = async function go(mode, opts = {}) {
   const swap = () => {
     if (seq !== goSeq) return; // a newer tap already decided where we're going
     const was = app.mode;
-    document.body.classList.toggle('open-book', mode === 'book');
+    if (was !== mode) bookTool = was === 'book' && (mode === 'lab' || mode === 'permits');
+    applyLayout(mode);
     for (const v of $$('.view')) v.classList.toggle('on', v.id === 'v-' + view);
     document.body.classList.remove('chrome-hidden');
     app.mode = mode;
@@ -334,18 +341,20 @@ async function boot() {
   const m = (location.hash.match(/^#(brochure|styles|ar|permits|lab)(?:-(\d+|[a-z]+))?/) || []);
   let start = m[1]; try { start ||= localStorage.getItem('gfs-showroom-mode'); } catch {}
   setBar(.7);
-  function syncLayout() {
+  const syncLayout = layoutWatcher(() => {
     const mode = app.mode;
-    if (!mode || (mode === 'book') === isBook()) return;
-    if (!['book', 'styles', 'brochure'].includes(mode)) return;
-    const { style, page } = modes[mode].where().opts;
-    app.go('styles', { style: style || app.data.styles.find(s => s.pages.includes(page))?.id, via: 'pop' });
-  }
+    if (bookTool) {
+      applyLayout(mode);
+      moveGlow($(`.dock button[data-mode="${mode}"]`));
+      return;
+    }
+    if ((mode !== 'book' && mode !== 'styles') || (mode === 'book') === isBook()) return;
+    app.go('styles', { style: modes[mode].where().opts.style, via: 'pop' });
+  });
   addEventListener('resize', syncLayout);
   segments.addEventListener('change', syncLayout);
   touchOnly.addEventListener('change', syncLayout);
-  if (isBook() && (!m[1] || (m[1] === 'brochure' && !m[2])) && !location.hash.startsWith('#visit=')) start = 'styles';
-  await app.go(start || 'brochure', hashOpts(m));
+  await app.go(landingMode(start, isBook(), location.hash.startsWith('#visit=')), hashOpts(m));
   setBar(1);
   const wait = Math.max(0, 1900 - (performance.now() - t0));
   setTimeout(() => $('#splash').classList.add('done'), wait);
