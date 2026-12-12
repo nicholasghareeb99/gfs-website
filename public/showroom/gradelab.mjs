@@ -16,10 +16,12 @@ const PRESETS = {
 
 export function grade(body, kit) {
   const { seg, bindSeg, math, fmt } = kit;
+  // Both scenes use driven posts. The shared renderer expects a dirt profile,
+  // which stays at zero because there are no post holes to rake out.
   const st = { yard: 'slope', style: 'wood', kick: false, mode: 'ground', ground: new Float32Array(NS), dirt: new Float32Array(NS), offs: new Float32Array(N + 1) };
   const hist = [];
-  const snap = () => { hist.push({ yard: st.yard, kick: st.kick, style: st.style, g: st.ground.slice(), d: st.dirt.slice(), o: st.offs.slice() }); if (hist.length > 60) hist.shift(); };
-  const preset = id => { st.yard = id; st.kick = false; for (let j = 0; j < NS; j++) st.ground[j] = PRESETS[id](j * STEP); st.dirt.fill(0); st.offs.fill(0); };
+  const snap = () => { hist.push({ yard: st.yard, kick: st.kick, style: st.style, g: st.ground.slice(), o: st.offs.slice() }); if (hist.length > 60) hist.shift(); };
+  const preset = id => { st.yard = id; st.kick = false; for (let j = 0; j < NS; j++) st.ground[j] = PRESETS[id](j * STEP); st.offs.fill(0); };
   preset('slope');
 
   body.innerHTML = `
@@ -37,17 +39,21 @@ export function grade(body, kit) {
       .grade-3d .gl-handle>span {min-height:44px;min-width:44px;display:grid;place-content:center}
       .lab-live .grade-3d .l3d-tag {font:600 13px/1.2 var(--font);text-transform:none;letter-spacing:0;background:#0c1b2bde;color:white}
       .lab-live .grade-3d .l3d-status {font-size:14px;text-align:center;background:#0c1b2bde}
-      @media(min-width:760px){
-        .lab-live:has(.gl-tools) {grid-template-columns:minmax(0,1fr) clamp(334px,35vw,400px);align-items:start}
-        .lab-live>.grade-3d:not([hidden]),.lab-live:has(.gl-tools)>.gl-stage {position:sticky;top:calc(var(--top) + var(--sat));--l3d-fit:1}
+      /* Only the original wrapper puts controls directly beside the drawing.
+         In the book this container may be just one page wide. The panel layout
+         owns both columns and the scroll height when it is present. */
+      .lab-body:has(> .lab-live > .gl-tools) {container:grade-body / inline-size}
+      @container grade-body (min-width:720px){
+        .lab-live:has(> .gl-tools) {grid-template-columns:minmax(0,1fr) clamp(334px,38cqi,400px);align-items:start}
+        .lab-live>.grade-3d:not([hidden]),.lab-live:has(> .gl-tools)>.gl-stage {position:sticky;top:calc(var(--top) + var(--sat));--l3d-fit:1}
         .lab-live>.grade-3d:not([hidden]) {height:min(64svh,540px)}
       }
       @media(min-width:760px) and (max-height:700px){
-        .lab.tool:has(.gl-tools) .lab-how {order:3}
-        .lab.tool:has(.gl-tools) .lab-head {display:flex;align-items:center;gap:12px}
-        .lab.tool:has(.gl-tools) .lab-head :is(.eyebrow,#labLine) {display:none}
-        .lab.tool:has(.gl-tools) .lab-head h2 {font-size:24px}
-        .lab.tool:has(.gl-tools) .lab-nav {flex:1}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-how {order:3}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head {display:flex;align-items:center;gap:12px}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head :is(.eyebrow,#labLine) {display:none}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head h2 {font-size:24px}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-nav {flex:1}
       }
     </style>
     <div class="grade-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the yard in 3D…</div></div>
@@ -63,7 +69,7 @@ export function grade(body, kit) {
       <div class="gl-row">
         <p id="glSay" role="status"></p>
         <div class="gl-acts">
-          <button class="btn primary" data-a="gfs">Smooth &amp; rake</button>
+          <button class="btn primary" data-a="gfs">Smooth the top</button>
           <button class="btn" data-a="kick" id="glKick">Add kickboard</button>
           <button class="btn ghost" data-a="undo">Undo</button>
           <button class="btn ghost" data-a="reset">Start over</button>
@@ -71,15 +77,12 @@ export function grade(body, kit) {
       </div>
       <details class="gl-more"><summary>Adjust the fence or ground</summary>
         <div class="gl-more-b">
-          <div class="gl-row"><div class="lab-label">Drag to adjust</div>${seg('mode', [['ground', 'Yard'], ['posts', 'Fence height'], ['dirt', 'Dirt']], st.mode)}</div>
+          <div class="gl-row"><div class="lab-label">Drag to adjust</div>${seg('mode', [['ground', 'Yard'], ['posts', 'Fence height']], st.mode)}</div>
           <div class="gl-row"><div class="lab-label">Fence</div>${seg('style', [['wood', 'Wood privacy'], ['vinyl', 'Vinyl privacy']], st.style)}</div>
-          <div class="gl-acts">
-            <button class="btn sm" data-a="smooth">Smooth the top</button>
-            <button class="btn sm" data-a="fill">Rake in dirt</button>
-          </div>
-          <p class="gl-hint">A kickboard is a pressure-treated 2×6 along the bottom of a wood fence. A dip can still leave space below it.</p>
+          <p class="gl-hint">We set a pressure-treated 2×6 kickboard at ground level or a little above it. A dip can still leave a gap.</p>
         </div>
       </details>
+      <p class="gl-hint"><b>No-dig</b> leaves no dirt to rake. Both fences here use driven posts. <b>When we dig post holes,</b> we always rake the dirt out.</p>
       <div class="readouts gl-read">
         <div><b class="mono" id="glOver"></b><small>with a gap over 4 in</small></div>
         <div><b class="mono" id="glBur"></b><small>with over 1 in buried</small></div>
@@ -91,7 +94,7 @@ export function grade(body, kit) {
       <p><b>Try Low spot.</b> The fence runs straight between posts. When the ground dips, the gap gets bigger. Smoothing the top can open it up even more. A pressure-treated 2×6 kickboard covers part of that space. We check what’s left on site.</p>
       <p><b>Wood privacy in clay.</b> We butt the dog-ear pickets tight and use three rails on a 6 ft fence. The galvanized steel posts are 8 ft long and 2⅜ in across the outside. We drive them 4 ft into the clay, 8 ft apart.</p>
       <p><b>How the drawing works.</b> We start the wood pickets 2½ in above grade at the posts and the vinyl 2 in up. The kickboard is 5½ in tall. We check gaps every 3 in between posts. Orange marks gaps over 1 in and red marks gaps over 4 in.</p>
-      <p>Smoothing adjusts the fence height at the posts. Raking shows how much dirt it would take to meet the bottom. A deep hole may need more work than that.</p>`)}`;
+      <p>Smoothing adjusts the fence height at the posts. It doesn’t change the ground. Grading costs extra. We only do it if you ask.</p>`)}`;
 
   const cv = $('.gl-cv', body); let g = cv.getContext('2d');
   let W = 0, H = 0, k = 1, sx = 1, sy = 1, ox = 0, oy = 0;
@@ -99,7 +102,6 @@ export function grade(body, kit) {
   const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const pebbles = Array.from({ length: 260 }, () => ({ x: rnd() * (L + 8) - 4, d: rnd() * 3.4 + .15, r: rnd() * 1.6 + .6, c: rnd() }));
   const blades = Array.from({ length: 700 }, () => ({ x: rnd() * (L + 8) - 4, h: 3 + rnd() * 6, lean: (rnd() - .5) * 3, c: rnd() }));
-  const clods = Array.from({ length: 180 }, () => ({ x: rnd() * L, f: rnd(), r: 1 + rnd() * 2 }));
   const grain = Array.from({ length: 64 }, () => rnd());
 
   const fit = () => {
@@ -114,12 +116,29 @@ export function grade(body, kit) {
   };
   const X = x => ox + x * sx, Y = y => oy - y * sy, FX = px => (px - ox) / sx, FY = py => (oy - py) / sy;
   const at = (arr, x) => { const f = clamp(x / STEP, 0, NS - 1), i = Math.floor(f), t = f - i; return i >= NS - 1 ? arr[NS - 1] : arr[i] * (1 - t) + arr[i + 1] * t; };
-  const surf = x => at(st.ground, x) + at(st.dirt, x);
-  const base = i => at(st.ground, i * SEC) + st.offs[i];
+  const surf = x => at(st.ground, x);
+  // Fit straight boards over high spots without changing the yard or the
+  // user's offsets. Removing the kickboard restores the previous line.
+  const lift = new Float32Array(N + 1);
+  const base = i => surf(i * SEC) + st.offs[i] + lift[i];
+  function fitKickboard() {
+    lift.fill(0);
+    if (!st.kick) return;
+    for (let i = 0; i <= N; i++) lift[i] = Math.max(0, -st.offs[i]);
+    for (let i = 0; i < N; i++) {
+      let rise = 0;
+      for (let x = i * SEC; x <= (i + 1) * SEC; x += STEP) {
+        rise = Math.max(rise, surf(x) - lineAt(x));
+      }
+      lift[i] += rise;
+      lift[i + 1] += rise;
+    }
+  }
   const lineAt = x => { const i = clamp(Math.floor(x / SEC), 0, N - 1), t = (x - i * SEC) / SEC; return base(i) * (1 - t) + base(i + 1) * t; };
   const bottomAt = x => lineAt(x) + (st.kick && st.style === 'wood' ? 0 : CLEAR[st.style]);
 
   function metrics() {
+    fitKickboard();
     let maxAt = L / 2 - 2, maxGap = Math.max(0, bottomAt(maxAt) - surf(maxAt)), over = 0, bur = 0;
     for (let x = STEP; x < L; x += STEP) {
       const pi = Math.round(x / SEC); if (Math.abs(x - pi * SEC) < .3) continue; // skip the post itself
@@ -172,15 +191,9 @@ export function grade(body, kit) {
     g.save(); g.clip();
     for (const p of pebbles) { const y = at(st.ground, clamp(p.x, 0, L)) - p.d; g.fillStyle = p.c > .6 ? 'rgba(160,140,115,.55)' : p.c > .3 ? 'rgba(40,28,18,.55)' : 'rgba(120,96,70,.5)'; g.beginPath(); g.ellipse(X(p.x), Y(y), p.r * 1.3, p.r, p.c * 3, 0, 7); g.fill(); }
     g.restore();
-    // raked dirt berm with clods
-    let anyDirt = false;
-    g.beginPath(); for (let j = 0; j < NS; j++) { const x = j * STEP, y = st.ground[j] + st.dirt[j]; j ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); if (st.dirt[j] > .01) anyDirt = true; }
-    for (let j = NS - 1; j >= 0; j--) g.lineTo(X(j * STEP), Y(st.ground[j])); g.closePath();
-    if (anyDirt) { const dg = g.createLinearGradient(0, Y(1), 0, Y(-1)); dg.addColorStop(0, '#8a6644'); dg.addColorStop(1, '#5d432c'); g.fillStyle = dg; g.fill();
-      for (const c of clods) { const d = at(st.dirt, c.x); if (d < .03) continue; g.fillStyle = c.f > .5 ? '#7a5a3c' : '#9b7550'; g.beginPath(); g.arc(X(c.x), Y(at(st.ground, c.x) + d * (.4 + .6 * c.f)), c.r, 0, 7); g.fill(); } }
-    // lawn edge and grass blades (not on raked dirt)
+    // lawn edge and grass blades
     g.strokeStyle = '#3f6b33'; g.lineWidth = 3; g.beginPath(); for (let px = 0; px <= W; px += 2) { const x = FX(px); const y = Y(clamp(x, 0, L) === x ? surf(x) : surf(clamp(x, 0, L))); px ? g.lineTo(px, y) : g.moveTo(px, y); } g.stroke();
-    for (const b of blades) { const x = b.x; if (x >= 0 && x <= L && at(st.dirt, x) > .05) continue; const y = Y(surf(clamp(x, 0, L))); g.strokeStyle = b.c > .5 ? '#4f8a3c' : '#3b6d2e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(X(x), y + 1); g.quadraticCurveTo(X(x) + b.lean * .5, y - b.h * .6, X(x) + b.lean, y - b.h); g.stroke(); }
+    for (const b of blades) { const x = b.x; const y = Y(surf(clamp(x, 0, L))); g.strokeStyle = b.c > .5 ? '#4f8a3c' : '#3b6d2e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(X(x), y + 1); g.quadraticCurveTo(X(x) + b.lean * .5, y - b.h * .6, X(x) + b.lean, y - b.h); g.stroke(); }
 
     // ── fence ──
     const post = i => i * SEC;
@@ -245,7 +258,7 @@ export function grade(body, kit) {
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x - 4, y - 2); g.lineTo(x + 4, y - 2); g.fill(); g.beginPath(); g.moveTo(x, y + 7); g.lineTo(x - 4, y + 2); g.lineTo(x + 4, y + 2); g.fill();
       if (Math.abs(st.offs[i]) > .01) { g.font = '600 11px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.fillStyle = '#cfe6ff'; g.fillText(`${st.offs[i] > 0 ? '+' : '−'}${fmt(Math.abs(st.offs[i]) * 12, 1)}″`, x, y - 16); } }
     // brush ring
-    if (brush && st.mode !== 'posts') { g.strokeStyle = st.mode === 'dirt' ? 'rgba(240,168,101,.9)' : 'rgba(140,199,255,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(brush.x), Y(surf(clamp(brush.x, 0, L))), (st.mode === 'dirt' ? 1.2 : 3) * sx, 8, 0, 0, 7); g.stroke(); }
+    if (brush && st.mode !== 'posts') { g.strokeStyle = 'rgba(140,199,255,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(brush.x), Y(surf(clamp(brush.x, 0, L))), 3 * sx, 8, 0, 0, 7); g.stroke(); }
     // scale
     g.font = '600 11px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.fillStyle = 'rgba(234,240,247,.7)';
     for (let i = 0; i <= N; i++) g.fillText(`${i * SEC}′`, X(post(i)) - 6, H - 6);
@@ -261,7 +274,7 @@ export function grade(body, kit) {
     $('#glKink', body).textContent = `${fmt(m.kink, 1)}°`;
     const rise = (st.ground[NS - 1] - st.ground[0]) / IN;
     $('#glRise', body).textContent = Math.abs(rise) < .05 ? 'Level' : fmt(Math.abs(rise), 1) + (rise > 0 ? ' in up' : ' in down');
-    const hint = {ground:'Drag up or down to shape the yard.', posts:'Drag at a post to adjust the fence height.', dirt:'Drag along the gap to rake in dirt.'}[st.mode];
+    const hint = {ground:'Drag up or down to shape the yard.', posts:'Drag at a post to adjust the fence height.'}[st.mode];
     $('#glHint', body).textContent = hint;
     $('#glNote', body).textContent = 'Side view · 32 ft';
     const kick = $('#glKick', body);
@@ -297,16 +310,14 @@ export function grade(body, kit) {
     let t = gp.slice();
     for (let r = 0; r < 2; r++) t = t.map((v, i) => i === 0 || i === N ? v : (t[i - 1] + 2 * v + t[i + 1]) / 4);
     for (let i = 0; i <= N; i++) st.offs[i] = clamp(t[i] - gp[i], -2 * IN, 12 * IN);
+    if (st.kick) return; // fitKickboard clears high spots on every draw
     // lift any section a hump would still push into (the app's "lift out of the ground")
     for (let pass = 0; pass < 6; pass++) for (let i = 0; i < N; i++) { let worst = 0; for (let x = i * SEC + .5; x < (i + 1) * SEC - .5; x += STEP) worst = Math.max(worst, surf(x) - bottomAt(x)); if (worst > 0) { st.offs[i] = Math.min(st.offs[i] + worst, 12 * IN); st.offs[i + 1] = Math.min(st.offs[i + 1] + worst, 12 * IN); } }
-  }
-  function fillGaps() {
-    for (let j = 0; j < NS; j++) st.dirt[j] = Math.max(0, bottomAt(j * STEP) - st.ground[j]);
   }
   const say = text => { $('#glSay', body).textContent = text; };
   const explain = () => say({
     slope: 'When it’s too steep to follow cleanly, we rack the fence. The rails slope and the pickets stay upright.',
-    dip: 'The ground dips between posts. Try a kickboard and check the gap that’s left.',
+    dip: st.style === 'wood' ? 'The ground dips between posts. Try a kickboard and check the gap that’s left.' : 'The ground dips between posts. Check the gap under the bottom rail.',
     hump: 'The ground rises into the fence here. Try smoothing the top to clear the hump.',
     flat: 'The ground is level. Drag down between two posts to make a low spot.',
     rolling: 'Smoothing the top can leave a bigger gap at the bottom. Watch the close-up.',
@@ -316,7 +327,7 @@ export function grade(body, kit) {
   function undo() {
     const h = hist.pop();
     if (!h) return toast('Nothing to undo');
-    st.ground.set(h.g); st.dirt.set(h.d); st.offs.set(h.o);
+    st.ground.set(h.g); st.offs.set(h.o);
     st.yard = h.yard; st.style = h.style; st.kick = h.kick;
     explain();
   }
@@ -337,23 +348,16 @@ export function grade(body, kit) {
       preset(p?.dataset.pre || 'slope');
       explain();
     }
-    if (a === 'smooth' || a === 'gfs') {
-      if (a === 'gfs') st.dirt.fill(0);
+    if (a === 'gfs') {
       smoothTop();
-      say('We adjusted the fence height at the posts. The rails still follow the slope.');
-    }
-    if (a === 'fill' || a === 'gfs') {
-      const fill = () => {
-        if (!live) return;
-        fillGaps(); draw();
-        say((a === 'gfs' ? 'Then dirt raked in ' : 'Dirt raked in ') + 'to meet the bottom in this example. Deep dips may need more work.');
-      };
-      if (a === 'gfs') gfsT = setTimeout(fill, reduced.matches ? 80 : 1100);
-      else return fill();
+      say('We follow the slope from post to post. Check the gap underneath.');
+      gfsT = setTimeout(() => {
+        if (live) say('Then dirt raked in under the fence? No. These are no-dig posts, so there’s no dirt to rake.');
+      }, reduced.matches ? 80 : 1100);
     }
     if (a === 'kick') {
       st.kick = !st.kick;
-      if (st.kick) say('The kickboard is a pressure-treated 2×6. Check the close-up for any gap left under it.');
+      if (st.kick) say('We set the pressure-treated 2×6 at ground level or a little above it. Check for gaps under it.');
       else explain();
     }
     draw();
@@ -390,10 +394,9 @@ export function grade(body, kit) {
     const p = where(e); if (!p) return;
     const { x, y } = p;
     brush = { x }; if (!drag) { if (st.mode !== 'posts') redraw(); return; }
-    if (drag.kind !== 'ground') say('Check the gap under the fence as you drag.');
+    if (drag.kind === 'post') say('Check the gap under the fence as you drag.');
     if (drag.kind === 'post') st.offs[drag.i] = Math.round(clamp(drag.o0 + (y - drag.y0) * .4, -4 * IN, 18 * IN) * 48) / 48; // quarter inches
     if (drag.kind === 'ground') { const R = 2.5, dy = (y - drag.y) * .25; drag.y = y; for (let j = 0; j < NS; j++) { const d = j * STEP - x; if (Math.abs(d) > R * 2) continue; const w = Math.exp(-(d * d) / (R * R)); st.ground[j] = clamp(st.ground[j] + dy * w, -1.5, 2); } if (dy) { st.yard = null; explain(); } }
-    if (drag.kind === 'dirt') { const R = 1.2; for (let j = 0; j < NS; j++) { const xx = j * STEP, d = xx - x; if (Math.abs(d) > R) continue; const gap = bottomAt(xx) - (st.ground[j] + st.dirt[j]); if (gap > 0) st.dirt[j] += gap * (1 - Math.abs(d) / R) * .5; } }
     redraw();
   };
   cv.addEventListener('pointermove', move);
