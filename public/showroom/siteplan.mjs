@@ -1,3 +1,4 @@
+import {displayStyle} from './style-labels.mjs';
 // Permit packet: a branded fence site plan drawn from the permit map — the lot, the
 // house, the street, the yard zones, the fence with each run's length, the gates,
 // a north arrow and a scale bar, with the town's rules and a GFS title block.
@@ -119,7 +120,7 @@ export async function drawSitePlan(d) {
   kv('Height', d.height ? `${d.height} ft` : '—');
   kv('Walk gates', String(d.gates.filter(x => x.type === 'walk').length));
   kv('Drive gates', String(d.gates.filter(x => x.type === 'drive').length));
-  if (d.model) text(d.model, { size: 21, weight: 600, gap: 10 });
+  if (d.model) text(displayStyle(d.model), { size: 21, weight: 600, gap: 10 });
   rule();
   text('TOWN LIMITS', { size: 19, font: F.mono, weight: 600, color: DIM, gap: 4 });
   kv('Front yard', fmt(d.rule?.front)); kv('Side yard', fmt(d.rule?.side)); kv('Rear yard', fmt(d.rule?.rear));

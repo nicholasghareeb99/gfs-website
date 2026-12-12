@@ -5,6 +5,7 @@
 // marker comments and evaluates it in node:vm with small stand-ins. The
 // same slice is taken from the pinned base copy of the page (see oldSource) so "nothing
 // changes while pricing is still present" is checked against the old code.
+import {useStyleDisplayNames} from '../public/showroom/style-labels.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -52,7 +53,7 @@ function harness(src, doc, { readError = null } = {}) {
       return { exists: doc !== null, data: () => doc };
     } }) }) },
   };
-  const sandbox = { ...pricingRules, window, console: { log: (...a) => process.env.DBG && console.error(...a), warn() {} }, calls, Object, JSON, Array, Set, Math, Number, String, RegExp, Error, URL, Promise };
+  const sandbox = { ...pricingRules, useStyleDisplayNames, window, console: { log: (...a) => process.env.DBG && console.error(...a), warn() {} }, calls, Object, JSON, Array, Set, Math, Number, String, RegExp, Error, URL, Promise };
   vm.createContext(sandbox);
   vm.runInContext(auditedPhotosCode(src), sandbox);
   vm.runInContext(`

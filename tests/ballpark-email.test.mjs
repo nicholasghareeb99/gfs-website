@@ -42,9 +42,10 @@ function asSavedDocument(data) {
   return { createTime: TIME.toISOString(), fields: firestoreFields(intakeRecord(data, TIME).record) };
 }
 
-function world(documents, { providerAccepted = true, leadDelay = 0, commitStatus = 200 } = {}) {
+function world(documents, { labels = {}, providerAccepted = true, leadDelay = 0, commitStatus = 200 } = {}) {
   const sent = [];
   const published = {
+    styleDisplayNames: {mapValue:{fields:Object.fromEntries(Object.entries(labels).map(([k,v])=>[k,{stringValue:v}]))}},
     styleNames: { arrayValue: { values: [{ stringValue: PARTS[0].style }] } },
     pricing: { stringValue: PARTS[1].style + ' : 40 : 300 : 600' },
   };
@@ -167,4 +168,29 @@ test('the EmailJS adapter uses the server credential and a fixed endpoint', asyn
       return new Response('OK');
     },
   }), true);
+});
+
+test('the mock sender and PDF show the catalog edit, with no cross-request label reuse', async () => {
+  const { receipt, data } = await postedFollowUp();
+  const docs = {[receipt]:asSavedDocument(data)};
+  const key = PARTS[0].style, label = 'Sample Aluminum 4ft';
+  const first = world(docs,{labels:{[key]:label}}), next = world(docs);
+  for (const [request,shown,hidden] of [[first,label,key],[next,key,label]]) {
+    assert.equal((await request.ask(receipt)).status,202);
+    const [mail] = request.sent;
+    for (const text of [mail.message,Buffer.from(mail.estimate_pdf,'base64').toString('latin1')]) {
+      assert.ok(text.includes(shown));
+      assert.ok(!text.includes(hidden));
+    }
+  }
+});
+
+test('office summaries use shown names while the synthetic intake keeps its style ID', async () => {
+  const {leads,sent,window} = loadLeads({pathname:'/quote/ballpark/'});
+  window.gfsDisplayStyle = value => value === PARTS[0].style ? 'Sample Pool Style' : value;
+  assert.equal((await leads.submit(CUSTOMER)).ok,true);
+  const {fields} = sent[0];
+  assert.equal(fields.fenceStyle,PARTS[0].style);
+  assert.ok(fields.summary.includes('Sample Pool Style'));
+  assert.ok(fields.notes.includes('Sample Pool Style'));
 });

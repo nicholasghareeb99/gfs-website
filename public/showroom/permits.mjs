@@ -1,3 +1,4 @@
+import {displayStyle} from './style-labels.mjs';
 // Permit map: type an address, see the lot from above with where a fence may go
 // and how tall. Parcel lines come from county GIS (same sources as the website's
 // ballpark tool), the house and streets from OpenStreetMap, the rules from GFS's
@@ -375,7 +376,7 @@ function setDrawing(on) {
 function fenceHTML(A, rule) {
   if (!cur.parcel && !cur.lat) return '';
   const empty = fenceEmpty(), st = fenceStats();
-  const opts = D.styles.filter(s => s.models.length).map(s => `<optgroup label="${esc(s.name)}">${s.models.map(m => `<option ${m === cur.fenceModel ? 'selected' : ''}>${esc(m)}</option>`).join('')}</optgroup>`).join('');
+  const opts = D.styles.filter(s => s.models.length).map(s => `<optgroup label="${esc(s.name)}">${s.models.map(m => `<option value="${esc(m)}" ${m === cur.fenceModel ? 'selected' : ''}>${esc(displayStyle(m))}</option>`).join('')}</optgroup>`).join('');
   const sum = empty ? '' : `<div class="fence-sum"><b class="mono">${Math.round(st.ft)} ft</b><span>${st.walk ? `${st.walk} walk gate${st.walk > 1 ? 's' : ''}` : ''}${st.walk && st.drive ? ' · ' : ''}${st.drive ? `${st.drive} drive gate${st.drive > 1 ? 's' : ''}` : ''}${!st.walk && !st.drive ? 'No gates' : ''}</span></div>`;
   const issues = fenceIssues(A, rule).map(x => `<p class="warnline">${esc(x)}</p>`).join('');
   // The no-dig point, in this yard's numbers: what a dug fence this long would leave behind.

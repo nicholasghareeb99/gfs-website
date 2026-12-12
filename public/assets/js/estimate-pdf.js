@@ -1,3 +1,4 @@
+import {displayStyle} from '../../showroom/style-labels.mjs';
 /* ============================================================
    GHAREEB FENCING — PRINTABLE BALLPARK ESTIMATE (PDF)
    ============================================================
@@ -134,7 +135,7 @@ const estimatePDF = (function() {
   }
 
   // -------- PDF BUILDER --------
-  function buildPDF(data, logo, photo, jsPDF = window.jspdf.jsPDF) {
+  function buildPDF(data, logo, photo, jsPDF = window.jspdf.jsPDF, labels) {
     const doc = new jsPDF({ unit: 'pt', format: 'letter' });
     const W = doc.internal.pageSize.getWidth();
     const H = doc.internal.pageSize.getHeight();
@@ -256,7 +257,7 @@ const estimatePDF = (function() {
     y += 8; line(RULE); doc.setLineWidth(0.5); doc.line(M, y, RIGHT, y); y += 16;
     parts.forEach(part => {
       font('bold', 11); color(INK);
-      const nameLines = doc.splitTextToSize(part.name || 'Style to confirm', 285).slice(0, 3);
+      const nameLines = doc.splitTextToSize(displayStyle(part.name,labels) || 'Style to confirm', 285).slice(0, 3);
       need(nameLines.length * 14 + 12);
       doc.text(nameLines, cols.style, y);
       font('normal', 11);
@@ -353,7 +354,7 @@ const estimatePDF = (function() {
         need(20);
         if (mine) { fill(TINT); doc.rect(M, y - 13, FULL, 19, 'F'); }
         font(mine ? 'bold' : 'normal', 10.5); color(INK);
-        const label = doc.splitTextToSize(safe(row.name, 160) + (mine ? '  (your pick)' : ''), FULL - 150)[0];
+        const label = doc.splitTextToSize(safe(displayStyle(row.name,labels), 160) + (mine ? '  (your pick)' : ''), FULL - 150)[0];
         doc.text(label, M + 6, y);
         doc.text(formatRange(row.low, row.high), RIGHT - 6, y, { align: 'right' });
         y += 20;
