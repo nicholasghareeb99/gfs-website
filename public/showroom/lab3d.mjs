@@ -197,7 +197,10 @@ function canvasTexture(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-// An 80 lb bag of concrete mix: brown kraft paper, printed plainly (no brand), sewn shut at both ends.
+// Regular mix, Sakrete or equivalent. Published yield is approximate. Crew
+// counts are per post, independent of the illustrative cutaway fill height.
+// https://www.sakrete.com/wp-content/uploads/2024/01/Sakrete-High-Strength-Concrete-Mix-TDS.pdf
+export const MIX = Object.freeze({ lb: 60, ft3: .45, line: 2, gate: 3 });
 function bagTexture() {
   return canvasTexture(512, 384, (g, w, h) => {
     g.fillStyle = '#c9b48f'; g.fillRect(0, 0, w, h);
@@ -207,8 +210,8 @@ function bagTexture() {
     // the print
     g.fillStyle = '#a3352a'; g.fillRect(w * .1, h * .26, w * .8, h * .4);
     g.fillStyle = '#f3ead8'; g.textAlign = 'center'; g.font = 'bold 74px Helvetica, Arial, sans-serif'; g.fillText('CONCRETE', w / 2, h * .46); g.font = 'bold 46px Helvetica, Arial, sans-serif'; g.fillText('MIX', w / 2, h * .61);
-    g.fillStyle = '#4a3f30'; g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText('80 LB', w / 2, h * .82); g.font = '15px Helvetica, Arial, sans-serif'; g.fillText('JUST ADD WATER  ·  0.6 CU FT', w / 2, h * .9);
-    g.strokeStyle = '#4a3f30'; g.lineWidth = 3; g.strokeRect(w * .1, h * .1, w * .8, h * .1); g.font = 'bold 22px Helvetica, Arial, sans-serif'; g.fillText('4000 PSI', w / 2, h * .175);
+    g.fillStyle = '#4a3f30'; g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText(MIX.lb + ' LB', w / 2, h * .82); g.font = '15px Helvetica, Arial, sans-serif'; g.fillText('ABOUT ' + MIX.ft3 + ' CU FT', w / 2, h * .9);
+    g.strokeStyle = '#4a3f30'; g.lineWidth = 3; g.strokeRect(w * .1, h * .1, w * .8, h * .1); g.font = 'bold 22px Helvetica, Arial, sans-serif'; g.fillText('REGULAR', w / 2, h * .175);
     // sewn ends: a folded band and a row of stitches at each short end
     for (const x of [w * .035, w * .965]) { g.fillStyle = 'rgba(70,52,30,.16)'; g.fillRect(x - w * .035, 0, w * .07, h); g.strokeStyle = 'rgba(245,238,224,.9)'; g.lineWidth = 3; g.setLineDash([9, 7]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.setLineDash([]); }
   });
@@ -976,45 +979,98 @@ export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level =
   });
   return { group, parts, spec, run, lib };
 }
+// Crossed strips leave actual openings even at low resolution. Each bay is a
+// single mesh so the Wind tool can still turn it with the posts. Pitch is the
+// horizontal diagonal of a diamond, fraction is the solid share of the mesh.
+function diamondMesh(width, height, pitch, fraction) {
+  const pos = [], uv = [], idx = [];
+  const half = pitch * (1 - Math.sqrt(1 - fraction)) / 2;
+  for (let start = -height; start < width; start += pitch) {
+    const lo = Math.max(0, -start), hi = Math.min(height, width - start);
+    if (hi <= lo) continue;
+    for (const rising of [true, false]) {
+      const i = pos.length / 3;
+      for (const y of [lo, hi]) for (const offset of [-half, half]) {
+        const x = clamp(start + y + offset, 0, width), v = rising ? y : height - y;
+        pos.push(x, v, 0); uv.push(x, v);
+      }
+      idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
 // If a viewer update removes the builder, keep the cutaway interactive with a
 // plain preview from the site's style profile. No copied viewer or hardware:
 // the gate tool requires the actual hinge assembly and has its own 2D fallback.
 function sectionPreview({ pts, h, spec, styleName }) {
   const group = new THREE.Group(), wood = spec.wood, driven = wood && spec.noDig;
-  const metal = ['alu', 'chain'].includes(spec.mode);
-  const finish = surfaceMaterial(THREE, wood ? 'wood' : metal ? 'galv' : 'vinyl',
-    spec.cPanel ?? (wood ? 0xb6ae83 : metal ? 0x999999 : 0xf4f2ed),
+  const chain = spec.mode === 'chain', aluminum = spec.mode === 'alu';
+  const family = chain && spec.clFrameFinish !== 'coated' ? 'galv' : chain || aluminum ? 'powder' : wood ? 'wood' : 'vinyl';
+  const finish = surfaceMaterial(THREE, family, chain ? spec.cPost : spec.cPanel ?? (wood ? 0xb6ae83 : 0xf4f2ed),
     { species: /cedar/i.test(styleName) ? 'cedar' : 'pt' });
-  const post = (driven ? 5 : spec.postIn || (wood ? 3.5 : 5)) * IN;
+  const lattice = spec.topper === 'lattice' ? (spec.topBandIn || 12) * IN : 0;
+  if (chain || lattice) finish.side = THREE.DoubleSide;
+  const post = (driven ? 5 : spec.postIn || (wood ? 3.5 : aluminum ? 2 : 5)) * IN;
   const up = (spec.pkBotIn ?? (driven ? 2.5 : .5)) * IN;
-  const add = (kind, geometry, material, matrix) => {
+  const kick = wood && spec.kickIn > 0 ? spec.kickIn * IN : 0;
+  const add = (kind, geometry, material, matrix, bay) => {
     const mesh = new THREE.InstancedMesh(geometry, material, 1);
-    mesh.setMatrixAt(0, matrix); mesh.userData.parts = [{ kind }];
+    mesh.setMatrixAt(0, matrix); mesh.userData.parts = [{ kind, bay }];
     group.add(mesh);
   };
+  const radius = i => (i === 0 || i === pts.length - 1 ? 2.375 : 1.875) * IN / 2;
   for (const [i, a] of pts.entries()) {
     const z = a.z + (driven ? 2.5 * IN : 0);
     if (driven) add('post', new THREE.CylinderGeometry(1.1875 * IN, 1.1875 * IN, 8, 24), mats().steel,
       new THREE.Matrix4().makeTranslation(a.x, a.y, z));
-    add('post', new THREE.BoxGeometry(post, h, post), finish, new THREE.Matrix4().makeTranslation(a.x, a.y + h / 2, z));
+    const upright = chain ? new THREE.CylinderGeometry(radius(i), radius(i), h, 16) : new THREE.BoxGeometry(post, h, post);
+    add('post', upright, finish, new THREE.Matrix4().makeTranslation(a.x, a.y + h / 2, z));
     const b = pts[i + 1]; if (!b) break;
     const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
     if (!length) continue;
     const frame = new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx)).setPosition(a.x, a.y, a.z);
     const at = (x, y, z) => frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, y + (b.y - a.y) * x / length, z));
+    if (chain) {
+      // Chain profiles inherit generic 6 in board defaults. The fabric is
+      // about 15% solid, with one round top rail between each pair of posts.
+      const span = length - radius(i) - radius(i + 1), r = 1.375 * IN / 2;
+      if (span > 0) {
+        add('rail', new THREE.CylinderGeometry(r, r, span, 12).rotateZ(Math.PI / 2),
+          finish, at(radius(i) + span / 2, h - r, 0), i);
+        add('fabric', diamondMesh(span, h - 2 * r - IN, 2 * Math.SQRT2 * IN, .15),
+          finish, at(radius(i), IN, 0), i);
+      }
+      continue;
+    }
     const levels = spec.railsN || (wood ? 3 : 2);
+    const face = -(driven ? 0 : post / 2) - 1.5 * IN;
     for (let k = 0; k < levels; k++) {
-      const rail = new THREE.BoxGeometry(length, 3.5 * IN, 1.5 * IN);
+      const rail = new THREE.BoxGeometry(length, (aluminum ? 1 : 3.5) * IN, 1.5 * IN);
       rail.applyMatrix4(new THREE.Matrix4().makeShear((b.y - a.y) / length, 0, 0, 0, 0, 0));
-      add('rail', rail, finish, at(length / 2, (.1 + .8 * k / Math.max(1, levels - 1)) * h, -.75 * IN - (driven ? 0 : post / 2)));
+      add('rail', rail, finish, at(length / 2, (.1 + .8 * k / Math.max(1, levels - 1)) * h, face + .75 * IN), i);
     }
     if (['split', 'ranch'].includes(spec.mode)) continue;
-    const pitch = Math.max(1, (spec.boardIn || 6) + (spec.gapIn || 0)) * IN;
+    if (kick) {
+      // The lower edge follows the line between post bases. Rotate the stock
+      // so Grade can use the same joint trimming and picket seating as usual.
+      const slope = Math.atan2(b.y - a.y, length), depth = 1.275 * IN;
+      add('kick', new THREE.BoxGeometry(Math.hypot(length, b.y - a.y), kick * Math.cos(slope), depth),
+        finish, at(length / 2, kick / 2, face - depth / 2).multiply(new THREE.Matrix4().makeRotationZ(slope)), i);
+    }
+    if (lattice) add('lattice', diamondMesh(length, lattice, 4 * IN, .45), finish, at(0, h + up - lattice, face), i);
+    const board = aluminum ? .625 : spec.boardIn || 6;
+    const pitch = Math.max(1, board + (spec.gapIn || 0)) * IN;
     const thick = (spec.boardTIn || .75) * IN;
+    const bottom = Math.max(up, kick), height = h + up - bottom - lattice;
     for (let x = 0; x < length - .001; x += pitch) {
-      const w = Math.min((spec.boardIn || 6) * IN, length - x);
-      add('picket', new THREE.BoxGeometry(w, h, thick), finish,
-        at(x + w / 2, up + h / 2, -1.5 * IN - thick / 2 - (driven ? 0 : post / 2)));
+      const w = Math.min(board * IN, length - x);
+      add('picket', new THREE.BoxGeometry(w, height, thick), finish,
+        at(x + w / 2, bottom + height / 2, face - thick / 2), i);
     }
   }
   return { group, lib: { dispose: () => finish.dispose() } };
@@ -1197,7 +1253,7 @@ export function clods(n) {
   };
   return im;
 }
-// 80 lb bags of concrete mix (24 × 16 × 4.5 in), stacked three to a layer.
+// Bags of regular mix, shown stacked three to a layer.
 export function bagStack(n) {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(2, .375, 1.333, 12, 3, 8), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -1209,7 +1265,8 @@ export function bagStack(n) {
   const r = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(11);
   for (let i = 0, layer = 0, c = 0; i < n; i++) {
     const across = layer % 2 ? 2 : 3, m = new THREE.Mesh(geo, mats().bag);
-    m.position.set((layer % 2) * .1 - .05, .17 + layer * .3, (c - (across - 1) / 2) * 1.34);
+    m.scale.set(.9, .89, .9);
+    m.position.set((layer % 2) * .1 - .05, .165 + layer * .33, (c - (across - 1) / 2) * 1.23);
     m.rotation.y = (r() - .5) * .06; m.castShadow = m.receiveShadow = true; g.add(m);
     if (++c >= across) { c = 0; layer++; }
   }
