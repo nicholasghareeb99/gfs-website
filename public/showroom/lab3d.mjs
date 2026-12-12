@@ -8,10 +8,11 @@
 // Units are feet; x runs along the fence, y is up (0 = grade), +z is toward the viewer, and the cut
 // face is the plane z = 0. Nothing is drawn until something changes (render on demand).
 import * as THREE from '/x3d/gfs/vendor/three.module.js';
-import { createFenceEngine } from '/x3d/gfs/fence-engine.mjs';
+import * as viewer from '/x3d/gfs/fence-engine.mjs';
 import { withStyleFinishes } from './style-finishes.mjs';
 import { modelOverrides } from '/gfs/website-model.mjs';
-import { surfaceMaterial, textureSet, setAnisotropy } from '/x3d/gfs/real-surfaces.mjs';
+import { resolveModelProfile } from '/gfs/model-profiles.mjs';
+import * as surfaces from '/x3d/gfs/real-surfaces.mjs';
 
 export { THREE };
 export const IN = 1 / 12;
@@ -20,7 +21,12 @@ export const IN = 1 / 12;
 const ENG = new Map();
 export function engine(name, specs) {
   const ov = name ? modelOverrides(name, specs) : {}, key = JSON.stringify(ov);
-  if (!ENG.has(key)) ENG.set(key, createFenceEngine(THREE, ov));
+  if (!ENG.has(key)) {
+    const create = viewer.createFenceEngine ?? viewer.default?.createFenceEngine ?? viewer.default;
+    const model = optionalViewer(create, THREE, ov);
+    if (!['MatLib', 'FenceBuilder', 'buildRun', 'parse'].every(k => typeof model?.[k] === 'function')) return null;
+    ENG.set(key, model);
+  }
   return ENG.get(key);
 }
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
@@ -33,9 +39,28 @@ export { webglOK } from './lab3d-ok.mjs';
 // ── materials ───────────────────────────────────────────────────
 // Made once per page: concrete, steel and dirt from the app's surface library. Each stage makes its
 // own ground (below), whose cut face and lawn can have holes punched in them, freeze, and take snow.
-let M = null;
+// The published viewer can change independently. A missing detail helper should
+// cost us a texture, never the whole stage.
+function optionalViewer(fn, ...args) {
+  try { return fn?.(...args); } catch { return null; }
+}
+export function surfaceMaterial(T, family, color, options) {
+  const m = optionalViewer(surfaces.surfaceMaterial, T, family, color, options);
+  return m?.isMaterial && m.color?.isColor ? m
+    : new T.MeshStandardMaterial({ color, roughness: .8, metalness: family === 'galv' ? .55 : 0 });
+}
+function stageMap(source) {
+  if (!source?.isTexture) return null;
+  // Never change repeat on, or dispose of, a texture owned by the viewer.
+  const copy = optionalViewer(() => source.clone());
+  return copy?.isTexture && copy !== source && copy.repeat?.isVector2 && typeof copy.dispose === 'function' ? copy : null;
+}
+let M = null, liveStages = 0;
 const SECTION_HOLES = 6;
-const skyMid = new THREE.Color(0xc9dcec);
+// The shared horizon helper returns display RGB, as used after the ground's colour pass.
+const horizon = optionalViewer(surfaces.horizonColor, { y: .68 });
+const skyMid = new THREE.Color().fromArray(Array.isArray(horizon) && horizon.length === 3 && horizon.every(Number.isFinite)
+  ? horizon : [.84, .91, .96]);
 const NOISE = 'float secH(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}\nfloat secN(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(secH(i),secH(i+vec2(1.0,0.0)),f.x),mix(secH(i+vec2(0.0,1.0)),secH(i+vec2(1.0,1.0)),f.x),f.y);}\n';
 function groundShader(m, lawn) {
   const u = { uHoles: { value: Array.from({ length: SECTION_HOLES }, () => new THREE.Vector4(0, 0, 0, 0)) }, uFrost: { value: new THREE.Vector3(0, 0, 0) }, uSnow: { value: 0 }, uHaze: { value: skyMid }, uBand: { value: new THREE.Vector2(0, 1) } };
@@ -48,14 +73,20 @@ function groundShader(m, lawn) {
     if (lawn) {
       f = f.replace('#include <map_fragment>', `
         vec2 w = vSecW.xz;
+        #ifdef USE_MAP
         vec3 ta = texture2D(map, w / 3.0).rgb, tb = texture2D(map, mat2(0.8, -0.6, 0.6, 0.8) * w / 7.3 + 0.37).rgb;
         float k = smoothstep(0.3, 0.7, secN(w * 0.11));
         vec3 turf = mix(ta, tb, 0.35 + 0.3 * k);
+        #else
+        vec3 turf = vec3(0.16, 0.29, 0.065);
+        #endif
         float big = secN(w * 0.018) * 0.55 + secN(w * 0.07 + 7.3) * 0.3 + secN(w * 0.33 + 2.1) * 0.15;
         float dry = smoothstep(0.62, 0.86, secN(w * 0.025 + 13.7));
         turf *= mix(vec3(0.9, 0.93, 0.86), vec3(1.06, 1.04, 0.96), big);
         turf = mix(turf, turf * vec3(1.22, 1.08, 0.78), dry * 0.45);
-        diffuseColor.rgb *= turf;
+        // A worn, shaded edge at the cut. Keep the texture through the middle distance.
+        float edge = 1.0 - smoothstep(0.0, 0.65 + 0.35 * big, abs(w.y));
+        diffuseColor.rgb *= turf * mix(vec3(1.0), vec3(.84, .78, .72), edge);
         if (uSnow > 0.0) { float sn = smoothstep(0.2, 0.8, uSnow + (secN(w * 0.8) - 0.5) * 0.45 + (secN(w * 3.1) - 0.5) * 0.15); vec3 snow = vec3(0.72, 0.76, 0.82) * (0.9 + 0.12 * secN(w * 6.0) + 0.06 * secN(w * 0.4)); diffuseColor.rgb = mix(diffuseColor.rgb, snow, sn); }`)
         .replace('#include <dithering_fragment>', `
         gl_FragColor.rgb = mix(gl_FragColor.rgb, uHaze, smoothstep(70.0, 420.0, length(vSecW.xz - cameraPosition.xz)) * 0.85);
@@ -76,7 +107,7 @@ function groundShader(m, lawn) {
         { float dep = uBand.x + (1.0 - vSecUv.y) * uBand.y, px = fwidth(vSecW.x);
           // Grass roots: a mat of fine roots in the top few inches, and here and there a thicker root
           // going down as far as a foot. Each is a pale thread that wanders and thins out.
-          for (int layer = 0; layer < 2; layer++) {
+          if (dep < .95) for (int layer = 0; layer < 2; layer++) {
             float cell = layer == 0 ? 0.26 : 0.07, reach = layer == 0 ? 0.95 : 0.3, thick = layer == 0 ? 0.011 : 0.0045, share = layer == 0 ? 0.55 : 0.8;
             float gx = vSecW.x / cell, ix = floor(gx);
             for (int i = -1; i <= 1; i++) { float c = ix + float(i), h = secH(vec2(c, 3.7 + float(layer) * 11.0));
@@ -95,7 +126,7 @@ function groundShader(m, lawn) {
             if (depC < 0.3) continue;
             float inside = 1.0 - smoothstep(0.82, 1.0, dd), lit = 0.82 + 0.3 * clamp(-dv.y / rad, -1.0, 1.0);
             vec3 tone = mix(vec3(0.34, 0.31, 0.28), vec3(0.52, 0.49, 0.43), secH(c + 7.7)) * (0.9 + 0.2 * secN(g * 6.0));
-            diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * smoothstep(1.35, 1.0, dd) * step(0.0, dv.y)), mix(tone, diffuseColor.rgb, 0.3) * lit, inside * 0.85); } }
+            diffuseColor.rgb = mix(diffuseColor.rgb * (1.0 - 0.28 * (1.0 - smoothstep(1.0, 1.35, dd)) * step(0.0, dv.y)), mix(tone, diffuseColor.rgb, 0.3) * lit, inside * 0.85); } }
         if (uFrost.y > uFrost.x && vSecW.y > -uFrost.y && vSecW.y < -uFrost.x) {
           float d = -vSecW.y, front = smoothstep(uFrost.y - 1.0, uFrost.y, d);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.84, 0.92, 1.1) + vec3(0.04, 0.05, 0.07), 0.65);
@@ -115,14 +146,14 @@ function groundShader(m, lawn) {
   m.userData.u = u; m.userData.holes = u.uHoles.value;
   return m;
 }
-function groundMaterials() {
-  const lawnSet = textureSet(THREE, 'lawn', 1024);
+function groundMaterials(lawnSize = 1024) {
+  const lawnSet = optionalViewer(surfaces.textureSet, THREE, 'lawn', lawnSize) || {};
   // Each stage changes repeat and disposes its own textures. The shared lawn
   // can omit either detail map, or use the same texture for both.
-  const map = lawnSet.map.clone();
-  const bumpMap = lawnSet.bumpMap?.clone() ?? null;
+  const map = stageMap(lawnSet.map);
+  const bumpMap = stageMap(lawnSet.bumpMap);
   const roughnessMap = lawnSet.roughnessMap === lawnSet.bumpMap
-    ? bumpMap : lawnSet.roughnessMap?.clone() ?? null;
+    ? bumpMap : stageMap(lawnSet.roughnessMap);
   const maps = [...new Set([map, bumpMap, roughnessMap].filter(Boolean))];
   for (const texture of maps) texture.needsUpdate = true;
   return {
@@ -135,29 +166,41 @@ function groundMaterials() {
 export function mats() {
   if (M) return M;
   M = {};
-  M.steel = surfaceMaterial(THREE, 'galv', 0xb8c5ce);
-  M.concrete = surfaceMaterial(THREE, 'concrete', 0xa9a7a1);
-  M.wetConcrete = surfaceMaterial(THREE, 'concrete', 0x6e6d69);
+  // The auger, concrete sacks and dashed frost line belong to different tools.
+  // Don't make their canvases or ask for their maps until a tool actually uses them.
+  const lazy = (key, make) => Object.defineProperty(M, key, {
+    configurable: true, get() {
+      const value = make();
+      Object.defineProperty(this, key, { value, enumerable: true });
+      return value;
+    }
+  });
+  lazy('steel', () => surfaceMaterial(THREE, 'galv', 0xb8c5ce));
+  lazy('concrete', () => surfaceMaterial(THREE, 'concrete', 0xa9a7a1));
+  lazy('wetConcrete', () => surfaceMaterial(THREE, 'concrete', 0x6e6d69));
   // inside of a fresh hole: the same clay, in shade
-  M.cavity = surfaceMaterial(THREE, 'soil', 0x4a3c2f); M.cavity.side = THREE.BackSide;
-  M.cavityFloor = surfaceMaterial(THREE, 'soil', 0x3b3026);
-  M.pile = surfaceMaterial(THREE, 'soil', 0x6e5843);
-  M.clod = surfaceMaterial(THREE, 'soil', 0x5f4b39);
-  M.bag = new THREE.MeshStandardMaterial({ map: bagTexture(), roughness: .92, metalness: 0 });
-  M.tool = new THREE.MeshStandardMaterial({ color: 0xd8742c, roughness: .45, metalness: .25 });
-  M.toolDark = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: .5, metalness: .55, envMapIntensity: .8 });
-  M.toolDarkBoth = M.toolDark.clone(); M.toolDarkBoth.side = THREE.DoubleSide;                                   // the auger's flight is one sheet, seen from both sides
-  M.toolWorn = new THREE.MeshStandardMaterial({ color: 0x9aa1a6, roughness: .38, metalness: .85, envMapIntensity: 1 });   // steel rubbed bright
-  M.rubber = new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: .9, metalness: 0 });
-  M.line = new THREE.MeshBasicMaterial({ map: dashTexture(), transparent: true, depthWrite: false, toneMapped: false });
-  M.tick = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75, depthWrite: false, toneMapped: false });
+  lazy('cavity', () => Object.assign(surfaceMaterial(THREE, 'soil', 0x4a3c2f), { side: THREE.BackSide }));
+  lazy('cavityFloor', () => surfaceMaterial(THREE, 'soil', 0x3b3026));
+  lazy('pile', () => surfaceMaterial(THREE, 'soil', 0x6e5843));
+  lazy('clod', () => surfaceMaterial(THREE, 'soil', 0x5f4b39));
+  lazy('bag', () => new THREE.MeshStandardMaterial({ map: bagTexture(), roughness: .92, metalness: 0 }));
+  lazy('tool', () => new THREE.MeshStandardMaterial({ color: 0xd8742c, roughness: .45, metalness: .25 }));
+  lazy('toolDark', () => new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: .5, metalness: .55, envMapIntensity: .8 }));
+  lazy('toolDarkBoth', () => Object.assign(M.toolDark.clone(), { side: THREE.DoubleSide }));
+  lazy('toolWorn', () => new THREE.MeshStandardMaterial({ color: 0x9aa1a6, roughness: .38, metalness: .85, envMapIntensity: 1 }));
+  lazy('rubber', () => new THREE.MeshStandardMaterial({ color: 0x17181a, roughness: .9, metalness: 0 }));
+  lazy('line', () => new THREE.MeshBasicMaterial({ map: dashTexture(), transparent: true, depthWrite: false, toneMapped: false }));
+  lazy('tick', () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .75, depthWrite: false, toneMapped: false }));
   return M;
 }
 function canvasTexture(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
   const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
-// An 80 lb bag of concrete mix: brown kraft paper, printed plainly (no brand), sewn shut at both ends.
+// Regular mix, Sakrete or equivalent. Published yield is approximate. Crew
+// counts are per post, independent of the illustrative cutaway fill height.
+// https://www.sakrete.com/wp-content/uploads/2024/01/Sakrete-High-Strength-Concrete-Mix-TDS.pdf
+export const MIX = Object.freeze({ lb: 60, ft3: .45, line: 2, gate: 3 });
 function bagTexture() {
   return canvasTexture(512, 384, (g, w, h) => {
     g.fillStyle = '#c9b48f'; g.fillRect(0, 0, w, h);
@@ -167,8 +210,8 @@ function bagTexture() {
     // the print
     g.fillStyle = '#a3352a'; g.fillRect(w * .1, h * .26, w * .8, h * .4);
     g.fillStyle = '#f3ead8'; g.textAlign = 'center'; g.font = 'bold 74px Helvetica, Arial, sans-serif'; g.fillText('CONCRETE', w / 2, h * .46); g.font = 'bold 46px Helvetica, Arial, sans-serif'; g.fillText('MIX', w / 2, h * .61);
-    g.fillStyle = '#4a3f30'; g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText('80 LB', w / 2, h * .82); g.font = '15px Helvetica, Arial, sans-serif'; g.fillText('JUST ADD WATER  ·  0.6 CU FT', w / 2, h * .9);
-    g.strokeStyle = '#4a3f30'; g.lineWidth = 3; g.strokeRect(w * .1, h * .1, w * .8, h * .1); g.font = 'bold 22px Helvetica, Arial, sans-serif'; g.fillText('4000 PSI', w / 2, h * .175);
+    g.fillStyle = '#4a3f30'; g.font = 'bold 40px Helvetica, Arial, sans-serif'; g.fillText(MIX.lb + ' LB', w / 2, h * .82); g.font = '15px Helvetica, Arial, sans-serif'; g.fillText('ABOUT ' + MIX.ft3 + ' CU FT', w / 2, h * .9);
+    g.strokeStyle = '#4a3f30'; g.lineWidth = 3; g.strokeRect(w * .1, h * .1, w * .8, h * .1); g.font = 'bold 22px Helvetica, Arial, sans-serif'; g.fillText('REGULAR', w / 2, h * .175);
     // sewn ends: a folded band and a row of stitches at each short end
     for (const x of [w * .035, w * .965]) { g.fillStyle = 'rgba(70,52,30,.16)'; g.fillRect(x - w * .035, 0, w * .07, h); g.strokeStyle = 'rgba(245,238,224,.9)'; g.lineWidth = 3; g.setLineDash([9, 7]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); g.setLineDash([]); }
   });
@@ -191,7 +234,7 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
   const uSnow = { value: 0 };
   let grassGeo = null, aY = null, P = null;
   if (on) {
-    const area = (x1 - x0) * -z0, N = Math.round(Math.min(n || (phone ? 26000 : 46000), area * 90));
+    const area = (x1 - x0) * -z0, N = Math.round(Math.min(n || 46000, area * 90, phone ? 6500 : Infinity));
     // one tuft: three blades fanned out, each a thin triangle 1 unit tall
     const pos = [], uv = [];
     for (let b = 0; b < 3; b++) { const a = b * 2.094 + .4, c = Math.cos(a), s = Math.sin(a), o = .35; pos.push(-.5 * c + o * s, 0, -.5 * s - o * c, .5 * c + o * s, 0, .5 * s - o * c, o * s * 2.2, 1, -o * c * 2.2); uv.push(0, 0, 1, 0, .5, 1); }
@@ -243,7 +286,7 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
   if (trees) {
     // one clump of leaves: a ball pushed in and out at three sizes so its outline is ragged like foliage,
     // not lumpy like clay
-    const blob = new THREE.IcosahedronGeometry(1, 3), bp = blob.attributes.position;
+    const blob = new THREE.IcosahedronGeometry(1, phone ? 1 : 3), bp = blob.attributes.position;
     for (let i = 0; i < bp.count; i++) {
       const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
       const k = 1 + .16 * Math.sin(x * 4.1 + y * 3.3 + 1.7) * Math.cos(z * 3.7 + x * 2.1) + .09 * Math.sin(x * 9.3 + z * 8.1) * Math.cos(y * 10.7 + z * 2.9) + .05 * Math.sin(x * 21.0 + y * 17.0) * Math.cos(z * 19.0 + y * 6.0);
@@ -289,14 +332,29 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
     }
     // brush along the foot of the trees, so it reads as one hedgerow and not a row of trunks
     for (const [x, z, hgt] of trunks.slice()) for (let k = 0; k < 3; k++) { const r = 5 + rnd() * 6; blobs.push([x + (rnd() - .5) * 26, r * .55, z + Math.sign(-z) * 4 + (rnd() - .5) * 10, r, rnd(), rnd() * .6]); }
-    const cm = new THREE.InstancedMesh(blob, canopyMat, blobs.length), tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.5, .8, 1, 7), trunkMat, trunks.length);
-    blobs.forEach(([x, y, z, r, hue, v], i) => { cm.setMatrixAt(i, M4.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, v * 6.28, 0)), S.set(r, r * (.8 + v * .25), r))); cm.setColorAt(i, leaf.setHSL(.26 + hue * .07, .45 + v * .12, .13 + v * .06)); });
-    trunks.forEach(([x, z, h], i) => tm.setMatrixAt(i, M4.compose(V.set(x, h * .3, z), Q.identity(), S.set(h * .035, h * .6, h * .035))));
-    for (const o of [cm, tm]) { o.userData.noCheck = true; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = false; group.add(o); }
-    group.userData.canopy = cm; group.userData.leaf = blobs.map(([, , , , hue, v]) => new THREE.Color().setHSL(.26 + hue * .07, .45 + v * .12, .13 + v * .06));
+    // Keep neighbouring trees in small batches. A close-up of a latch should not
+    // transform every leaf in the yard behind the camera (or in the other view).
+    const trunksGeo = new THREE.CylinderGeometry(.5, .8, 1, 7);
+    function clusters(items, geometry, material, size, place) {
+      for (let i = 0; i < items.length; i += size) {
+        const mesh = new THREE.InstancedMesh(geometry, material, Math.min(size, items.length - i));
+        for (let j = 0; j < mesh.count; j++) {
+          place(items[i + j], mesh, j, i + j);
+          mesh.setMatrixAt(j, M4);
+        }
+        mesh.userData.noCheck = true;
+        group.add(mesh);
+      }
+    }
+    clusters(blobs, blob, canopyMat, 42, ([x, y, z, r, hue, v], mesh, j, i) => {
+      M4.compose(V.set(x, y, z), Q.setFromEuler(E.set(0, v * 6.28, 0)), S.set(r, r * (.8 + v * .25), r));
+      if (winter) M4.scale(S.set(.8, .86, .8));
+      mesh.setColorAt(j, winter ? leaf.copy(bare).multiplyScalar(.75 + .5 * ((i * 37) % 10) / 10)
+        : leaf.setHSL(.26 + hue * .07, .45 + v * .12, .13 + v * .06));
+    });
+    clusters(trunks, trunksGeo, trunkMat, 12, ([x, z, h]) =>
+      M4.compose(V.set(x, h * .3, z), Q.identity(), S.set(h * .035, h * .6, h * .035)));
   }
-  // winter: the leaves are down, so the tree line is grey-brown and thinner
-  if (winter && group.userData.canopy) { const cm = group.userData.canopy, M4 = new THREE.Matrix4(); group.userData.leaf.forEach((c, i) => { cm.setColorAt(i, leaf.copy(bare).multiplyScalar(.75 + .5 * ((i * 37) % 10) / 10)); cm.getMatrixAt(i, M4); M4.scale(new THREE.Vector3(.8, .86, .8)); cm.setMatrixAt(i, M4); }); cm.instanceColor.needsUpdate = true; }
   regrade();
   return {
     group, regrade,
@@ -306,28 +364,8 @@ function makeScenery({ winter, width, back, lawnU, grade, phone, x0 = -Math.min(
   };
 }
 
-// ── the stage ───────────────────────────────────────────────────
-// host: an element to fill. views: [{ id, label }] — one camera each, drawn side by side on wide
-// screens and stacked on phones, all turned together by the same finger.
-// segPerFt: how finely the ground can bend along the fence. turnWithOneFinger: false leaves one-finger
-// drags to the tool (two fingers still pinch, tilt and turn).
-// stackAlways: views one above the other at every width; a view's aspect (height ÷ width, with
-// minH/maxH in px) sets its own height when stacked.
-// ── definition ──────────────────────────────────────────────────
-// Wood up close. The app draws its board grain into a 256 × 1024 texture, which is right for a whole
-// fence but goes soft when a tool looks at a latch or a joint from a foot away. The Lab asks the app's
-// own grain maker for the same grain at twice the size and swaps it in. The bigger texture takes about
-// a second to draw on a phone, so it's made after the first picture is up, once per wood on the page.
-const SHARP = 2048, sharpWaiting = new Map(), stages = new Set();
-let sharpTimer = 0;
-function sharpen(group) { group.traverse(o => { if (o.isMesh) sharpenMaterial(o.material, true); }); sharpenSoon(); }
-function sharpenMaterial(m, later) {
-  const kind = m?.userData?.gfsKind;
-  if (!m?.map || !/^(pt|cedar|grain)$/.test(kind) || m.userData.sharp) return;
-  m.userData.sharp = true;
-  if (!sharpWaiting.has(kind)) sharpWaiting.set(kind, new Set()); sharpWaiting.get(kind).add(m);
-  if (!later) sharpenSoon();
-}
+// Use the viewer's own wood resolution. It caps board textures at 1024 and grain at
+// 512, so a second 2048 request swapped the same maps and repainted a settled tool.
 // A copy of one of the app's wood materials that is its own material: same wood, same colour. Parts that
 // share a material and are drawn one after another share one grain direction (the first part's), so a
 // tool that builds its own frame from differently-turned pieces gives each piece a copy.
@@ -336,19 +374,7 @@ export function woodLike(src) {
   const m = surfaceMaterial(THREE, 'wood', 0xffffff, { species: kind });
   m.color.copy(src.color); m.roughness = src.roughness; m.bumpScale = src.bumpScale; m.envMapIntensity = src.envMapIntensity;
   if (src.userData.lumber) m.userData.lumber = true;
-  sharpenMaterial(m); return m;
-}
-function sharpenSoon() {
-  if (sharpTimer || ![...sharpWaiting.values()].some(set => set.size)) return;
-  sharpTimer = setTimeout(function next() {
-    sharpTimer = 0;
-    const kind = [...sharpWaiting.keys()].find(k => sharpWaiting.get(k).size); if (!kind) return;
-    const set = textureSet(THREE, kind, SHARP);            // kept by the app's surface library: made once
-    for (const m of sharpWaiting.get(kind)) { m.map = set.map; m.bumpMap = set.bumpMap ?? null; m.roughnessMap = set.roughnessMap ?? null; m.needsUpdate = true; }
-    sharpWaiting.get(kind).clear();
-    for (const st of stages) st();
-    sharpTimer = setTimeout(next, 60);
-  }, 350);
+  return m;
 }
 // Two things the app's wood models draw for clarity on a small screen that a real fence doesn't have,
 // put right for the Lab's close views:
@@ -359,6 +385,51 @@ function sharpenSoon() {
 //    about ¼ in and zinc grey.
 const RAIL_TONE = .84;   // rails and gate frames: the pickets' colour, a little darker (Nick, 2026-11-27)
 let nailMat = null;
+function nailFinish() {
+  return nailMat ||= new THREE.MeshStandardMaterial({ color: 0x8f979b, roughness: .5, metalness: .7, envMapIntensity: .9 });
+}
+// The prefabricated panel hangs on the post faces. Its rail vertices move as the
+// wood sags, while the rail object itself stays put. Seat a pair of angled nails
+// at each upright, in panel space, so the heads also follow a lean or a fall.
+function prefabFasteners(root) {
+  let panel, rails;
+  const transform = new THREE.Matrix4();
+  return () => {
+    if (panel !== root.children[0]) {
+      panel = root.children[0]; rails = [];
+      panel?.traverse(o => { if (o.userData.what === 'store rail') rails.push(o); });
+      rails = rails.map(rail => {
+        const head = new THREE.CylinderGeometry(.14 * IN, .14 * IN, .08 * IN, 10).rotateX(Math.PI / 2);
+        const nails = new THREE.InstancedMesh(head, nailFinish(), 4);
+        nails.userData.noCheck = true;
+        nails.frustumCulled = false;
+        rail.add(nails);
+        return { rail, heads: nails };
+      });
+    }
+    for (const { rail, heads } of rails || []) {
+      const pos = rail.geometry.attributes.position;
+      if (!rail.geometry.boundingBox) rail.geometry.computeBoundingBox();
+      if (heads.userData.version === pos.version) continue;
+      heads.userData.version = pos.version;
+      const { min, max } = rail.geometry.boundingBox;
+      let j = 0;
+      for (const side of [-1, 1]) {
+        const x = (side < 0 ? min.x : max.x) - side * 2 * IN;
+        let distance = Infinity, low = Infinity, high = -Infinity;
+        for (let i = 0; i < pos.count; i++) {
+          const d = Math.abs(pos.getX(i) - x);
+          if (d > distance) continue;
+          if (d < distance) { distance = d; low = Infinity; high = -Infinity; }
+          low = Math.min(low, pos.getY(i)); high = Math.max(high, pos.getY(i));
+        }
+        for (const dy of [-.5, .5]) heads.setMatrixAt(j++, transform.makeRotationY(-side * .6)
+          .setPosition(x, (low + high) / 2 + dy * IN, max.z + .035 * IN));
+      }
+      heads.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
 function trueToLumber(group) {
   const kindOf = (o, i = 0) => o.userData.parts?.[i]?.kind, isWood = m => /^(pt|cedar)$/.test(m?.userData?.gfsKind || '');
   let picket = null; group.traverse(o => { if (!picket && o.isMesh && /^g?picket$/.test(kindOf(o) || '') && isWood(o.material)) picket = o.material; });
@@ -369,8 +440,7 @@ function trueToLumber(group) {
       o.material.userData.lumber = true; o.material.color.copy(picket.color).multiplyScalar(RAIL_TONE);
     }
     if (k === 'fastener' && picket) {
-      nailMat ||= new THREE.MeshStandardMaterial({ color: 0x8f979b, roughness: .5, metalness: .7, envMapIntensity: .9 });
-      o.material = nailMat;
+      o.material = nailFinish();
       if (o.isInstancedMesh) {
         for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, M); const e = M.elements; for (const j of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[j] *= K; o.setMatrixAt(i, M); }
         o.instanceMatrix.needsUpdate = true;
@@ -426,24 +496,25 @@ export function creased(geo, deg = 35) {
 }
 
 export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, width = 400, back = 400, segPerFt = 1, turnWithOneFinger = true, stackAlways = false, home = {}, grass = {}, winter = false } = {}) {
-  back = Math.max(back, 320);   // the trees at the back of the yard stay well behind the fence
-  const mt = mats();
+  // Narrow tools (notably Vinyl) still need yard under the distant trees at an angle.
+  width = Math.max(width, 400);
+  back = Math.max(back, 400);   // the trees at the back of the yard stay well behind the fence
+  const compact = innerWidth < 700 ||
+    (matchMedia('(pointer: coarse)').matches && Math.min(innerWidth, innerHeight) < 500);
   const wrap = document.createElement('div'); wrap.className = 'l3d'; host.append(wrap);
   const cv = document.createElement('canvas'); cv.className = 'l3d-cv'; wrap.append(cv);
   const over = document.createElement('div'); over.className = 'l3d-over'; wrap.append(over);
   const renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
-  // Two sharpnesses. While something is moving the picture is drawn at the screen's own pixels (at
-  // most 2 per point). A quarter second after it comes to rest it is drawn once more, finer: every
-  // pixel a phone has, or more pixels than the screen on an iPad or laptop, which smooths the edges
-  // of pickets, wire and hardware. The fine picture is held to FINE_PX pixels to stay inside a
-  // phone's memory, and is given up for good if the browser ever drops the 3D picture.
-  const basePR = Math.min(devicePixelRatio || 1, 2), FINE_PX = 4.5e6;
+  // While moving, render at one pixel per CSS point on a phone. Settle once at
+  // a higher density. A comparison has one canvas even when it has two views.
+  const maxAniso = renderer.capabilities.getMaxAnisotropy(), maxTexture = renderer.capabilities.maxTextureSize;
+  const basePR = Math.min(devicePixelRatio || 1, compact ? 1 : 2), FINE_PX = compact ? 420000 : 4.5e6;
   let fine = false, fineTimer = 0, fineOff = false; try { fineOff = sessionStorage.getItem('gfs-lab-fine') === 'off'; } catch (e) { /* private mode */ }
-  const finePR = () => Math.max(basePR, Math.min(3, Math.max(2, (devicePixelRatio || 1) * 1.5), Math.sqrt(FINE_PX / Math.max(1, cv.clientWidth * cv.clientHeight))));
+  const finePR = () => Math.max(basePR, Math.min(compact ? 1.5 : 3, Math.max(2, (devicePixelRatio || 1) * 1.5), Math.sqrt(FINE_PX / Math.max(1, cv.clientWidth * cv.clientHeight))));
   const setPR = r => { if (Math.abs(renderer.getPixelRatio() - r) < .01) return; renderer.setPixelRatio(r); renderer.setSize(cv.clientWidth, cv.clientHeight, false); };
   renderer.setPixelRatio(basePR);
-  setAnisotropy(THREE, renderer.capabilities.getMaxAnisotropy());   // textures seen at a slant (rails, the lawn, a fence running away) stay sharp
-  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1;
+  optionalViewer(surfaces.setAnisotropy, THREE, compact ? Math.min(maxAniso, 4) : maxAniso);   // textures seen at a slant (rails, the lawn, a fence running away) stay sharp
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .98;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.setScissorTest(true);
@@ -452,13 +523,13 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
   // Sky: a clear-day gradient with fair-weather clouds and the glow around the sun. It also lights
   // metal and paint. uSun: where the sun is. uCloud: how much of the sky the clouds cover (0–1).
   const skyMat = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { top: { value: new THREE.Color(0x4f86c6) }, mid: { value: skyMid }, bot: { value: new THREE.Color(0x6d8758) }, uSun: { value: new THREE.Vector3(-.44, .68, .6).normalize() }, uCloud: { value: .42 } },
+    uniforms: { top: { value: new THREE.Color().setRGB(.13, .43, .77) }, mid: { value: skyMid }, bot: { value: new THREE.Color(0x6d8758) }, uSun: { value: new THREE.Vector3(-.44, .68, .6).normalize() }, uCloud: { value: .42 } },
     vertexShader: 'varying vec3 v; void main(){ v = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'uniform vec3 top, mid, bot, uSun; uniform float uCloud; varying vec3 v;\n' + NOISE + `
-      float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * secN(p); p = p * 2.03 + 11.3; a *= .5; } return s; }
+      float fbm(vec2 p){ float a = .5, s = 0.; for (int i = 0; i < ${compact ? 3 : 5}; i++) { s += a * secN(p); p = p * 2.03 + 11.3; a *= .5; } return s; }
       void main(){
         vec3 d = normalize(v); float y = d.y;
-        vec3 c = y > 0.0 ? mix(mid, top, pow(y, 0.55)) : mix(mid, bot, clamp(-y * 6.0, 0.0, 1.0));
+        vec3 c = y > 0.0 ? mix(top, mid, pow(1.0 - y, 4.0)) : mix(mid, bot, clamp(-y * 6.0, 0.0, 1.0));
         float s = max(dot(d, uSun), 0.0);
         if (y > 0.0) c += vec3(1.0, .93, .8) * (pow(s, 1400.0) * 8.0 + pow(s, 48.0) * .3 + pow(s, 7.0) * .1);
         if (y > 0.015 && uCloud > 0.0) {
@@ -470,17 +541,28 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
         }
         gl_FragColor = vec4(c, 1.0);
       }` });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat); sky.renderOrder = -1; sky.userData.noCheck = true; scene.add(sky);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat));
-  { const g = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: 0x4a5a33 })); g.position.y = -2; g.rotation.x = -Math.PI / 2; envScene.add(g); }
-  const envRT = pmrem.fromScene(envScene, .04); scene.environment = envRT.texture; pmrem.dispose();
-
-  scene.add(new THREE.HemisphereLight(0xdfeaf6, 0x6b5a45, .72));   // open sky fills the shade: shadows are deep, not black
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 32, 16), skyMat); sky.renderOrder = 1; sky.userData.noCheck = true; scene.add(sky);
+  // As in the shared phone viewer, use a brighter sky fill instead of building
+  // six reflection faces and their mip chain on every small-screen tool change.
+  let envRT;
+  if (!compact) {
+    const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene();
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.MeshBasicMaterial({ color: 0x4a5a33 }));
+    ground.position.y = -2; ground.rotation.x = -Math.PI / 2;
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), skyMat);
+    envScene.add(ground, dome);
+    try {
+      envRT = optionalViewer(() => pmrem.fromScene(envScene, .04));
+      if (envRT?.texture) scene.environment = envRT.texture;
+    } finally {
+      ground.geometry.dispose(); ground.material.dispose(); dome.geometry.dispose(); pmrem.dispose();
+    }
+  }
+  scene.add(new THREE.HemisphereLight(0xf2f0e7, envRT ? 0x9a8a6b : 0xa09478, envRT ? .94 : 1.4));
   // Late-morning sun from the viewer's left and in front, so the cut face is lit.
   const sun = new THREE.DirectionalLight(0xfff2df, 2.7); sun.position.set(-22, 34, 30); sun.castShadow = true;
   // shadows: a finer map on a screen big enough to show it (the app's own top setting is 4096 too)
-  const shadowPx = Math.min(renderer.capabilities.maxTextureSize, (host.clientWidth || innerWidth) >= 700 ? 4096 : 2048);
+  const shadowPx = Math.min(maxTexture, compact ? 1024 : 4096);
   sun.shadow.mapSize.set(shadowPx, shadowPx); sun.shadow.normalBias = .03 * 2048 / shadowPx; sun.shadow.radius = 2;
   const SUN_FT = Math.hypot(22, 34, 30);   // how far the sun's lamp stands from what a view looks at
   scene.add(sun, sun.target);
@@ -490,7 +572,7 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
   // made of 1 ft strips (or finer) so they can follow it.
   const SEG = Math.round(width * segPerFt);
   const lawnGeo = new THREE.PlaneGeometry(width, back, SEG, 1); lawnGeo.rotateX(-Math.PI / 2); lawnGeo.translate(0, 0, -back / 2);
-  const G = groundMaterials();
+  const G = groundMaterials(compact ? 256 : 1024);
   const lawn = new THREE.Mesh(lawnGeo, G.lawn); lawn.receiveShadow = true; lawn.name = 'lawn'; scene.add(lawn);
   for (const t of G.maps) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(width / 3, back / 3); }
   const TOP = 8 * IN;   // topsoil
@@ -513,7 +595,8 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     dirty();
   }
   const root = new THREE.Group(); scene.add(root);
-  const scenery = makeScenery({ winter, width, back, lawnU: G.lawn.userData.u, grade: x => grade(x), phone: (wrap.clientWidth || innerWidth) < 700, ...grass });
+  const updatePanel = views.some(v => v.id === 'pre') ? prefabFasteners(root) : null;
+  const scenery = makeScenery({ winter, width, back, lawnU: G.lawn.userData.u, grade: x => grade(x), phone: compact, ...grass });
   scene.add(scenery.group);
   // A view that looks from the far side (the picket side of a gate) sees the yard on the near side of
   // the cut instead, so that side gets a lawn too. It's only drawn for those views.
@@ -537,6 +620,13 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
 
   // ── cameras ──
   const V = views.map(v => ({ ...v, cam: new THREE.PerspectiveCamera(30, 1, .1, 2000), rect: { x: 0, y: 0, w: 1, h: 1 }, target: new THREE.Vector3(), base: { w: 16, h: 12 }, inset: { top: v.label ? 40 : 8, bottom: 8 }, tag: null }));
+  // Keep a small shadow map per phone view. Orbiting a stationary fence moves
+  // the eye, not the sun. Larger comparison views share one 4096 map as before.
+  for (const [i, v] of V.entries()) {
+    v.shadow = compact && i ? sun.shadow.clone() : sun.shadow;
+    v.shadow.normalBias = sun.shadow.normalBias;  // omitted by LightShadow.clone in Three r160
+  }
+  const sharedShadow = !compact && V.length > 1;
   const HOME = { yaw: 0, pitch: .13, zoom: 1, ...home };   // home: where the camera starts and double-tap returns
   const orbit = { ...HOME, user: false };
   let stacked = false, solo = -1;
@@ -552,6 +642,7 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     c.position.set(aim.x + Math.sin(yaw) * Math.cos(orbit.pitch) * d, aim.y + Math.sin(orbit.pitch) * d, aim.z + Math.cos(yaw) * Math.cos(orbit.pitch) * d);
     c.lookAt(aim); c.updateProjectionMatrix();
   };
+  let lastWidth, lastHeight;
   const layout = () => {
     const W = wrap.clientWidth || 360, n = V.length;
     // On a phone the Lab gives the picture a fixed height (it stays in view while the controls scroll),
@@ -569,6 +660,7 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     const cap = W >= 700 ? Math.max(300, Math.min(room, innerHeight - 210)) : Infinity;
     const H = fitH ? fitH : own ? hs.reduce((a, b) => a + b, 0) : stacked ? Math.round(Math.min(W * 1.02, 430) * n) : Math.round(Math.min(cap, n > 1 ? Math.min(W / n * .95, 540) : Math.min(W * (W < 700 ? 1.08 : .62), 560)));
     wrap.style.height = H + 'px'; renderer.setSize(W, H, false);
+    lastWidth = W; lastHeight = H;
     let y0 = 0;
     V.forEach((v, i) => { v.off = solo >= 0 && i !== solo; if (solo >= 0) v.rect = { x: 0, y: 0, w: v.off ? 0 : W, h: H }; else if (own) { v.rect = { x: 0, y: y0, w: W, h: hs[i] }; y0 += hs[i]; } else v.rect = stacked ? { x: 0, y: Math.round(H / n * i), w: W, h: Math.round(H / n) } : { x: Math.round(W / n * i), y: 0, w: Math.round(W / n), h: H }; });
     V.forEach((v, i) => { if (!v.tag) return; Object.assign(v.tag.style, { left: v.rect.x + 'px', top: v.rect.y + 'px', width: v.rect.w + 'px', height: v.rect.h + 'px', display: v.off ? 'none' : '' });
@@ -580,13 +672,14 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     // two views share a phone's width; this button gives one of them all of it, and gives it back
     if (V.length === 2) { const b = document.createElement('button'); b.type = 'button'; b.className = 'l3d-solo'; b.innerHTML = '<svg viewBox="0 0 24 24" class="one"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><svg viewBox="0 0 24 24" class="both"><rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M12 5v14" stroke="currentColor" stroke-width="2.2"/></svg><span>Both</span>'; b.onclick = () => { solo = solo === i ? -1 : i; layout(); }; t.append(b); } });
 
-  stages.add(dirty);
   // ── render on demand ──
-  let need = true, raf = 0, alive = true, onscreen = true;
+  let need = true, raf = 0, alive = true, onscreen = true, lost = false;
   const ticks = new Set(), afters = new Set();
-  function dirty() { need = true; if (fine) { fine = false; setPR(basePR); } clearTimeout(fineTimer); kick(); }
+  let revision = 0;
+  function dirty() { revision++; redraw(); }
+  function redraw() { if (!alive) return; need = true; if (fine) { fine = false; setPR(basePR); } clearTimeout(fineTimer); kick(); }
   const refine = () => { if (!alive || fineOff || fine || !onscreen || ticks.size) return; fine = true; setPR(finePR()); need = true; kick(); };
-  function kick() { if (!raf && alive && onscreen) raf = requestAnimationFrame(frame); }
+  function kick() { if (!raf && alive && onscreen && !lost) raf = requestAnimationFrame(frame); }
   // ── contact shade ──
   // Where two parts meet, less of the sky reaches the corner between them: under a rail, behind a
   // brace, at the foot of a post, in the gap beside a gate. A sun shadow doesn't show that; this does.
@@ -639,15 +732,23 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     const auto = renderer.autoClear; renderer.autoClear = false; renderer.render(aoScene, aoCam); renderer.autoClear = auto;
   }
   function frame(now) {
-    raf = 0; if (!alive) return;
+    raf = 0; if (!alive || lost) return;
+    // An importer that could not assemble its scene switches to the illustrated
+    // view and hides the host. Retire its unfinished WebGL context too.
+    if (host.hidden) return stage.dispose();
+    if (!onscreen) return;
     let more = false;
     for (const f of [...ticks]) if (f(now) === true) more = true; else ticks.delete(f);
     if (need || more) {
+      // A gust can bend Vinyl's custom depth shader without changing a transform.
+      if (more && !reduce.matches) revision++;
+      updatePanel?.();
       const H = renderer.domElement.height / renderer.getPixelRatio();
       for (const v of V) {
         if (v.off) continue;
         place(v); const r = v.rect, y = H - r.y - r.h;
         // each view gets its own tight shadow map, centred on what it looks at
+        sun.shadow = v.shadow;
         const s = Math.max(v.base.w, v.base.h) * .8;
         // The shadow's depth is measured across only the slice of yard this view shows, and the slack that
         // stops a lit face shadowing itself is a fixed tenth of an inch. (With the slack tied to a deep
@@ -659,21 +760,32 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
         const side = v.yaw0 ? Math.sign(Math.cos(v.yaw0)) || 1 : 1;
         sun.target.position.set(v.target.x, 0, 0); sun.position.set(v.target.x - 22 * side, 34, 30 * side); sun.target.updateMatrixWorld(); sun.updateMatrixWorld();
         skyMat.uniforms.uSun.value.set(-22 * side, 34, 30 * side).normalize(); frontLawn.visible = side < 0;
-        renderer.shadowMap.needsUpdate = true;
+        renderer.shadowMap.needsUpdate = sharedShadow || v.revision !== revision ||
+          v.shadowX !== v.target.x || v.shadowSize !== s || v.sunSide !== side;
+        v.revision = revision; v.shadowX = v.target.x; v.shadowSize = s; v.sunSide = side;
         renderer.setViewport(r.x, y, r.w, r.h); renderer.setScissor(r.x, y, r.w, r.h);
         renderer.render(scene, v.cam);
-        if (fine) contactShade(v, y);
+        if (fine && !compact) contactShade(v, y);
       }
       need = false; for (const f of afters) f();
       clearTimeout(fineTimer); if (!more && !fine && !fineOff) fineTimer = setTimeout(refine, 260);
     }
     if (more) kick();
   }
-  const ro = new ResizeObserver(() => layout()); ro.observe(wrap);
-  const io = new IntersectionObserver(([e]) => { onscreen = e.isIntersecting; if (onscreen) dirty(); }); io.observe(wrap);
+  const ro = new ResizeObserver(() => {
+    if (alive && (wrap.clientWidth !== lastWidth || wrap.clientHeight !== lastHeight)) layout();
+  }); ro.observe(wrap);
+  const io = new IntersectionObserver(([e]) => {
+    if (onscreen === e.isIntersecting) return;
+    onscreen = e.isIntersecting;
+    if (onscreen) redraw();
+  }); io.observe(wrap);
   cv.addEventListener('webglcontextlost', e => { if (!alive) return;   // closing a tool drops its own picture on purpose
-    e.preventDefault(); wrap.classList.add('lost'); if (fine) { fineOff = true; try { sessionStorage.setItem('gfs-lab-fine', 'off'); } catch (err) { /* private mode */ } } fine = false; clearTimeout(fineTimer); });
-  cv.addEventListener('webglcontextrestored', () => { wrap.classList.remove('lost'); renderer.setPixelRatio(basePR); layout(); });
+    e.preventDefault(); lost = true; wrap.classList.add('lost'); if (fine) { fineOff = true; try { sessionStorage.setItem('gfs-lab-fine', 'off'); } catch (err) { /* private mode */ } } fine = false; clearTimeout(fineTimer); });
+  cv.addEventListener('webglcontextrestored', () => {
+    if (!alive) return;
+    lost = false; wrap.classList.remove('lost'); renderer.setPixelRatio(basePR); layout();
+  });
 
   // ── touch: one finger sideways turns, two fingers pinch to zoom or drag up/down to tilt; double tap resets ──
   cv.style.touchAction = turnWithOneFinger ? 'pan-y' : 'none';
@@ -689,16 +801,16 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
   });
   cv.addEventListener('pointermove', e => {
     if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]);
-    if (pinch && pts.size === 2) { const t = two(); orbit.zoom = clamp(pinch.zoom * t.d / Math.max(30, pinch.d), .8, 4); orbit.pitch = clamp(pinch.pitch + (t.y - pinch.y) * .004, -.02, .6); if (!turnWithOneFinger) orbit.yaw = clamp(pinch.yaw - (t.x - pinch.x) * .005, -.7, .7); orbit.user = true; dirty(); return; }
+    if (pinch && pts.size === 2) { const t = two(); orbit.zoom = clamp(pinch.zoom * t.d / Math.max(30, pinch.d), .8, 4); orbit.pitch = clamp(pinch.pitch + (t.y - pinch.y) * .004, -.02, .6); if (!turnWithOneFinger) orbit.yaw = clamp(pinch.yaw - (t.x - pinch.x) * .005, -.7, .7); orbit.user = true; redraw(); return; }
     if (!drag) return;
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (!drag.on && (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2 || drag.mouse && Math.hypot(dx, dy) > 4)) { drag.on = true; try { cv.setPointerCapture(e.pointerId); } catch { } }
-    if (drag.on) { orbit.yaw = clamp(drag.yaw - dx * .005, -.7, .7); if (drag.mouse) orbit.pitch = clamp(drag.pitch + dy * .004, -.02, .6); orbit.user = true; dirty(); }
+    if (drag.on) { orbit.yaw = clamp(drag.yaw - dx * .005, -.7, .7); if (drag.mouse) orbit.pitch = clamp(drag.pitch + dy * .004, -.02, .6); orbit.user = true; redraw(); }
   });
   const up = e => { pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (!pts.size) drag = null; };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-  cv.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); orbit.zoom = clamp(orbit.zoom * (1 - e.deltaY * .01), .8, 4); orbit.user = true; dirty(); }, { passive: false });
-  function reset() { orbit.user = false; tweenOrbit(HOME, 650); }
+  cv.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); orbit.zoom = clamp(orbit.zoom * (1 - e.deltaY * .01), .8, 4); orbit.user = true; redraw(); }, { passive: false });
+  function reset() { orbit.user = false; redraw(); tweenOrbit(HOME, 650); }
   function tweenOrbit(to, ms) {
     const from = { ...orbit }, t0 = performance.now(), dur = reduce.matches ? 1 : ms;
     ticks.add(function f(now) { const k = ease(clamp((now - t0) / dur, 0, 1)); for (const key of ['yaw', 'pitch', 'zoom']) if (to[key] != null) orbit[key] = from[key] + (to[key] - from[key]) * k; need = true; return k < 1; }); kick();
@@ -720,7 +832,11 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     for (const p of pins) {
       const v = V.find(x => x.id === p.view) || V[0];
       if (!p.on || v.off) { p.el.style.opacity = 0; continue; }
-      p.el.firstElementChild.style.maxWidth = Math.min(240, Math.round(v.rect.w - 12)) + 'px';
+      const span = p.el.firstElementChild;
+      span.style.maxWidth = Math.min(240, Math.round(v.rect.w - 12)) + 'px';
+      // The pin is clamped to its own view. Keep longer measurements inside
+      // that box too, instead of painting across the next camera.
+      if (span.clientWidth && span.scrollWidth > span.clientWidth) span.style.whiteSpace = 'normal';
       vec.copy(p.at).project(v.cam);
       const x = v.rect.x + (vec.x * .5 + .5) * v.rect.w, y = v.rect.y + (-vec.y * .5 + .5) * v.rect.h;
       const inside = vec.z < 1 && x > v.rect.x + 4 && x < v.rect.x + v.rect.w - 4 && y > v.rect.y + 4 && y < v.rect.y + v.rect.h - 4;
@@ -760,7 +876,8 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
   };
 
   layout();
-  return {
+  liveStages++;
+  const stage = {
     // where a point on screen lands on the vertical plane z = z0 (or null): { x, y, view }
     pick(clientX, clientY, z0 = 0) {
       const r = cv.getBoundingClientRect(), px = clientX - r.left, py = clientY - r.top;
@@ -774,12 +891,36 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
     dirty, tick(f) { ticks.add(f); kick(); }, frameView, reset, hole, pin,
     get stacked() { return stacked; }, get solo() { return solo; }, layout,
     dispose() {
-      alive = false; cancelAnimationFrame(raf); clearTimeout(fineTimer); stages.delete(dirty); aoRT?.depthTexture?.dispose(); aoRT?.dispose(); aoMat.dispose(); aoDepth.dispose(); ro.disconnect(); io.disconnect();
-      scene.traverse(o => { if (o.geometry && !o.userData.keepGeo) o.geometry.dispose(); });
-      for (const m of [G.topsoil, G.clay, G.lawn]) m.dispose(); for (const t of G.maps) t.dispose();
-      envRT.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
+      if (!alive) return;
+      alive = false; cancelAnimationFrame(raf); clearTimeout(fineTimer);
+      ro.disconnect(); io.disconnect(); ticks.clear(); afters.clear(); pts.clear();
+      aoRT?.depthTexture?.dispose(); aoRT?.dispose(); aoMat.dispose(); aoDepth.dispose();
+      aoScene.children[0].geometry.dispose();
+      for (const shadow of new Set(V.map(v => v.shadow))) shadow.dispose();
+      // Per-tool GPU buffers and material hooks. The engine owns its own texture
+      // cache. Only dispose the Lab's private copies, never a borrowed viewer map.
+      const geometries = new Set(), materials = new Set();
+      scene.traverse(o => {
+        if (o.isInstancedMesh) o.dispose();
+        if (o.customDepthMaterial) materials.add(o.customDepthMaterial);
+        if (o.geometry && !o.userData.keepGeo) geometries.add(o.geometry);
+        if (o.material) for (const m of [].concat(o.material)) materials.add(m);
+      });
+      for (const g of geometries) g.dispose();
+      // Shared tool materials can still be in use by another mounted stage.
+      const shared = new Set([nailMat, ...Object.values(M || {})]);
+      if (--liveStages === 0) {
+        for (const m of shared) if (m) materials.add(m);
+        for (const key of ['bag', 'line']) Object.getOwnPropertyDescriptor(M || {}, key)?.value?.map?.dispose();
+        M = nailMat = null;
+        ENG.clear(); easedCache.clear();
+      } else for (const m of shared) materials.delete(m);
+      for (const m of materials) m.dispose();
+      for (const t of G.maps) t.dispose();
+      envRT?.dispose(); renderer.dispose(); renderer.forceContextLoss?.(); wrap.remove();
     }
   };
+  return stage;
 }
 
 // ── fences from the Executive App's models ──────────────────────
@@ -788,15 +929,40 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
 // grade(x): ground height along the run (the fence follows it); level: keep each section level and
 // step it, the way a store panel goes up on a slope.
 export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level = false, gates, extra, pts } = {}) {
-  const E = engine(name, specs), lib = new E.MatLib(), B = new E.FenceBuilder(lib);
-  const profile = {...E.parse(name), ...extra};
+  const E = engine(name, specs);
+  const parsed = optionalViewer(() => E?.parse(name)) ?? resolveModelProfile(name, h, modelOverrides(name, specs)).spec;
+  const profile = { ...parsed, ...extra };
   if (noDig != null) profile.noDig = noDig;
+  else if (profile.noDig == null && /no[- ]dig/i.test(name)) profile.noDig = true;
+  // Only the Lab's solid privacy examples use this stock. The prefab, spaced,
+  // shadowbox and lattice comparisons keep their own construction. The engine
+  // cuts the end boards to fit and keeps the King Plus support at the top rail.
+  if (profile.wood && profile.mode === 'solid' && !profile.horiz && /\bprivacy\b/i.test(name)) {
+    Object.assign(profile, { boardIn: 6, boardTIn: .75, gapIn: 0, exactBoardOnBoardWidth: true,
+      tip: 'dog', dogIn: 1, dogAng: 45, secFt: 8 });
+    if (h === 6) { profile.railsN = 3; profile.rails = []; }
+    // pkHIn is the elevation of the tip, not the length of the stock. Wind
+    // reuses a six-foot style for several heights.
+    if (!profile.kickIn) profile.pkHIn = h * 12 + (profile.pkBotIn ?? (profile.noDig ? 2.5 : .5));
+  }
   const spec = withStyleFinishes(profile, name);
   const gy = grade || (() => 0);
   // pts: [[x, y], …] runs the fence through each point (a post at each), instead of x0 → x1 on the grade
   const run = { pts: pts ? pts.map(([x, y, pz]) => ({ x, y, z: pz ?? z })) : [{ x: x0, y: gy(x0), z }, { x: x1, y: gy(x1), z }], spec, h, styleName: name, racked: !level, gateOpen: 0, i: 0, ...(gates ? { gates } : {}) };
-  E.buildRun(B, run, { gateOpen: 0 });
-  const group = B.flush(), parts = [];
+  let lib, group;
+  if (E) {
+    group = optionalViewer(() => {
+      lib = new E.MatLib();
+      const builder = new E.FenceBuilder(lib);
+      E.buildRun(builder, run, { gateOpen: 0 });
+      return builder.flush();
+    });
+  }
+  if (!group?.isObject3D || !group.children?.length) {
+    lib?.dispose?.();
+    ({ group, lib } = sectionPreview(run));
+  }
+  const parts = [];
   trueToLumber(group);
   easeLumber(group);
   group.updateMatrixWorld(true);
@@ -811,8 +977,103 @@ export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level =
       parts.push({ mesh: o, i, kind: part.kind, part, geo: o.geometry.type, base: m.clone(), box, cx: (box.min.x + box.max.x) / 2 });
     }
   });
-  sharpen(group);
   return { group, parts, spec, run, lib };
+}
+// Crossed strips leave actual openings even at low resolution. Each bay is a
+// single mesh so the Wind tool can still turn it with the posts. Pitch is the
+// horizontal diagonal of a diamond, fraction is the solid share of the mesh.
+function diamondMesh(width, height, pitch, fraction) {
+  const pos = [], uv = [], idx = [];
+  const half = pitch * (1 - Math.sqrt(1 - fraction)) / 2;
+  for (let start = -height; start < width; start += pitch) {
+    const lo = Math.max(0, -start), hi = Math.min(height, width - start);
+    if (hi <= lo) continue;
+    for (const rising of [true, false]) {
+      const i = pos.length / 3;
+      for (const y of [lo, hi]) for (const offset of [-half, half]) {
+        const x = clamp(start + y + offset, 0, width), v = rising ? y : height - y;
+        pos.push(x, v, 0); uv.push(x, v);
+      }
+      idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+// If a viewer update removes the builder, keep the cutaway interactive with a
+// plain preview from the site's style profile. No copied viewer or hardware:
+// the gate tool requires the actual hinge assembly and has its own 2D fallback.
+function sectionPreview({ pts, h, spec, styleName }) {
+  const group = new THREE.Group(), wood = spec.wood, driven = wood && spec.noDig;
+  const chain = spec.mode === 'chain', aluminum = spec.mode === 'alu';
+  const family = chain && spec.clFrameFinish !== 'coated' ? 'galv' : chain || aluminum ? 'powder' : wood ? 'wood' : 'vinyl';
+  const finish = surfaceMaterial(THREE, family, chain ? spec.cPost : spec.cPanel ?? (wood ? 0xb6ae83 : 0xf4f2ed),
+    { species: /cedar/i.test(styleName) ? 'cedar' : 'pt' });
+  const lattice = spec.topper === 'lattice' ? (spec.topBandIn || 12) * IN : 0;
+  if (chain || lattice) finish.side = THREE.DoubleSide;
+  const post = (driven ? 5 : spec.postIn || (wood ? 3.5 : aluminum ? 2 : 5)) * IN;
+  const up = (spec.pkBotIn ?? (driven ? 2.5 : .5)) * IN;
+  const kick = wood && spec.kickIn > 0 ? spec.kickIn * IN : 0;
+  const add = (kind, geometry, material, matrix, bay) => {
+    const mesh = new THREE.InstancedMesh(geometry, material, 1);
+    mesh.setMatrixAt(0, matrix); mesh.userData.parts = [{ kind, bay }];
+    group.add(mesh);
+  };
+  const radius = i => (i === 0 || i === pts.length - 1 ? 2.375 : 1.875) * IN / 2;
+  for (const [i, a] of pts.entries()) {
+    const z = a.z + (driven ? 2.5 * IN : 0);
+    if (driven) add('post', new THREE.CylinderGeometry(1.1875 * IN, 1.1875 * IN, 8, 24), mats().steel,
+      new THREE.Matrix4().makeTranslation(a.x, a.y, z));
+    const upright = chain ? new THREE.CylinderGeometry(radius(i), radius(i), h, 16) : new THREE.BoxGeometry(post, h, post);
+    add('post', upright, finish, new THREE.Matrix4().makeTranslation(a.x, a.y + h / 2, z));
+    const b = pts[i + 1]; if (!b) break;
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    if (!length) continue;
+    const frame = new THREE.Matrix4().makeRotationY(-Math.atan2(dz, dx)).setPosition(a.x, a.y, a.z);
+    const at = (x, y, z) => frame.clone().multiply(new THREE.Matrix4().makeTranslation(x, y + (b.y - a.y) * x / length, z));
+    if (chain) {
+      // Chain profiles inherit generic 6 in board defaults. The fabric is
+      // about 15% solid, with one round top rail between each pair of posts.
+      const span = length - radius(i) - radius(i + 1), r = 1.375 * IN / 2;
+      if (span > 0) {
+        add('rail', new THREE.CylinderGeometry(r, r, span, 12).rotateZ(Math.PI / 2),
+          finish, at(radius(i) + span / 2, h - r, 0), i);
+        add('fabric', diamondMesh(span, h - 2 * r - IN, 2 * Math.SQRT2 * IN, .15),
+          finish, at(radius(i), IN, 0), i);
+      }
+      continue;
+    }
+    const levels = spec.railsN || (wood ? 3 : 2);
+    const face = -(driven ? 0 : post / 2) - 1.5 * IN;
+    for (let k = 0; k < levels; k++) {
+      const rail = new THREE.BoxGeometry(length, (aluminum ? 1 : 3.5) * IN, 1.5 * IN);
+      rail.applyMatrix4(new THREE.Matrix4().makeShear((b.y - a.y) / length, 0, 0, 0, 0, 0));
+      add('rail', rail, finish, at(length / 2, (.1 + .8 * k / Math.max(1, levels - 1)) * h, face + .75 * IN), i);
+    }
+    if (['split', 'ranch'].includes(spec.mode)) continue;
+    if (kick) {
+      // The lower edge follows the line between post bases. Rotate the stock
+      // so Grade can use the same joint trimming and picket seating as usual.
+      const slope = Math.atan2(b.y - a.y, length), depth = 1.275 * IN;
+      add('kick', new THREE.BoxGeometry(Math.hypot(length, b.y - a.y), kick * Math.cos(slope), depth),
+        finish, at(length / 2, kick / 2, face - depth / 2).multiply(new THREE.Matrix4().makeRotationZ(slope)), i);
+    }
+    if (lattice) add('lattice', diamondMesh(length, lattice, 4 * IN, .45), finish, at(0, h + up - lattice, face), i);
+    const board = aluminum ? .625 : spec.boardIn || 6;
+    const pitch = Math.max(1, board + (spec.gapIn || 0)) * IN;
+    const thick = (spec.boardTIn || .75) * IN;
+    const bottom = Math.max(up, kick), height = h + up - bottom - lattice;
+    for (let x = 0; x < length - .001; x += pitch) {
+      const w = Math.min(board * IN, length - x);
+      add('picket', new THREE.BoxGeometry(w, height, thick), finish,
+        at(x + w / 2, bottom + height / 2, face - thick / 2), i);
+    }
+  }
+  return { group, lib: { dispose: () => finish.dispose() } };
 }
 // On a slope the app's model sets the flat top 2×4 a hair low, so its downhill corner dips into the
 // square-cut top of a box (about ¼ in at 1 in 12). This rests each rail on what it sits on instead.
@@ -992,7 +1253,7 @@ export function clods(n) {
   };
   return im;
 }
-// 80 lb bags of concrete mix (24 × 16 × 4.5 in), stacked three to a layer.
+// Bags of regular mix, shown stacked three to a layer.
 export function bagStack(n) {
   const g = new THREE.Group(), geo = new THREE.BoxGeometry(2, .375, 1.333, 12, 3, 8), pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -1004,7 +1265,8 @@ export function bagStack(n) {
   const r = (k => () => (k = (k * 16807) % 2147483647) / 2147483647)(11);
   for (let i = 0, layer = 0, c = 0; i < n; i++) {
     const across = layer % 2 ? 2 : 3, m = new THREE.Mesh(geo, mats().bag);
-    m.position.set((layer % 2) * .1 - .05, .17 + layer * .3, (c - (across - 1) / 2) * 1.34);
+    m.scale.set(.9, .89, .9);
+    m.position.set((layer % 2) * .1 - .05, .165 + layer * .33, (c - (across - 1) / 2) * 1.23);
     m.rotation.y = (r() - .5) * .06; m.castShadow = m.receiveShadow = true; g.add(m);
     if (++c >= across) { c = 0; layer++; }
   }
