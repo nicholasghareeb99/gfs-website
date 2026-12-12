@@ -1179,6 +1179,15 @@ body:has(#v-lab.on) .backpill .x::after{content:'';position:absolute;inset:-9px}
 .lab .l3d-tag{left:5px;top:5px;letter-spacing:0;line-height:1.1;white-space:normal;padding:5px}
 .lab .l3d.fit .l3d-tag{max-width:calc(100% - 56px)}
 .lab .l3d-pin>span{white-space:normal;text-align:center}
+/* Keep the three post labels clear of one another in a shallow cutaway.
+   Offset the boxes, leaving their arrows on the projected posts. */
+.lab .frost-3d{container-type:size}
+@container (max-height:500px){
+  .frost-3d .l3d-pin.two>span{padding:2px 5px;gap:1px;bottom:-5px;left:var(--shift,-18px)}
+  .frost-3d .l3d-pin.good>span{--shift:18px;bottom:-16px}
+  .frost-3d .l3d-pin.two>span::after{left:calc(50% - var(--shift,-18px))}
+  .frost-3d .l3d-pin.two.up>span{--shift:0px;--up:30px;bottom:calc(6px + var(--up))}
+}
 .lab .grade-3d .l3d.fit .l3d-tag{max-width:30%;background:rgba(6,12,20,.68)}
 .lab .grade-3d .l3d.fit .l3d-view+.l3d-view .l3d-tag{top:auto;bottom:5px;max-width:calc(100% - 10px)}
 .lab .l3d-status{left:5px;right:5px;bottom:5px;padding:5px;line-height:1.2}
