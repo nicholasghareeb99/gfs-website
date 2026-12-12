@@ -1,0 +1,8 @@
+// Owner review only. Replace the existing match inside /databases/{database}/documents.
+match /availableSlots/{slotId} {
+  allow read: if true;
+  allow create, delete: if fullExecutive();
+  allow update: if fullExecutive()
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['booked'])
+    && request.resource.data.booked is bool;
+}
