@@ -83,3 +83,40 @@ for (const [index, layoutName] of ['primary', 'alternate'].entries()) {
     expect(errors).toEqual([]);
   });
 }
+
+test('Fence Lab Grade keeps the full close-up reachable after a failed 3D import', async ({page}, info) => {
+  const [width, height] = {iphone:[390, 844], ipad:[890, 626], desktop:[820, 1180]}[info.project.name];
+  await page.setViewportSize({width, height});
+  const book = width === 890;
+  const failed = page.waitForEvent('requestfailed', request => request.url().includes('/x3d/'));
+  await page.route('**/x3d/**', route => route.abort());
+  await page.goto('/showroom/' + (book ? '#styles' : '#lab'));
+  await page.locator('#splash').evaluate(el => el.click());
+  await expect(page.locator('#splash')).toBeHidden();
+  if (book) {
+    await page.locator('[data-action=lab]').click();
+    await expect(page.locator('body')).toHaveClass(/open-book/);
+  }
+  await page.locator('.lab-tile[data-tool=grade]').click();
+  await failed;
+  await expect(page.locator('.grade-3d')).toBeHidden();
+  const zoom = page.locator('.gl-zcv');
+  await expect(zoom).toBeVisible();
+  // Scrolling the canvas itself can scroll an overflow-hidden stage and mask clipping.
+  const stage = page.locator('.gl-stage');
+  await expect.poll(() => stage.evaluate(el => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await zoom.evaluate(canvas => {
+    const panel = canvas.closest('.lab-panel');
+    panel.scrollTop += canvas.getBoundingClientRect().bottom - panel.getBoundingClientRect().bottom + 8;
+  });
+  const bounds = await zoom.evaluate(canvas => {
+    const rect = canvas.getBoundingClientRect();
+    const stage = canvas.closest('.gl-stage').getBoundingClientRect();
+    const panel = canvas.closest('.lab-panel').getBoundingClientRect();
+    return {height:rect.height, top:rect.top - Math.max(stage.top, panel.top),
+      bottom:Math.min(stage.bottom, panel.bottom) - rect.bottom};
+  });
+  expect(bounds.height).toBeGreaterThan(0);
+  expect(bounds.top).toBeGreaterThanOrEqual(0);
+  expect(bounds.bottom).toBeGreaterThanOrEqual(0);
+});

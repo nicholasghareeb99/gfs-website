@@ -66,6 +66,15 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
     await expect(canvas).toBeAttached({timeout:65_000});
     await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
     await expectVisibleCanvas(canvas, {timeout:45_000});
+    const comparison = page.locator('#v-lab .l3d-view').first();
+    if (tool === 'vinyl') await expect(comparison.locator('.l3d-tag')).toHaveText('Vinyl example');
+    if (tool === 'build') {
+      await expect(comparison.locator('.l3d-tag')).toHaveText('Prefab example');
+      await expect(page.locator('.build-3d .l3d-pin').filter({hasText:'½ in pickets'})).toContainText('Example');
+      await page.locator('.vs-years input').press('End');
+      await expect(page.locator('[data-out=yr]')).toHaveText('100%');
+      await expect(comparison.locator('.l3d-status')).toHaveText('In this example the posts rotted through at the soil line.');
+    }
   });
 }
 

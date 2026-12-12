@@ -1023,7 +1023,7 @@ function sectionPreview({ pts, h, spec, styleName }) {
     mesh.setMatrixAt(0, matrix); mesh.userData.parts = [{ kind, bay }];
     group.add(mesh);
   };
-  const radius = i => (i === 0 || i === pts.length - 1 ? 2.375 : 1.875) * IN / 2;
+  const radius = i => (i === 0 || i === pts.length - 1 ? 2.375 : 1.625) * IN / 2;
   for (const [i, a] of pts.entries()) {
     const z = a.z + (driven ? 2.5 * IN : 0);
     if (driven) add('post', new THREE.CylinderGeometry(1.1875 * IN, 1.1875 * IN, 8, 24), mats().steel,

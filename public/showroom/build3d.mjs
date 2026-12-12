@@ -12,14 +12,14 @@
 // Movement here is a typical case at true size; the numbers are in build-plan.mjs.
 import { THREE, IN, createStage, fence, reveal, settleRails, settleCaps, squarePost, pipe, concreteCut, footingTop, collar, facePatch, clamp, solids, overlaps } from './lab3d.mjs';
 import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
-import { PANEL, SETS, VINYL_SET, SLOPE_IN, WET, LOOSE, FALL_AT, heave, sag, decay, lean, fallen, snapped, weather, yellow, season } from './build-plan.mjs';
+import { PANEL, SETS, VINYL_SET, SLOPE_IN, WET, LOOSE, heave, sag, decay, lean, fallen, snapped, weather, yellow, season } from './build-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
 const XP = -20, XG = 20, HALF = 4, VINYL = 'Kingston - White 6ft';
 const FRAME = { cy: 1.6, w: 12.6, h: 12 };
 
 export function createBuildScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'pre', label: 'Big-box prefab', tone: 'bad' }, { id: 'gfs', label: 'GFS King Plus', tone: 'good' }] });
+  const st = createStage(host, { views: [{ id: 'pre', label: 'Prefab example', tone: 'bad' }, { id: 'gfs', label: 'GFS King Plus', tone: 'good' }] });
   const R = st.root;
   const tag = (o, what, unit) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; c.userData.unit = unit; } }); return o; };
   const conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2), slump = surfaceMaterial(THREE, 'soil', 0x5a4636), fillSoil = surfaceMaterial(THREE, 'soil', 0x5f4a37);
@@ -38,6 +38,7 @@ export function createBuildScene(host, { specs } = {}) {
     st.setGrade(x => { const c = x < 0 ? XP : XG; return Math.abs(x - c) < 30 ? -(x - c) * slope : 0; });
     const gy = x => st.grade(x);
     const vinyl = state.mat === 'vinyl', set = vinyl ? VINYL_SET : SETS[state.set];
+    st.views[0].tag.querySelector('.l3d-tag').textContent = vinyl ? 'Vinyl example' : 'Prefab example';
     // GFS: the app's model, following the ground
     const gName = vinyl ? VINYL : STYLE_ND;
     const gfsB = fence(gName, XG - HALF, XG + HALF, { noDig: !vinyl, z: vinyl ? 0 : -2.5 * IN, specs, grade: gy });
@@ -124,7 +125,7 @@ export function createBuildScene(host, { specs } = {}) {
   // ── labels ──
   const V3 = (x, y, z = 0) => new THREE.Vector3(x, y, z);
   const L = {
-    panel: st.pin('pre', V3(XP, 4.2, -.3), 'Store panel: ½ in pickets on 2×3 rails'),
+    panel: st.pin('pre', V3(XP, 4.2, -.3), 'Example with ½ in pickets on 2×3 rails'),
     set: st.pin('pre', V3(XP - HALF + .6, -1.2, .1), ''),
     lift: st.pin('pre', V3(XP + HALF, 6.6), ''),
     rot: st.pin('pre', V3(XP - HALF, .5, .2), 'Decay starts at the soil line'),
@@ -207,7 +208,7 @@ export function createBuildScene(host, { specs } = {}) {
     const woes = [tilt > 1.5 ? `leaning ${Math.round(tilt)}°, posts rotting at the soil line` : '', off ? `${off} picket${off > 1 ? 's' : ''} off` : '',
       !vinyl && tilt <= 1.5 && decay(b.set, y) > .25 ? 'decay at the soil line' : '', lifts[1] > .4 * IN && tilt <= 1.5 ? (uneven ? 'frost has lifted the posts unevenly' : 'posts pushed up by frost') : '',
       !vinyl && sg > .5 * IN && tilt <= 1.5 ? 'panel sagging' : '', vinyl && yellow(y) > .4 ? 'vinyl yellowing' : '', state.slope ? 'gap under the panel' : ''].filter(Boolean).slice(0, 2);
-    status.pre.textContent = y < .5 ? 'Looks fine the day it goes in.' : down ? `Down at ${FALL_AT[b.set.id]} years. The posts rotted through at the soil line.` : !vinyl && snapped(b.set, y) ? 'The posts snap at the soil line.' : woes.length ? (woes.join(' · ').replace(/^./, c => c.toUpperCase()) + '.') : 'Starting to move.';
+    status.pre.textContent = y < .5 ? 'Looks fine the day it goes in.' : down ? 'In this example the posts rotted through at the soil line.' : !vinyl && snapped(b.set, y) ? 'The posts snap at the soil line.' : woes.length ? (woes.join(' · ').replace(/^./, c => c.toUpperCase()) + '.') : 'Starting to move.';
     status.gfs.textContent = y < .5 ? (state.slope ? 'Built to follow the ground, post to post.' : 'Straight on day one.') : vinyl ? 'Still straight, square and white.' : y >= 16 ? 'Still standing straight on steel. The wood is gray; a picket or two may need replacing.' : weather(y) > .5 ? 'Still straight and tight. The wood has weathered to gray.' : 'Still straight and tight.';
     st.dirty();
     return yrs;

@@ -26,7 +26,9 @@ test('Wind keeps chain link open and Grade seats the kickboard without the fence
           area += tri.set(point(j), point(j+1), point(j+2)).getArea();
         }
       }
-      chain.push({posts: parts('post').filter(p => p.geo === 'CylinderGeometry').length,
+      const posts = parts('post').filter(p => p.geo === 'CylinderGeometry');
+      // Measure each transformed cylinder across the run, in inches.
+      chain.push({posts: posts.length, diameters: posts.map(p => (p.box.max.x - p.box.min.x) * 12),
         rails: parts('rail').length, pickets: parts('picket').length, fabric: parts('fabric').length,
         coverage: area / (30 * h)});
       F.lib.dispose();
@@ -57,6 +59,9 @@ test('Wind keeps chain link open and Grade seats the kickboard without the fence
   });
   for (const bay of chain) {
     expect.soft(bay).toMatchObject({posts: 4, rails: 3, pickets: 0, fabric: 3});
+    [2.375, 1.625, 1.625, 2.375].forEach((inches, i) => {
+      expect.soft(bay.diameters[i]).toBeCloseTo(inches, 3);
+    });
     expect.soft(bay.coverage).toBeGreaterThan(.12);
     expect.soft(bay.coverage).toBeLessThan(.18);
   }

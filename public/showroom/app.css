@@ -1134,6 +1134,8 @@ body.has-back .top .brand{display:none}
   min-height:0;min-width:0;gap:12px;overflow-y:auto;overscroll-behavior:contain;
   scroll-padding-block:8px;padding-bottom:12px;touch-action:pan-y
 }
+/* Keep both Grade canvases in the same row. The panel handles scrolling. */
+.lab-panel:has(>.gl-stage:not([hidden])){grid-auto-rows:max-content}
 .lab-panel:focus-visible{outline:2px solid var(--blue-lt);outline-offset:2px}
 .lab-panel :is(.lab-grid,.vs-grid,.gl-tools,.vs-parts,.vs-opts){grid-template-columns:minmax(0,1fr);gap:12px}
 .lab-panel .gl-read{grid-template-columns:repeat(2,minmax(0,1fr))}
