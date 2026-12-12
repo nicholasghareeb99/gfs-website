@@ -1143,3 +1143,143 @@ body.has-back .top .brand{display:none}
 .wpost{display:grid;gap:6px}
 .wpost .seg button{font-size:13px}
 @media (max-width:699px){.wpost .seg button{padding:6px 6px;flex:1 1 30%}}
+
+/* The style book shares the AR stage so the model keeps its gestures. */
+body:not(.open-book) :is(.book-photo,.book-info,.book-contents),
+.open-book:not(.book-tool) :is(.top,.dock,.ar-head,.ar-bar),
+.open-book .book-no-model .ar-stage{display:none}
+/* A tool opened previously from the dock can still carry view-enter. */
+.open-book .view.view-enter{animation:none}
+/* WebKit rejects indexed env() syntax before it can use the fallback. */
+.open-book{--fold-left:50vw;--fold-right:50vw}
+@supports (width:env(viewport-segment-right 0 0,50vw)){
+  .open-book{
+    --fold-left:env(viewport-segment-right 0 0,50vw);
+    --fold-right:env(viewport-segment-left 1 0,50vw)
+  }
+}
+.open-book #v-ar.on{
+  grid-template-columns:var(--fold-left) auto calc(100% - var(--fold-right));
+  grid-template-rows:minmax(100px,1fr) auto;
+  background:var(--night);overflow:auto;touch-action:pan-y
+}
+.open-book #v-ar::after{
+  content:"";position:absolute;inset:0 calc(100% - var(--fold-right) - 12px) 0 calc(var(--fold-left) - 12px);
+  background:linear-gradient(90deg,transparent,#030912 49%,transparent);pointer-events:none;z-index:4
+}
+.open-book .ar-stage{grid-area:1/3;margin:max(12px,var(--sat)) max(16px,var(--sar)) 0 18px;border-radius:14px;box-shadow:none}
+.open-book #v-ar :is(button,a){
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;
+  min-height:44px;min-width:44px;font-weight:600;text-decoration:none;color:white;
+  border:1px solid var(--line-2);border-radius:12px;background:var(--deep)
+}
+.open-book #v-ar :is(button,a):active{filter:brightness(1.4)}
+.open-book #v-ar button:disabled{opacity:.45}
+.book-photo{
+  grid-area:1/1/3/2;position:relative;isolation:isolate;display:flex;flex-direction:column;
+  padding:max(18px,var(--sat)) 22px max(15px,var(--sab)) max(22px,var(--sal));touch-action:none;
+  background:var(--deep);color:white
+}
+.book-image,.book-photo::after{position:absolute;inset:0;z-index:-1}
+.book-image{width:100%;height:100%;object-fit:cover}
+.book-photo::after{content:"";background:linear-gradient(#030a1580,transparent 25%,#050e1b22 43%,#050e1bea 76%,#050e1b)}
+.book-missing{
+  flex:1;display:grid;place-content:center;justify-items:center;gap:10px;
+  margin-top:18px;border-radius:16px;border:1px solid var(--line);
+  background:linear-gradient(var(--line) 1px,transparent 1px) center/32px 32px,
+    linear-gradient(90deg,var(--line) 1px,transparent 1px) center/32px 32px;
+  color:#c9daed;font-weight:600;text-shadow:0 1px 4px var(--night)
+}
+.book-photo .book-missing svg{width:44px;height:44px;color:var(--blue-lt)}
+.book-nav,.book-turn{display:flex;align-items:center;justify-content:space-between}
+.book-photo svg{width:19px;height:19px}
+.open-book #v-ar .book-photo :is(button,a){background:#071729db;padding:0 12px}
+.book-copy{margin-top:auto;padding:18px 0;border-bottom:1px solid #ffffff45;text-shadow:0 1px 4px #0008}
+.book-copy b{font:600 14px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--copper-lt)}
+.book-copy h1{font:800 clamp(29px,4vw,44px)/1.06 var(--disp);letter-spacing:-.035em;margin:6px 0 10px}
+.book-copy p{font-size:18px;line-height:1.3;margin:0}
+.book-turn{margin:12px 0 8px;font:500 14px var(--mono)}
+.book-photo small{text-align:center;font-size:14px;color:#d0deec}
+.book-info{grid-area:2/3;padding:0 max(16px,var(--sar)) max(14px,var(--sab)) 18px}
+.book-caption{text-align:center;padding:7px 0;color:#b7cce2;font-size:14px}
+.book-info table{border-collapse:collapse;width:100%;font-size:15px;line-height:1.2}
+.book-info tr{border-top:1px solid var(--line)}
+.book-info :is(th,td){text-align:left;padding:7px 0;vertical-align:top}
+.book-info th{width:27%;padding-right:8px;color:var(--copper-lt)}
+.book-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.open-book #v-ar [data-action=quote]{grid-column:1/-1;background:#2366c5;font:700 17px var(--disp);min-height:48px}
+.open-book .book-no-model .book-info{grid-row:1/3;align-self:center}
+.book-contents{
+  position:absolute;inset:0;z-index:3;background:var(--night);display:grid;
+  grid-template-columns:var(--fold-left) auto calc(100% - var(--fold-right));grid-template-rows:auto 1fr;
+  padding:max(14px,var(--sat)) 0 max(14px,var(--sab));row-gap:12px
+}
+.book-contents h2{align-self:center;margin:0 20px}
+.book-contents>button{grid-column:3;margin:0 20px;justify-self:end;padding:0 16px}
+.book-contents>div{grid-column:1/-1;overflow:auto;display:grid;grid-template-columns:inherit;gap:6px 0;touch-action:pan-y}
+.open-book #v-ar [data-style]{justify-content:flex-start;text-align:left;margin:0 18px;padding:5px 12px}
+.book-contents [data-style]:nth-child(odd){grid-column:1}
+.book-contents [data-style]:nth-child(even){grid-column:3}
+.book-contents span{font:14px var(--mono);width:30px;color:var(--copper-lt)}
+.open-book #v-ar [aria-current=page]{border-color:var(--copper-lt)}
+@media(max-height:560px){
+  .book-info table{font-size:14px}
+  .book-info :is(th,td){padding:4px 0}
+  .book-actions{margin-top:6px;gap:5px}
+  .book-caption{padding:3px 0}
+}
+
+/* Keep the shared tools on either side of the same spine as the spread. */
+.open-book{
+  --book-left:calc(var(--fold-left) - 16px);
+  --book-right:calc(var(--fold-right) + 16px);
+  --book-columns:var(--book-left) minmax(0,1fr) calc(100% - var(--book-right))
+}
+.open-book .book-actions [data-action=permits]:nth-child(3){grid-column:1/-1}
+.open-book :is(.recap,.bp){background:var(--night)}
+.open-book .recap-top{width:var(--book-left)}
+.open-book .recap-body{
+  max-width:none;padding-inline:0;grid-template-columns:var(--book-columns);
+  column-gap:0;align-items:start;touch-action:pan-y
+}
+.open-book .recap-body>*{grid-column:1;padding-inline:16px}
+.open-book .recap-body>section:has(.lead){grid-column:3;grid-row:1/span 8}
+.open-book .bp{display:grid;grid-template-columns:var(--book-columns);grid-template-rows:auto minmax(0,1fr)}
+.open-book .bp-top{grid-column:3}
+.open-book .bp-stage{grid-area:1/1/3/2;margin:14px 0 14px 14px}
+.open-book .bp-models{grid-column:3;flex-direction:column;overflow:auto;touch-action:pan-y}
+.open-book .bp-models .chip{min-height:44px;white-space:normal}
+.open-book .help-sheet{padding-left:var(--book-right);padding-right:14px}
+.open-book .toast{left:calc(var(--book-left)/2);max-width:calc(var(--book-left) - 24px);width:max-content}
+
+/* Only Lab and Permits entered from a spread use this shell. */
+.open-book.book-tool .view{--padl:0px}
+.open-book.book-tool .backpill{max-width:calc(var(--book-left) - 28px)}
+.open-book.book-tool .dock{
+  left:12px;top:auto;bottom:calc(12px + var(--sab));transform:none;flex-direction:row;
+  width:calc(var(--book-left) - 12px)
+}
+.open-book.book-tool .dock button{flex:1;height:56px}
+.open-book.book-tool .dock .glow{width:calc((100% - 28px)/5);height:56px}
+.open-book .lab{padding-inline:0;grid-template-columns:var(--book-columns);grid-template-rows:auto auto 1fr;column-gap:0;align-items:start}
+.open-book .lab>*{grid-column:1;margin-left:16px}
+.open-book .lab.tool>.lab-body{grid-column:3;grid-row:1/span 3;margin:0 16px 0 0;overflow-x:clip}
+.open-book .lab :is(.lab-grid,.vs-grid){grid-template-columns:minmax(0,1fr)}
+.open-book .lab .vs-ctl{position:static}
+.open-book .lab .lab-tile{gap:10px;padding:12px}
+.open-book #pmap{left:var(--book-right);top:calc(var(--top) + var(--sat))}
+.open-book :is(.p-search,.p-card,.p-empty){left:14px;right:calc(100% - var(--book-left));width:auto}
+.open-book .p-empty{top:calc(var(--top) + var(--sat) + 64px);bottom:var(--dock-clear)}
+.open-book .p-card{
+  top:calc(var(--top) + var(--sat) + 64px);bottom:var(--dock-clear);
+  max-height:calc(100dvh - var(--dock-clear) - var(--top) - var(--sat) - 64px);touch-action:pan-y
+}
+.open-book .p-card.min{transform:none;top:auto;max-height:64px}
+.open-book .p-search{z-index:501}
+@media(max-height:510px){.open-book .p-empty svg{display:none}}
+.open-book .lab:not(.tool)>.lab-body{grid-column:1/-1;margin:0}
+.open-book .lab-home{grid-template-columns:var(--book-columns);column-gap:0}
+.open-book .lab-home>:nth-child(odd){grid-column:1;margin-left:16px}
+.open-book .lab-home>:nth-child(even){grid-column:3;margin-right:16px}
+.open-book .lab-body>.lab-label{margin-left:16px;max-width:calc(var(--book-left) - 16px)}
+.open-book :is(.recap,.bp,.lab-nav,.p-search,.top) :is(button,.chip){min-height:44px;min-width:44px}

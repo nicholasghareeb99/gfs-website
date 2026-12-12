@@ -7,8 +7,51 @@ const VERSION = 'showroom-1.7 (2026-11-27)';
 // Start downloading the brochure page that will open, while the rest of the app is still loading.
 try { const h = location.hash.match(/^#brochure-(\d+)/), other = /^#(styles|ar|permits|lab)/.test(location.hash); if (!other) new Image().src = pageImg(Math.max(1, +(h?.[1] || localStorage.getItem('gfs-showroom-page') || 1))); } catch {}
 const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';
+import { bookLayout, landingMode, layoutWatcher } from './book-layout.mjs';
+
+const segments = matchMedia('(horizontal-viewport-segments: 2)');
+const touchOnly = matchMedia('(pointer: coarse) and (hover: none)');
+function horizontalPanes() {
+  const panes = window.viewport?.segments || window.visualViewport?.segments || window.getWindowSegments?.();
+  if (panes?.length !== 2) return null;
+  const [a, b] = panes;
+  const x = a.left ?? a.x, y = b.left ?? b.x;
+  return x < y ? [a, b] : y < x ? [b, a] : null;
+}
+function isBook() {
+  return bookLayout(innerWidth, innerHeight, segments.matches || !!horizontalPanes(), touchOnly.matches);
+}
+// Safari can expose segment rectangles without supporting indexed CSS env().
+// Clearing inline values restores the CSS segment values or the 50vw default.
+function syncFold() {
+  const { style, classList } = document.body;
+  const panes = classList.contains('open-book') && horizontalPanes();
+  if (panes) {
+    const [a, b] = panes;
+    const left = a.right ?? (a.left ?? a.x) + a.width;
+    const right = b.left ?? b.x;
+    if (left > 0 && left <= right && right < innerWidth) {
+      style.setProperty('--fold-left', left + 'px');
+      style.setProperty('--fold-right', right + 'px');
+      return;
+    }
+  }
+  style.removeProperty('--fold-left');
+  style.removeProperty('--fold-right');
+}
+let bookTool = false;
+function applyLayout(mode) {
+  const splitTool = bookTool && isBook();
+  document.body.classList.toggle('book-tool', splitTool);
+  document.body.classList.toggle('open-book', mode === 'book' || splitTool);
+  syncFold();
+}
 const modes = {};
 const loaders = {
+  book: async () => {
+    await loadMode('ar');
+    return import('./book.mjs');
+  },
   brochure: () => import('./brochure.mjs'),
   styles: () => import('./styles.mjs'),
   ar: () => import('./ar.mjs'),
@@ -119,21 +162,31 @@ function reloadInto(hash) {
 const loading = {}; let goSeq = 0, lastError = '';
 addEventListener('error', e => { lastError = String(e.message || ''); });
 addEventListener('unhandledrejection', e => { lastError = String(e.reason?.message || e.reason || ''); });
+function loadMode(mode) {
+  return loading[mode] ||= (async () => {
+    const mod = await loaders[mode]();
+    await mod.init(app, $('#v-' + (mode === 'book' ? 'ar' : mode)));
+    modes[mode] = mod;
+  })().catch(error => { delete loading[mode]; throw error; });
+}
 app.go = async function go(mode, opts = {}) {
   if (!loaders[mode]) mode = 'brochure';
-  const target = '#' + mode + (opts.page ? '-' + opts.page : opts.tool ? '-' + opts.tool : '');
+  if (mode === 'styles' || mode === 'book') mode = isBook() ? 'book' : 'styles';
+  const route = mode === 'book' ? 'styles' : mode;
+  const view = mode === 'book' ? 'ar' : mode;
+  const target = '#' + route + (opts.page ? '-' + opts.page : opts.tool ? '-' + opts.tool : '');
   if (stale && app.mode && opts.via !== 'pop' && reloadInto(target)) return;
   const seq = ++goSeq;
   if (!modes[mode]) {
     // one load per mode, even if it's tapped twice while the first load is still running
-    loading[mode] ||= (async () => { const mod = await loaders[mode](); await mod.init(app, $('#v-' + mode)); modes[mode] = mod; })();
+    loadMode(mode);
     const slow = setTimeout(() => toast(mode === 'ar' ? 'Loading 3D…' : 'Loading…', 2200), 1500);
     try { await Promise.race([loading[mode], new Promise((_, no) => setTimeout(() => no(Error('timed out')), 20000))]); }
     catch (e) {
       clearTimeout(slow); delete loading[mode]; console.error(e); lastError = String(e?.message || e);
       // Most often an update landed while this tab was open: reload once, straight into this screen.
       // (old and new code mixed: Chrome says "does not provide an export", Safari "Importing binding name … is not found")
-      if (navigator.onLine && (e instanceof SyntaxError || /export named|binding name|is not found|does not provide/i.test(lastError)) && reloadInto('#' + mode + (opts.tool ? '-' + opts.tool : opts.page ? '-' + opts.page : ''))) return; toast((navigator.onLine ? 'That screen didn\'t load. Tap it again.' : 'That screen needs a connection the first time.') + (lastError ? ` (${lastError.slice(0, 80)})` : ''), 4000); return; }
+      if (navigator.onLine && (e instanceof SyntaxError || /export named|binding name|is not found|does not provide/i.test(lastError)) && reloadInto('#' + route + (opts.tool ? '-' + opts.tool : opts.page ? '-' + opts.page : ''))) return; toast((navigator.onLine ? 'That screen didn\'t load. Tap it again.' : 'That screen needs a connection the first time.') + (lastError ? ` (${lastError.slice(0, 80)})` : ''), 4000); return; }
     clearTimeout(slow);
   }
   if (seq !== goSeq) return; // a later tap won while this screen was loading
@@ -143,11 +196,13 @@ app.go = async function go(mode, opts = {}) {
   const swap = () => {
     if (seq !== goSeq) return; // a newer tap already decided where we're going
     const was = app.mode;
-    for (const v of $$('.view')) v.classList.toggle('on', v.id === 'v-' + mode);
+    if (was !== mode) bookTool = was === 'book' && (mode === 'lab' || mode === 'permits');
+    applyLayout(mode);
+    for (const v of $$('.view')) v.classList.toggle('on', v.id === 'v-' + view);
     document.body.classList.remove('chrome-hidden');
     app.mode = mode;
-    for (const b of $$('.dock button')) b.setAttribute('aria-current', b.dataset.mode === mode ? 'page' : 'false');
-    moveGlow($(`.dock button[data-mode="${mode}"]`));
+    for (const b of $$('.dock button')) b.setAttribute('aria-current', b.dataset.mode === route ? 'page' : 'false');
+    moveGlow($(`.dock button[data-mode="${route}"]`));
     // A link from inside one screen to another leaves a way back; the dock and Back clear it.
     if (was && was !== mode) {
       const here = modes[was]?.where?.();
@@ -158,18 +213,19 @@ app.go = async function go(mode, opts = {}) {
     try { modes[mode].show?.(opts); } catch (e) { console.error(e); lastError = String(e?.message || e); toast('Something on this screen didn\'t load (' + lastError.slice(0, 80) + ')', 4000); }
     { const h = modes[mode].help?.(); if (!h || h.key === mode) helpOnce(mode); } // first visit to this screen on this device (Lab tools have their own how-to)
   };
-  if (prev && prev !== mode) {
+  // A sideways transition would slide the panels across the hinge.
+  if (prev && prev !== mode && prev !== 'book' && mode !== 'book') {
     const order = Object.keys(loaders), dir = order.indexOf(mode) > order.indexOf(prev) ? 'next' : 'prev';
     document.documentElement.dataset.vt = dir;
     if (canVT) await vt(swap);
-    else { swap(); const v = $('#v-' + mode); v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
+    else { swap(); const v = $('#v-' + view); v.classList.remove('view-enter'); void v.offsetWidth; v.classList.add('view-enter'); }
   } else swap();
   if (seq !== goSeq) return;
-  const hash = '#' + mode + (opts.page ? '-' + opts.page : opts.tool ? '-' + opts.tool : '');
+  const hash = '#' + route + (opts.page ? '-' + opts.page : opts.tool ? '-' + opts.tool : '');
   // New screen = new history entry, so Safari's back swipe returns to the last screen.
   if (prev && prev !== mode && opts.via !== 'pop') history.pushState(null, '', hash);
   else if (location.hash !== hash && opts.via !== 'pop') history.replaceState(null, '', hash);
-  try { localStorage.setItem('gfs-showroom-mode', mode); } catch {}
+  try { localStorage.setItem('gfs-showroom-mode', route); } catch {}
 };
 
 const hashOpts = m => !m[2] ? {} : /^\d+$/.test(m[2]) ? { page: +m[2] } : m[1] === 'lab' ? { tool: m[2] } : {};
@@ -310,7 +366,28 @@ async function boot() {
   const m = (location.hash.match(/^#(brochure|styles|ar|permits|lab)(?:-(\d+|[a-z]+))?/) || []);
   let start = m[1]; try { start ||= localStorage.getItem('gfs-showroom-mode'); } catch {}
   setBar(.7);
-  await app.go(start || 'brochure', hashOpts(m));
+  const syncLayout = layoutWatcher(() => {
+    const mode = app.mode;
+    if (bookTool) {
+      applyLayout(mode);
+      moveGlow($(`.dock button[data-mode="${mode}"]`));
+      return;
+    }
+    if ((mode !== 'book' && mode !== 'styles') || (mode === 'book') === isBook()) return;
+    app.go('styles', { style: modes[mode].where().opts.style, via: 'pop' });
+  });
+  function viewportChanged() {
+    // Track the hinge even when the keyboard has frozen the choice of layout.
+    if (document.body.classList.contains('open-book')) syncFold();
+    syncLayout();
+  }
+  addEventListener('resize', viewportChanged);
+  visualViewport?.addEventListener('resize', viewportChanged);
+  window.viewport?.addEventListener?.('segmentschange', viewportChanged);
+  window.visualViewport?.addEventListener('segmentschange', viewportChanged);
+  segments.addEventListener('change', viewportChanged);
+  touchOnly.addEventListener('change', viewportChanged);
+  await app.go(landingMode(start, isBook(), location.hash.startsWith('#visit=')), hashOpts(m));
   setBar(1);
   const wait = Math.max(0, 1900 - (performance.now() - t0));
   setTimeout(() => $('#splash').classList.add('done'), wait);
