@@ -9,6 +9,8 @@ const read = file => readFileSync(new URL('../public/' + file, import.meta.url),
 const rules = expandViewerRedirects(read('_redirects')).trim().split('\n').map(line => line.split(/\s+/));
 const allowed = [
   'fence3d.html', 'studio/custom-parts.mjs',
+  ...['cedar_rail', 'cedar_side', 'cedar_top', 'treated_rail', 'treated_side']
+    .flatMap(name => ['.jpg', '_n.jpg'].map(suffix => 'gfs/split-rail-textures/' + name + suffix)),
   ...'aluminum-gate-hardware ar-model ar-workspace audited-model-corrections fence-engine fence-layers fence-studio-scene interactive-map-projection job-viewer-controls job-viewer-map-position job-viewer-site model-review pool-code portal-camera-controls portal-viewer-mode ranch-model-contract real-surfaces studio-rendering viewer-workspace website-scene wood-gate-hardware wood-hinge-count'.split(' ').map(name => 'gfs/' + name + '.mjs'),
   ...'ar-workspace.css chain-link-controls.js gate-review.js icon.svg job-viewer.css viewer-model-contract.js viewer-workspace.css vendor/TextureUtils.js vendor/USDZExporter.js vendor/fflate.module.js vendor/three.module.js'.split(' ').map(name => 'gfs/' + name),
 ].sort();
@@ -33,6 +35,7 @@ test('exact rewrites expose only reviewed imports and target a versioned custome
     assert.equal(viewerTarget(rules, '/x3d/' + file), app + (file === 'fence3d.html' ? endpoint : file));
   }
   for (const file of ['gfs/app-sheets.mjs', 'studio/app.mjs', 'studio/in-viewer.mjs', 'gfs/executive-login.mjs',
+    'gfs/split-rail-textures/treated_top.jpg', 'gfs/split-rail-textures/cedar_side.js',
     'gfs/new/module.mjs', 'studio/new-part.mjs', endpoint, 'sw.js', 'settings', 'sign-in', '.netlify/functions/customer-api']) {
     assert.equal(viewerTarget(rules, '/x3d/' + file), null);
   }
