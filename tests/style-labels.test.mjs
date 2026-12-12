@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {styleLabels, displayStyle} from '../public/showroom/style-labels.mjs';
+import {jsPDF} from 'jspdf';
+import {build as buildPDF} from '../public/assets/js/estimate-pdf.js';
+import {styleLabels, displayStyle, useStyleDisplayNames} from '../public/showroom/style-labels.mjs';
 import {catalogNames} from '../public/gfs/studio-catalog.mjs';
 import {readStudioStyle,withStudioStyle} from '../public/assets/js/studio-quote-context.mjs';
 
@@ -31,7 +33,6 @@ test('all 254 style labels preserve unique model names and round-trip the origin
 });
 
 import {decodePublicCatalog} from '../public/assets/js/studio-public-catalog.mjs';
-import {useStyleDisplayNames} from '../public/showroom/style-labels.mjs';
 
 test('catalog and Showroom accept only listed, explicit labels and clear stale edits', async t => {
   globalThis.matchMedia=()=>({matches:false});
@@ -48,4 +49,30 @@ test('catalog and Showroom accept only listed, explicit labels and clear stale e
   assert.equal(displayStyle(key,{}),styleLabels[key]);
   useStyleDisplayNames(names);
   assert.equal(niceModel(key),styleLabels[key]);
+});
+
+function checkEstimate(style, expected, labels) {
+  for (const input of [{parts:[{name:style, feet:24}]}, {fenceName:style, linearFeet:24}]) {
+    const before = structuredClone(input);
+    const doc = buildPDF(input, null, null, jsPDF, labels);
+    // Combine actual PDF text runs, including long labels wrapped onto two lines.
+    const text = Buffer.from(doc.output('arraybuffer')).toString('latin1')
+      .split('\n').filter(line => line.endsWith(') Tj'))
+      .map(line => line.slice(line.indexOf('(')+1,-4).replace(/\\([()])/g,'$1')).join(' ');
+    assert.ok(text.includes(expected), JSON.stringify({input,expected}));
+    assert.deepEqual(input, before);
+  }
+}
+
+test('download and email PDFs resolve exact keys before normalizing PDF text', t => {
+  t.after(() => useStyleDisplayNames([]));
+  for (const [key,label] of Object.entries(styleLabels)) {
+    checkEstimate(key, label.replace(/[‘’ʼ]/g,"'").replace(/\s+/g,' '));
+  }
+  for (const key of ['7’P/T dog ear privacy','8’P/t dog ear privacy','4’ cedar split rail',"Aluminum uas-101  4' Black"]) {
+    useStyleDisplayNames([key], {[key]:'Browser edit'});
+    checkEstimate(key, 'Browser edit');
+    checkEstimate(key, "My Cedar's Fence", {[key]:'My  Cedar’s Fence'});
+    checkEstimate(key, styleLabels[key], {});
+  }
 });

@@ -127,11 +127,12 @@ const estimatePDF = (function() {
     return bits.length ? bits.join(', ') : 'None';
   }
   // The project as a list of fence styles. Older callers send one style.
+  // Keep exact IDs until displayStyle has matched punctuation and repeated spaces.
   function partsOf(data) {
     if (Array.isArray(data.parts) && data.parts.length) {
-      return data.parts.map(part => ({ name: safe(part.name, 200), feet: Number(part.feet) || 0, height: part.height, singleGates: Number(part.singleGates) || 0, doubleGates: Number(part.doubleGates) || 0 }));
+      return data.parts.map(part => ({ name: part.name, feet: Number(part.feet) || 0, height: part.height, singleGates: Number(part.singleGates) || 0, doubleGates: Number(part.doubleGates) || 0 }));
     }
-    return [{ name: safe(data.fenceName, 200), feet: Number(data.linearFeet) || 0, height: data.height, singleGates: Number(data.singleGates) || 0, doubleGates: Number(data.doubleGates) || 0 }];
+    return [{ name: data.fenceName, feet: Number(data.linearFeet) || 0, height: data.height, singleGates: Number(data.singleGates) || 0, doubleGates: Number(data.doubleGates) || 0 }];
   }
 
   // -------- PDF BUILDER --------
@@ -257,7 +258,7 @@ const estimatePDF = (function() {
     y += 8; line(RULE); doc.setLineWidth(0.5); doc.line(M, y, RIGHT, y); y += 16;
     parts.forEach(part => {
       font('bold', 11); color(INK);
-      const nameLines = doc.splitTextToSize(displayStyle(part.name,labels) || 'Style to confirm', 285).slice(0, 3);
+      const nameLines = doc.splitTextToSize(safe(displayStyle(part.name, labels), 200) || 'Style to confirm', 285).slice(0, 3);
       need(nameLines.length * 14 + 12);
       doc.text(nameLines, cols.style, y);
       font('normal', 11);
