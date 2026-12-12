@@ -91,7 +91,7 @@ export async function init(a, el) {
   $('#arStyle', root).onclick = () => state.styleId && app.go('styles', { style: state.styleId, detail: true });
   $('#arGo', root).addEventListener('click', goAR);
   addEventListener('showroom:catalog', () => {
-    if (app.mode === 'ar' && state.model) {
+    if (['ar', 'book'].includes(app.mode) && state.model) {
       if (frame.dataset.key !== key()) load(); else render();
     }
   });
