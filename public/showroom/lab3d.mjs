@@ -117,12 +117,19 @@ function groundShader(m, lawn) {
 }
 function groundMaterials() {
   const lawnSet = textureSet(THREE, 'lawn', 1024);
-  const lm = lawnSet.map.clone(), lb = lawnSet.bumpMap.clone(); lm.needsUpdate = lb.needsUpdate = true;
+  // Each stage changes repeat and disposes its own textures. The shared lawn
+  // can omit either detail map, or use the same texture for both.
+  const map = lawnSet.map.clone();
+  const bumpMap = lawnSet.bumpMap?.clone() ?? null;
+  const roughnessMap = lawnSet.roughnessMap === lawnSet.bumpMap
+    ? bumpMap : lawnSet.roughnessMap?.clone() ?? null;
+  const maps = [...new Set([map, bumpMap, roughnessMap].filter(Boolean))];
+  for (const texture of maps) texture.needsUpdate = true;
   return {
     topsoil: groundShader(surfaceMaterial(THREE, 'soil', 0x4d3a29), false),
     clay: groundShader(surfaceMaterial(THREE, 'soil', 0x7b6650), false),
-    lawn: groundShader(new THREE.MeshStandardMaterial({ color: 0xffffff, map: lm, bumpMap: lb, bumpScale: .02, roughnessMap: lb, roughness: 1, metalness: 0, envMapIntensity: .3 }), true),
-    maps: [lm, lb]
+    lawn: groundShader(new THREE.MeshStandardMaterial({ color: 0xffffff, map, bumpMap, bumpScale: .02, roughnessMap, roughness: 1, metalness: 0, envMapIntensity: .3 }), true),
+    maps
   };
 }
 export function mats() {
@@ -337,7 +344,7 @@ function sharpenSoon() {
     sharpTimer = 0;
     const kind = [...sharpWaiting.keys()].find(k => sharpWaiting.get(k).size); if (!kind) return;
     const set = textureSet(THREE, kind, SHARP);            // kept by the app's surface library: made once
-    for (const m of sharpWaiting.get(kind)) { m.map = set.map; m.bumpMap = set.bumpMap; m.roughnessMap = set.roughnessMap; m.needsUpdate = true; }
+    for (const m of sharpWaiting.get(kind)) { m.map = set.map; m.bumpMap = set.bumpMap ?? null; m.roughnessMap = set.roughnessMap ?? null; m.needsUpdate = true; }
     sharpWaiting.get(kind).clear();
     for (const st of stages) st();
     sharpTimer = setTimeout(next, 60);
