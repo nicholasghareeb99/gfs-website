@@ -11,16 +11,40 @@ import { bookLayout, landingMode, layoutWatcher } from './book-layout.mjs';
 
 const segments = matchMedia('(horizontal-viewport-segments: 2)');
 const touchOnly = matchMedia('(pointer: coarse) and (hover: none)');
-function isBook() {
+function horizontalPanes() {
   const panes = window.viewport?.segments || window.visualViewport?.segments || window.getWindowSegments?.();
-  const horizontal = panes?.length === 2 && (panes[0].left ?? panes[0].x) !== (panes[1].left ?? panes[1].x);
-  return bookLayout(innerWidth, innerHeight, segments.matches || horizontal, touchOnly.matches);
+  if (panes?.length !== 2) return null;
+  const [a, b] = panes;
+  const x = a.left ?? a.x, y = b.left ?? b.x;
+  return x < y ? [a, b] : y < x ? [b, a] : null;
+}
+function isBook() {
+  return bookLayout(innerWidth, innerHeight, segments.matches || !!horizontalPanes(), touchOnly.matches);
+}
+// Safari can expose segment rectangles without supporting indexed CSS env().
+// Clearing inline values restores the CSS segment values or the 50vw default.
+function syncFold() {
+  const { style, classList } = document.body;
+  const panes = classList.contains('open-book') && horizontalPanes();
+  if (panes) {
+    const [a, b] = panes;
+    const left = a.right ?? (a.left ?? a.x) + a.width;
+    const right = b.left ?? b.x;
+    if (left > 0 && left <= right && right < innerWidth) {
+      style.setProperty('--fold-left', left + 'px');
+      style.setProperty('--fold-right', right + 'px');
+      return;
+    }
+  }
+  style.removeProperty('--fold-left');
+  style.removeProperty('--fold-right');
 }
 let bookTool = false;
 function applyLayout(mode) {
   const splitTool = bookTool && isBook();
   document.body.classList.toggle('book-tool', splitTool);
   document.body.classList.toggle('open-book', mode === 'book' || splitTool);
+  syncFold();
 }
 const modes = {};
 const loaders = {
@@ -189,7 +213,8 @@ app.go = async function go(mode, opts = {}) {
     try { modes[mode].show?.(opts); } catch (e) { console.error(e); lastError = String(e?.message || e); toast('Something on this screen didn\'t load (' + lastError.slice(0, 80) + ')', 4000); }
     { const h = modes[mode].help?.(); if (!h || h.key === mode) helpOnce(mode); } // first visit to this screen on this device (Lab tools have their own how-to)
   };
-  if (prev && prev !== mode) {
+  // A sideways transition would slide the panels across the hinge.
+  if (prev && prev !== mode && prev !== 'book' && mode !== 'book') {
     const order = Object.keys(loaders), dir = order.indexOf(mode) > order.indexOf(prev) ? 'next' : 'prev';
     document.documentElement.dataset.vt = dir;
     if (canVT) await vt(swap);
@@ -351,9 +376,17 @@ async function boot() {
     if ((mode !== 'book' && mode !== 'styles') || (mode === 'book') === isBook()) return;
     app.go('styles', { style: modes[mode].where().opts.style, via: 'pop' });
   });
-  addEventListener('resize', syncLayout);
-  segments.addEventListener('change', syncLayout);
-  touchOnly.addEventListener('change', syncLayout);
+  function viewportChanged() {
+    // Track the hinge even when the keyboard has frozen the choice of layout.
+    if (document.body.classList.contains('open-book')) syncFold();
+    syncLayout();
+  }
+  addEventListener('resize', viewportChanged);
+  visualViewport?.addEventListener('resize', viewportChanged);
+  window.viewport?.addEventListener?.('segmentschange', viewportChanged);
+  window.visualViewport?.addEventListener('segmentschange', viewportChanged);
+  segments.addEventListener('change', viewportChanged);
+  touchOnly.addEventListener('change', viewportChanged);
   await app.go(landingMode(start, isBook(), location.hash.startsWith('#visit=')), hashOpts(m));
   setBar(1);
   const wait = Math.max(0, 1900 - (performance.now() - t0));

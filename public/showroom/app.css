@@ -1148,6 +1148,8 @@ body.has-back .top .brand{display:none}
 body:not(.open-book) :is(.book-photo,.book-info,.book-contents),
 .open-book:not(.book-tool) :is(.top,.dock,.ar-head,.ar-bar),
 .open-book .book-no-model .ar-stage{display:none}
+/* A tool opened previously from the dock can still carry view-enter. */
+.open-book .view.view-enter{animation:none}
 /* WebKit rejects indexed env() syntax before it can use the fallback. */
 .open-book{--fold-left:50vw;--fold-right:50vw}
 @supports (width:env(viewport-segment-right 0 0,50vw)){

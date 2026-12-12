@@ -141,3 +141,37 @@ test('book uses only catalog photos and keeps the style usable when a photo is m
   await page.locator('[data-action=prev]').click();
   await expect(image).toBeVisible();
 });
+
+test('book follows both edges of a moving hinge and clears stale coordinates', async ({ page }) => {
+  await page.addInitScript(() => {
+    const viewport = new EventTarget();
+    viewport.segments = [{ left: 424, right: 890 }, { left: 0, right: 400 }];
+    Object.defineProperty(window, 'viewport', { configurable: true, value: viewport });
+  });
+  await open(page);
+  await page.locator('[data-action=bp]').click();
+  const stage = page.locator('.bp-stage'), models = page.locator('.bp-models');
+  await expect(stage).toBeVisible();
+  await expect(models).toBeVisible();
+  async function check(left, right) {
+    const a = await stage.boundingBox(), b = await models.boundingBox();
+    expect(a.x + a.width).toBe(left - 16);
+    expect(b.x).toBe(right + 16);
+  }
+  await check(400, 424);
+  await page.evaluate(() => {
+    window.viewport.segments = [{ x: 0, width: 460 }, { x: 480, width: 410 }];
+    window.viewport.dispatchEvent(new Event('segmentschange'));
+  });
+  await check(460, 480);
+  await page.evaluate(() => {
+    window.viewport.segments = [];
+    window.dispatchEvent(new Event('resize'));
+  });
+  expect(await page.locator('body').evaluate(el => [
+    el.style.getPropertyValue('--fold-left'), el.style.getPropertyValue('--fold-right')
+  ])).toEqual(['', '']);
+  const a = await stage.boundingBox(), b = await models.boundingBox();
+  expect(a.x + a.width).toBeLessThanOrEqual(445 - 12);
+  expect(b.x).toBeGreaterThanOrEqual(445 + 12);
+});
