@@ -1,3 +1,4 @@
+import {displayStyle} from '../../showroom/style-labels.mjs';
 /* ============================================================
    GHAREEB FENCING — PRINTABLE BALLPARK ESTIMATE (PDF)
    ============================================================
@@ -126,15 +127,16 @@ const estimatePDF = (function() {
     return bits.length ? bits.join(', ') : 'None';
   }
   // The project as a list of fence styles. Older callers send one style.
+  // Keep exact IDs until displayStyle has matched punctuation and repeated spaces.
   function partsOf(data) {
     if (Array.isArray(data.parts) && data.parts.length) {
-      return data.parts.map(part => ({ name: safe(part.name, 200), feet: Number(part.feet) || 0, height: part.height, singleGates: Number(part.singleGates) || 0, doubleGates: Number(part.doubleGates) || 0 }));
+      return data.parts.map(part => ({ name: part.name, feet: Number(part.feet) || 0, height: part.height, singleGates: Number(part.singleGates) || 0, doubleGates: Number(part.doubleGates) || 0 }));
     }
-    return [{ name: safe(data.fenceName, 200), feet: Number(data.linearFeet) || 0, height: data.height, singleGates: Number(data.singleGates) || 0, doubleGates: Number(data.doubleGates) || 0 }];
+    return [{ name: data.fenceName, feet: Number(data.linearFeet) || 0, height: data.height, singleGates: Number(data.singleGates) || 0, doubleGates: Number(data.doubleGates) || 0 }];
   }
 
   // -------- PDF BUILDER --------
-  function buildPDF(data, logo, photo, jsPDF = window.jspdf.jsPDF) {
+  function buildPDF(data, logo, photo, jsPDF = window.jspdf.jsPDF, labels) {
     const doc = new jsPDF({ unit: 'pt', format: 'letter' });
     const W = doc.internal.pageSize.getWidth();
     const H = doc.internal.pageSize.getHeight();
@@ -256,7 +258,7 @@ const estimatePDF = (function() {
     y += 8; line(RULE); doc.setLineWidth(0.5); doc.line(M, y, RIGHT, y); y += 16;
     parts.forEach(part => {
       font('bold', 11); color(INK);
-      const nameLines = doc.splitTextToSize(part.name || 'Style to confirm', 285).slice(0, 3);
+      const nameLines = doc.splitTextToSize(safe(displayStyle(part.name, labels), 200) || 'Style to confirm', 285).slice(0, 3);
       need(nameLines.length * 14 + 12);
       doc.text(nameLines, cols.style, y);
       font('normal', 11);
@@ -353,7 +355,7 @@ const estimatePDF = (function() {
         need(20);
         if (mine) { fill(TINT); doc.rect(M, y - 13, FULL, 19, 'F'); }
         font(mine ? 'bold' : 'normal', 10.5); color(INK);
-        const label = doc.splitTextToSize(safe(row.name, 160) + (mine ? '  (your pick)' : ''), FULL - 150)[0];
+        const label = doc.splitTextToSize(safe(displayStyle(row.name,labels), 160) + (mine ? '  (your pick)' : ''), FULL - 150)[0];
         doc.text(label, M + 6, y);
         doc.text(formatRange(row.low, row.high), RIGHT - 6, y, { align: 'right' });
         y += 20;

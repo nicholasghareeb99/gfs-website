@@ -1,5 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { isIP } from 'node:net';
+import {catalogLabels,displayStyle} from '../../public/showroom/style-labels.mjs';
 import { jsPDF } from 'jspdf';
 import { build as buildPDF } from '../../public/assets/js/estimate-pdf.js';
 import { canPriceHeight, formatRange, parseRange, pricingRows } from '../../public/assets/js/ballpark-pricing-rules.mjs';
@@ -59,10 +60,13 @@ async function publishedStyleNames(fetcher, project, token) {
   const fields = (await response.json()).fields || {};
   const names = (fields.styleNames?.arrayValue?.values || []).map(plain)
     .filter(name => typeof name === 'string').map(name => name.trim());
-  return new Set(['Pool Fence', ...names, ...pricingRows(plain(fields.pricing)).map(row => row.name)]);
+  const allowed = new Set(['Pool Fence', ...names, ...pricingRows(plain(fields.pricing)).map(row => row.name)]);
+  const values = fields.styleDisplayNames?.mapValue?.fields || {};
+  const labels = catalogLabels([...allowed],Object.fromEntries(names.map(key => [key,plain(values[key])])));
+  return {names:allowed,labels};
 }
 
-function estimateMessage(estimate, receipt) {
+function estimateMessage(estimate, receipt, labels) {
   const { email, range, project, siteNotes, timeline } = estimate;
   const linearFeet = Number(project.parts.reduce((sum, part) => sum + part.feet, 0).toFixed(2));
   const singleGates = project.parts.reduce((sum, part) => sum + part.singleGates, 0);
@@ -75,7 +79,7 @@ function estimateMessage(estimate, receipt) {
     'Total fence length: ' + linearFeet + ' ft',
     '',
     ...project.parts.map(({ style, feet, height, singleGates, doubleGates }) =>
-      `- ${style}: ${feet} ft long, ${height} ft tall. Walk gates (4 ft): ${singleGates}. Drive gates (10 ft): ${doubleGates}.`),
+      `- ${displayStyle(style,labels)}: ${feet} ft long, ${height} ft tall. Walk gates (4 ft): ${singleGates}. Drive gates (10 ft): ${doubleGates}.`),
     '',
     'Existing fence removal: ' + (project.removal.on ? (REMOVAL_MATERIALS[removalMaterial] + ', ' + linearFeet + ' ft') : 'None selected'),
     ...(timeline ? ['When you want it built: ' + timeline] : []),
@@ -96,7 +100,7 @@ function estimateMessage(estimate, receipt) {
     removeOldFence: project.removal.on, existingFenceMaterial: removalMaterial,
     parts: project.parts.map(part => ({ ...part, name: part.style })),
     reference: receipt,
-  }, null, null, jsPDF);
+  }, null, null, jsPDF, labels);
   return {
     to_email: email, subject: SUBJECT, message, reply_to: REPLY_TO,
     estimate_pdf: Buffer.from(pdf.output('arraybuffer')).toString('base64'),
@@ -145,7 +149,7 @@ export async function handle(request, { ip, fetcher = fetch, env = process.env,
     const estimate = readEstimate(lead.doc.fields, receipt);
     if (!estimate) return reply(403);
 
-    const names = await publishedStyleNames(fetcher, firestore.project, token);
+    const {names,labels} = await publishedStyleNames(fetcher, firestore.project, token);
     if (estimate.project.parts.some(({ style, height }) => !names.has(style) || !canPriceHeight(style, height))) return reply(403);
 
     const hour = Math.floor(now / 3600);
@@ -159,7 +163,7 @@ export async function handle(request, { ip, fetcher = fetch, env = process.env,
 
     // Once an attempt is reserved, an uncertain provider response must not
     // cause a second email. The linked office request is already on file.
-    const accepted = await sender({ config: mail, params: estimateMessage(estimate, receipt), fetcher });
+    const accepted = await sender({ config: mail, params: estimateMessage(estimate, receipt, labels), fetcher });
     return reply(accepted ? 202 : 502);
   } catch {
     return reply(503);

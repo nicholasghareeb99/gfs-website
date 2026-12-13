@@ -6,7 +6,8 @@ import { openHelp, helpOnce } from './help.mjs';
 const VERSION = 'showroom-1.7 (2026-11-27)';
 // Start downloading the brochure page that will open, while the rest of the app is still loading.
 try { const h = location.hash.match(/^#brochure-(\d+)/), other = /^#(styles|ar|permits|lab)/.test(location.hash); if (!other) new Image().src = pageImg(Math.max(1, +(h?.[1] || localStorage.getItem('gfs-showroom-page') || 1))); } catch {}
-const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';
+import {useStyleDisplayNames} from './style-labels.mjs';
+const PUBLIC_CATALOG = 'https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?mask.fieldPaths=styleNames&mask.fieldPaths=styleDisplayNames&mask.fieldPaths=styleSpecs&mask.fieldPaths=stylePhotos&mask.fieldPaths=styleCodes&mask.fieldPaths=publishedAt';
 import { bookLayout, landingMode, layoutWatcher } from './book-layout.mjs';
 
 const segments = matchMedia('(horizontal-viewport-segments: 2)');
@@ -81,7 +82,10 @@ async function loadData() {
 async function loadLiveCatalog() {
   try {
     const cached = JSON.parse(localStorage.getItem('gfs-showroom-catalog') || 'null');
-    if (cached?.names?.length) app.live = { ...cached, from: 'saved copy' };
+    if (cached?.names?.length) {
+      useStyleDisplayNames(cached.names,cached.styleDisplayNames);
+      app.live = { ...cached, from: 'saved copy' };
+    }
   } catch {}
   try {
     const { decodePublicCatalog } = await import('/assets/js/studio-public-catalog.mjs');
@@ -93,8 +97,10 @@ async function loadLiveCatalog() {
     const names = doc.styleNames || doc.names || [], specs = doc.styleSpecs || doc.specs || null;
     if (names.length) {
       const photos = readPhotos(raw), codes = readCodes(raw);
-      app.live = { names, specs, photos, codes, from: 'live', at: new Date().toISOString() };
-      try { localStorage.setItem('gfs-showroom-catalog', JSON.stringify({ names, specs, photos, codes, at: app.live.at })); } catch {}
+      const {styleDisplayNames} = doc;
+      useStyleDisplayNames(names,styleDisplayNames);
+      app.live = { names, specs, photos, codes, styleDisplayNames, from: 'live', at: new Date().toISOString() };
+      try { localStorage.setItem('gfs-showroom-catalog', JSON.stringify({ names, specs, photos, codes, styleDisplayNames, at: app.live.at })); } catch {}
       dispatchEvent(new CustomEvent('showroom:catalog'));
     }
   } catch (e) { console.info('[Showroom] live catalog not loaded:', e.message); }

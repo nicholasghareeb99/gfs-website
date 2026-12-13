@@ -1,3 +1,4 @@
+import {displayStyle} from './style-labels.mjs';
 import {showroomViewerPath} from './viewer-files.mjs';
 // Dimensioned GFS blueprints, drawn from the Executive App's own 3D model of each style.
 // The model is built in the /x3d/ viewer (same specs the Exec App publishes), every
@@ -381,7 +382,7 @@ function notesFor(style, M) {
 // ── Public: make one blueprint (cached) ──────────────────────────
 export async function makeBlueprint(app, name, style, host, onStep = () => {}) {
   const specs = app.live.specs?.[name] || null;
-  const key = name + '|' + hash(JSON.stringify(specs || {})) + '|v5';
+  const key = name + '|' + hash(JSON.stringify(specs || {})) + '|v6';
   if (memo.has(key)) return memo.get(key);
   const cacheUrl = '/showroom/blueprints/' + encodeURIComponent(key) + '.svg';
   try { const c = await caches.open('gfs-showroom-blueprints-v1'); const hit = await c.match(cacheUrl); if (hit) { const svg = await hit.text(); memo.set(key, svg); return svg; } } catch {}
@@ -396,7 +397,7 @@ export async function makeBlueprint(app, name, style, host, onStep = () => {}) {
     const D = app.data;
     style ||= D.styles.find(s => s.models.includes(name)) || null;
     const family = (style ? D.familyById[style.family] : D.familyById[familyOfModel(name)])?.name || 'Fence';
-    const svg = sheet({ name, style: style ? `${style.name}` : name, family, code: app.live.codes?.[name], M, views, rows: schedule(built.parts), notes: notesFor(style, M), assets: A, date: new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' }) });
+    const svg = sheet({ name: displayStyle(name), style: style?.name && style.name !== name ? style.name : displayStyle(name), family, code: app.live.codes?.[name], M, views, rows: schedule(built.parts), notes: notesFor(style, M), assets: A, date: new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' }) });
     memo.set(key, svg);
     try { const c = await caches.open('gfs-showroom-blueprints-v1'); await c.put(cacheUrl, new Response(svg, { headers: { 'Content-Type': 'image/svg+xml' } })); } catch {}
     return svg;
@@ -427,7 +428,7 @@ export async function openBlueprint(app, name, style) {
       <button class="btn sm" data-share disabled>Share</button></div>
     <div class="bp-stage"><div class="bp-sheet"></div>
       <div class="bp-load"><div class="bp-scan"></div><ol>${STEPS.map(s => `<li>${s}</li>`).join('')}</ol></div></div>
-    ${others.length > 1 ? `<div class="bp-models chips">${others.map(m => `<button class="chip" data-m="${esc(m)}">${esc(m)}</button>`).join('')}</div>` : ''}`;
+    ${others.length > 1 ? `<div class="bp-models chips">${others.map(m => `<button class="chip" data-m="${esc(m)}">${esc(displayStyle(m))}</button>`).join('')}</div>` : ''}`;
   document.body.append(el); requestAnimationFrame(() => el.classList.add('on'));
   const close = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 350); if (overlay === el) overlay = null; };
   $('[data-x]', el).onclick = close;
@@ -444,7 +445,7 @@ export async function openBlueprint(app, name, style) {
       const svg = await makeBlueprint(app, m, style, $('.bp-stage', el), i => { if (my === ticket) steps.forEach((s, j) => s.className = j < i ? 'done' : j === i ? 'on' : ''); });
       if (my !== ticket || !el.isConnected) return;
       steps.forEach(s => s.className = 'done');
-      sheetEl.innerHTML = `<img alt="Blueprint of ${esc(m)}" src="${URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))}">`;
+      sheetEl.innerHTML = `<img alt="Blueprint of ${esc(displayStyle(m))}" src="${URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))}">`;
       await sheetEl.firstChild.decode().catch(() => {});
       load.hidden = true; sheetEl.classList.add('in'); current = { m, svg }; zoomable(sheetEl);
       // Make the PNG now: iPhone Safari only opens the share sheet if it starts right after the tap.

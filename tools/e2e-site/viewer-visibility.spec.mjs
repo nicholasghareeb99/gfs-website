@@ -66,6 +66,21 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
     await expect(canvas).toBeAttached({timeout:65_000});
     await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
     await expectVisibleCanvas(canvas, {timeout:45_000});
+    const comparison = page.locator('#v-lab .l3d-view').first();
+    if (tool === 'vinyl') await expect(comparison.locator('.l3d-tag')).toHaveText('Vinyl example');
+    if (tool === 'build') {
+      await expect(comparison.locator('.l3d-tag')).toHaveText('Prefab example');
+      await expect(page.locator('.build-3d .l3d-pin').filter({hasText:'½ in pickets'})).toContainText('Example');
+      await page.locator('.vs-years input').press('End');
+      await expect(page.locator('[data-out=yr]')).toHaveText('100%');
+      await expect(comparison.locator('.l3d-status')).toHaveText('In this example the posts rotted through at the soil line.');
+      const tags = page.locator('#v-lab .l3d-view .l3d-tag');
+      await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
+      await press(page.locator('#v-lab [data-name=mat] [data-v=vinyl]'));
+      await expect(tags).toHaveText(['Vinyl example', 'GFS vinyl']);
+      await press(page.locator('#v-lab [data-name=mat] [data-v=wood]'));
+      await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
+    }
   });
 }
 

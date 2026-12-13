@@ -1,3 +1,4 @@
+import {displayStyle,useStyleDisplayNames} from '../../showroom/style-labels.mjs';
 import {catalogNames, catalogSpecs} from '../../gfs/studio-catalog.mjs';
 import {buildPreviewSpec, encodePreview, modelOverrides} from '../../gfs/website-model.mjs';
 import {resolveModelProfile} from '../../gfs/model-profiles.mjs';
@@ -26,7 +27,7 @@ export function buildStudioCatalog(names=catalogNames,specs=catalogSpecs) {
 export function filterStudioCatalog(rows,{search='',material='all',height='all',look='all'}={}) {
   const terms=normalizeStudioSearch(search).split(/\s+/).filter(Boolean);
   return rows.filter(row=>{
-    const haystack=normalizeStudioSearch([row.name,row.material==='wood'?'wood':row.materialLabel,row.lookLabel,row.heightKnown?row.height+'ft':''].join(' '));
+    const haystack=normalizeStudioSearch([row.name,displayStyle(row.name),row.material==='wood'?'wood':row.materialLabel,row.lookLabel,row.heightKnown?row.height+'ft':''].join(' '));
     return terms.every(term=>haystack.includes(term))&&(material==='all'||row.material===material||row.railMaterial===material)&&(look==='all'||row.look===look)&&(height==='all'||height==='unspecified'&&!row.heightKnown||row.heightKnown&&String(row.height)===height);
   });
 }
@@ -66,7 +67,7 @@ function init() {
     const priceStyle=get('studio-price-style');if(priceStyle){priceStyle.hidden=!selected;if(selected)priceStyle.href=withStudioStyle('/quote/ballpark/',location.href,selected.name);}
     refreshQuoteLinks();
     if(!selected){ui.name.textContent='No styles match these filters';ui.facts.textContent='Try a broader search or reset the filters.';ui.full.hidden=true;stop('No preview selected.');return;}
-    ui.name.textContent=selected.name;
+    ui.name.textContent=displayStyle(selected.name);
     ui.facts.textContent=selected.materialLabel+' · '+selected.height+' ft '+(selected.heightKnown?'preview height':'illustrative height — confirm your preferred height');
     if(selected.previewNote)ui.facts.textContent+=' · '+selected.previewNote;
     const issue=studioModelIssue(selected,specs);
@@ -78,7 +79,7 @@ function init() {
   }
   function choose(row,open=true){
     selected=row;ui.select.value=row.name;showSelected();renderCards();
-    ui.status.textContent=filteredRows.length+' matching styles. Selected: '+row.name+'.';
+    ui.status.textContent=filteredRows.length+' matching styles. Selected: '+displayStyle(row.name)+'.';
     if(open){launch();ui.name.tabIndex=-1;ui.name.focus({preventScroll:true});ui.name.closest('.studio-preview').scrollIntoView({block:'start',behavior:'auto'});}
   }
   function renderCards(){
@@ -87,7 +88,7 @@ function init() {
     for(const row of filteredRows.slice(0,cardLimit)){
       const button=document.createElement('button');button.type='button';button.className='studio-style-card';button.setAttribute('aria-pressed',String(row.name===selected?.name));
       const meta=document.createElement('span');meta.className='studio-card-meta';meta.textContent=row.materialLabel+' · '+(row.heightKnown?row.height+' ft':'Height to discuss');
-      const name=document.createElement('strong');name.textContent=row.name;
+      const name=document.createElement('strong');name.textContent=displayStyle(row.name);
       const detail=document.createElement('span');detail.className='studio-card-detail';detail.textContent=row.lookLabel;
       const action=document.createElement('span');action.className='studio-card-action';action.textContent='View in 3D →';
       button.append(meta,name,detail,action);button.addEventListener('click',()=>choose(row));cards.append(button);
@@ -98,7 +99,7 @@ function init() {
   function filter(){
     filteredRows=filterStudioCatalog(rows,{search:ui.search.value,material:ui.material.value,height:ui.height.value,look:look?.value||'all'});
     // Browsing must not silently change the preview or a quote's chosen style.
-    ui.select.replaceChildren(option('','Choose a matching style'),...filteredRows.map(row=>option(row.name,row.name)));
+    ui.select.replaceChildren(option('','Choose a matching style'),...filteredRows.map(row=>option(row.name,displayStyle(row.name))));
     ui.select.disabled=!filteredRows.length;ui.select.value=filteredRows.some(row=>row.name===selected?.name)?selected.name:'';
     ui.status.textContent=filteredRows.length+' of '+rows.length+' styles match. Choose a card to open its 3D preview.';
     materialButtons.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.studioMaterial===ui.material.value)));
@@ -111,7 +112,7 @@ function init() {
     const issue=studioModelIssue(selected,specs);if(issue){stop(issue);ui.launch.disabled=true;return;}
     if(!webglAvailable()){stop();failed('This browser could not start WebGL. You can still browse the catalog and explore our photo guides below.');return;}
     clearTimeout(timer);if(frame){frame.src='about:blank';frame.remove();}
-    const preview=studioPreview(selected,ui.mode.value,specs);frame=document.createElement('iframe');frame.title='Interactive 3D: '+selected.name;frame.allowFullscreen=true;frame.setAttribute('allow','fullscreen');frame.src=preview.url;
+    const preview=studioPreview(selected,ui.mode.value,specs);frame=document.createElement('iframe');frame.title='Interactive 3D: '+displayStyle(selected.name);frame.allowFullscreen=true;frame.setAttribute('allow','fullscreen');frame.src=preview.url;
     frame.addEventListener('error',()=>failed('The preview could not load. Try again or open it in a full window.'));
     ui.mount.replaceChildren(frame);ui.poster.hidden=true;ui.stop.disabled=false;active=true;ui.recovery.hidden=true;ui.loading.textContent='Loading the interactive '+(ui.mode.value==='detail'?'panel detail':'24 ft sample')+'…';ui.launch.textContent='Reload 3D preview';ui.full.href=preview.fullUrl;
     timer=setTimeout(()=>failed('The 3D preview is taking longer than expected. Try reloading or open it in a full window.'),30000);
@@ -127,10 +128,11 @@ function init() {
   ui.reset.addEventListener('click',()=>{ui.search.value='';ui.material.value='all';ui.height.value='all';if(look)look.value='all';filter();ui.search.focus();});
   // The parent integration may supply ONLY a verified public mirror, never settings/global.
   // Matching public model specs extend the bundled defaults rather than discarding them.
-  window.GFSFenceStudio=Object.freeze({setPublicCatalog({names,styleSpecs={},updatedAt}={}){
+  window.GFSFenceStudio=Object.freeze({setPublicCatalog({names,styleSpecs={},styleDisplayNames,updatedAt}={}){
     if(!Array.isArray(names)||names.length>2000||names.some(n=>typeof n!=='string'||!n.trim()||n.length>180)||!styleSpecs||Array.isArray(styleSpecs)||typeof styleSpecs!=='object')return false;
     const merged={...catalogSpecs,...styleSpecs};let candidate;try{candidate=buildStudioCatalog(names,merged);}catch{return false;}if(names.length&&!candidate.length)return false;
     if(active)stop('The catalog was updated. Open the selected preview to see its latest model settings.');
+    useStyleDisplayNames(names,styleDisplayNames);
     specs=merged;rows=candidate;selected=rows.find(row=>row.name===selected?.name)||rows[0]||null;heightOptions();filter();ui.source.textContent='Catalog loaded from the Executive App’s public mirror'+(typeof updatedAt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(updatedAt)?' · '+updatedAt:'')+'. Visual previews use the available model settings; confirm specifications with our team.';return true;
   }});
   heightOptions();filter();ui.controls.hidden=false;ui.fallback.hidden=true;

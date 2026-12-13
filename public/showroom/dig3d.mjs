@@ -1,16 +1,15 @@
 // No-dig vs dug, in 3D: the same 8 ft section of 6 ft dog-ear privacy built two ways, side by side
 // (stacked on a phone), at the same moment of the install day.
 //
-//  Dug:    a 10 in auger hole 36 in deep at each post, the clay thrown on the lawn, the 4×4 set
-//          32 in down, concrete to three-quarters of the hole (80 lb bags, 0.6 cu ft each), dirt
-//          tamped over it up to the lawn, then rails and pickets the same day (how GFS sets a post).
-//  No-dig: an 8 ft galvanized Schedule 40 pipe (2⅜ in outside, 0.154 in wall) driven 4 ft, the
+//  Dug:    a 10 in auger hole 36 in deep at each post, the 4×4 set
+//          32 in down, two bags of regular mix per post, the cutaway about ¾ full, dirt
+//          tamped over it, then rails and pickets. The crew rakes out the loose soil.
+//  No-dig: an 8 ft galvanized pipe (2⅜ in outside) driven 4 ft, the
 //          King Plus box built around it, then rails and pickets. Nothing comes out of the ground.
 //
 // The fence parts above ground are the Executive App's own models. The whole picture is worked out
 // from one number, p (0 = start of the day, 1 = done), so playing and scrubbing show the same thing.
-import { THREE, IN, createStage, fence, reveal, squarePost, pipe, footingCut, footingTop, cavity, pile, pileSize, clods, bagStack, auger, driver, dashLine, ticks, seg, ease, clamp, solids, overlaps } from './lab3d.mjs';
-import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
+import { THREE, IN, createStage, fence, reveal, squarePost, pipe, footingCut, footingTop, cavity, pile, clods, MIX, mats, surfaceMaterial, bagStack, auger, driver, dashLine, ticks, seg, ease, clamp, solids, overlaps } from './lab3d.mjs';
 import { DIG, digNumbers } from './ui.mjs';
 
 import { STYLE, STYLE_ND, DUR, DUG, ND } from './dig-plan.mjs';
@@ -23,10 +22,54 @@ const FRAME = { cy: 1.05, w: 12.4, h: 11 };
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 
 
+// One pass across the yard. The teeth leave shallow furrows in the loose
+// surface. No change to the grade, the tamped cap or the other (driven) yard.
+function rakePass(root, hole) {
+  const { side, px, pz } = hole;
+  const tool = new THREE.Group(), { toolDark, tool: orange, rubber, pile: soil } = mats();
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(.1, .09, 1.65), toolDark);
+  bar.position.y = .22;
+  const teeth = new THREE.InstancedMesh(new THREE.BoxGeometry(.04, .2, .028), toolDark, 16);
+  for (let i = 0; i < 16; i++) teeth.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0, .1, (i - 7.5) * .105));
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, 4.8, 10), orange);
+  handle.position.y = 2.65;
+  const grip = new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, .72, 10), rubber);
+  grip.position.y = 4.75;
+  tool.add(bar, teeth, handle, grip);
+  tool.traverse(o => { if (o.isMesh) { o.castShadow = true; o.userData.noCheck = true; } });
+  tool.userData.what = 'rake';
+
+  const geo = new THREE.PlaneGeometry(1, 1, 14, 48).rotateX(-Math.PI / 2);
+  const v = geo.attributes.position;
+  for (let i = 0; i < v.count; i++) {
+    const x = v.getX(i) + .5, z = v.getZ(i);
+    const edge = Math.sin(Math.PI * x) * Math.cos(Math.PI * z);
+    const track = .11 + .024 * Math.cos(z * 32 * Math.PI) + .008 * Math.sin(i * 47);
+    v.setXYZ(i, x * (3.2 - z * z + .09 * Math.sin(z * 31)), track * Math.sqrt(Math.max(0, edge)), z * (2.7 + x));
+  }
+  geo.computeVertexNormals();
+  const spread = new THREE.Mesh(geo, soil);
+  spread.position.set(px - side * .7, 0, pz);
+  if (side < 0) spread.rotation.y = Math.PI;
+  spread.userData = { what: 'raked soil', noCheck: true };
+  spread.receiveShadow = true;
+  root.add(tool, spread);
+  return progress => {
+    spread.visible = progress > 0;
+    spread.scale.x = Math.max(.001, progress);
+    tool.visible = progress > 0 && progress < 1;
+    const x = spread.position.x + side * 3.15 * progress;
+    const { R, H } = hole.pile.userData;
+    const lift = H * Math.max(0, 1 - Math.abs(x - px) / R);
+    tool.position.set(x, .08 + lift, pz);
+    tool.rotation.z = -side * (.48 - .26 * progress);
+  };
+}
+
 export function createDigScene(host, { len = 150, specs } = {}) {
   const st = createStage(host, { views: [{ id: 'dug', label: 'Dug &amp; concrete', tone: 'bad' }, { id: 'nodig', label: 'GFS no-dig', tone: 'good' }] });
   const R = st.root, unit = (o, what, id) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; c.userData.unit = id; } }); return o; };
-  const n = { len, ...digNumbers(len) };
+  const { capIn, backFt3 } = digNumbers(len);
   const conc = { wet: surfaceMaterial(THREE, 'concrete', 0x6e6d69), dry: surfaceMaterial(THREE, 'concrete', 0xaaa8a2) };
   conc.mat = surfaceMaterial(THREE, 'concrete', 0xaaa8a2);
 
@@ -55,8 +98,8 @@ export function createDigScene(host, { len = 150, specs } = {}) {
   });
 
   // ── dug: holes, concrete, dirt ──
-  const vLoose = Math.PI * R_HOLE ** 2 * D_HOLE * DIG.swell, vBack = n.backFt3 * DIG.swell;   // out of a hole, and tamped back into it
-  const CAP = n.capIn * IN, FILL = DIG.concShare;                                              // the dirt over the concrete; how full the concrete goes
+  const vLoose = Math.PI * R_HOLE ** 2 * D_HOLE * DIG.swell, vBack = backFt3 * DIG.swell;   // out of a hole, and tamped back into it
+  const CAP = capIn * IN, FILL = DIG.concShare;                                              // the dirt over the concrete; how full the concrete goes
   const dirtCut = surfaceMaterial(THREE, 'soil', 0x5a4636), dirtTop = surfaceMaterial(THREE, 'soil', 0x5f4a37);
   const pickBack = Math.max(...[...byKind(dugF, 'picket'), ...byKind(dugF, 'rail')].map(p => -p.box.min.z));
   const holes = posts.map((P, k) => {
@@ -66,10 +109,11 @@ export function createDigScene(host, { len = 150, specs } = {}) {
       top: unit(footingTop(DIG.holeIn, 3.5, 3.5, conc.mat), 'concrete', 'top' + k), fill: unit(footingTop(DIG.holeIn, 3.5, 3.5, conc.mat), 'concrete', 'fill' + k),
       fillLow: unit(footingTop(DIG.holeIn, 0, 0, conc.mat), 'concrete', 'fillLow' + k), pile: unit(pile(k + 3), 'dirt pile', 'pile' + k) };
     h.cav.traverse(o => { o.userData.noCheck = true; });   // the inside surface of the hole, not a solid
-    // the pile lands behind the fence beside each hole (toward the middle of the bay), clear of the pickets by 2 in
+    // Leave room outside each end post to rake the soil away from the fence.
     const reach = h.pile.userData.reach(vLoose);
-    h.px = P.x - side * .95; h.pz = -(pickBack + 2 * IN) - reach.R; h.reach = reach;
+    h.px = P.x + side * 1.15; h.pz = -(pickBack + 2 * IN) - reach.R; h.reach = reach;
     h.pile.position.set(h.px, 0, h.pz);
+    h.rake = rakePass(R, h);
     // dirt tamped over the concrete: its cut face either side of the post, and its top at the lawn
     h.cap = new THREE.Group(); h.cap.userData = { kind: 'tamped dirt', key: 'cap' + k, noCheck: true };
     const cw = R_HOLE - 1.75 * IN;
@@ -79,16 +123,11 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     R.add(h.cav, h.cut, h.top, h.fill, h.fillLow, h.cap, h.pile);
     return h;
   });
-  const bagsPerHole = n.concFt3 / DIG.bagFt3;
-  const nBags = Math.ceil(bagsPerHole * posts.length);
+  const nBags = MIX.line * posts.length;
   const bags = unit(bagStack(nBags), 'concrete bags', 'bags'); bags.position.set(XD, 0, -(pickBack + 2 * IN) - 2.05); R.add(bags);
   const bagOrder = [...bags.children].reverse();   // the top of the stack goes first
   const aug = unit(auger(DIG.holeIn), 'auger', 'auger'); R.add(aug);
   const clod = clods(160); clod.userData.noCheck = true; R.add(clod);
-  const heap = unit(pile(9), 'all the dirt', 'heap'); R.add(heap);
-  const placeHeap = () => { const s = heap.userData.reach(n.looseFt3); heap.userData.full = s; heap.position.set(posts[1].x + 1.2 + s.R, 0, -(s.R + .6)); };
-  placeHeap();
-
   // the frost line and a depth scale on the cut face of each yard
   for (const x of [XD, XN]) { R.add(dashLine(x - 7, x + 7, -FROST_IN * IN)); R.add(ticks(x - 5.4, 4)); }
 
@@ -98,11 +137,11 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     frostD: st.pin('dug', V3(XD + 4.2, -FROST_IN * IN + .2), 'Frost line · 36 in', 'frost'),
     frostN: st.pin('nodig', V3(XN + 4.2, -FROST_IN * IN + .2), 'Frost line · 36 in', 'frost'),
     hole: st.pin('dug', V3(posts[0].x + .75, -1.5, .1), '10 in × 36 in hole'),
+    bags: st.pin('dug', V3(XD, 1.05, bags.position.z), `${MIX.line} bags per line post · ${MIX.lb} lb each`),
     pile: st.pin('dug', V3(holes[0].px, holes[0].reach.H + .35, holes[0].pz), `${fmt(vLoose, 1)} cu ft of loose dirt per hole`),
-    bags: st.pin('dug', V3(XD, 1.25, bags.position.z), `${nBags} bags of concrete, 80 lb each`),
     concrete: st.pin('dug', V3(posts[1].x + .75, -1.7, .1), 'Concrete to ¾ of the hole'),
     tamped: st.pin('dug', V3(posts[0].x + .75, -.35, .1), 'Dirt tamped over the concrete'),
-    heap: st.pin('dug', V3(0, 0, 0), ''),
+    run: st.pin('dug', V3(XD, 6.45, .1), ''),
     pipe: st.pin('nodig', V3(pipes[0].x + .55, -2.2, .1), 'Galvanized steel, driven 4 ft'),
     none: st.pin('nodig', V3(XN, -.55, .05), 'No holes · no concrete · no dirt', 'good'),
   };
@@ -161,12 +200,13 @@ export function createDigScene(host, { len = 150, specs } = {}) {
       // dirt tamped in over it, up to the lawn
       h.cap.visible = tamp > 0; for (const m of h.capSides) m.scale.y = Math.max(1e-3, CAP * tamp);
       h.capTop.position.y = -CAP + CAP * tamp + .006;
-      const cleaned = ease(seg(p, ...DUG.clean));
+      const cleaned = ease(seg(p, DUG.clean[0] + k * .01, DUG.clean[1] - (1 - k) * .01));
       h.pile.userData.setVolume(Math.max(0, vLoose * depth / D_HOLE - vBack * tamp) * (1 - cleaned));
+      h.rake(cleaned);
     });
     posts.forEach((P_, k) => { const l = seg(p, ...DUG.lower[k]); P_.m.visible = l > 0; P_.m.position.y = (1 - ease(l)) * 3.2; });
     // bags used as each hole is filled
-    const used = holes.reduce((a, h, k) => a + seg(p, ...DUG.pour[k]) * bagsPerHole, 0);
+    const used = holes.reduce((a, h, k) => a + seg(p, ...DUG.pour[k]) * MIX.line, 0);
     bagOrder.forEach((b, j) => { b.visible = used <= j + .05; });
     // concrete darkens wet and lightens as it cures
     conc.mat.color.lerpColors(conc.wet.color, conc.dry.color, ease(seg(p, DUG.tamp[1][1], DUG.clean[1])));
@@ -211,42 +251,47 @@ export function createDigScene(host, { len = 150, specs } = {}) {
       pp.dr.visible = q > .1 && q < 1; pp.dr.position.set(pp.x, top - .85 + buzz + ease(seg(q, .94, 1)) * 1.5, pp.g.position.z);
     });
     reveal(ndBoxParts, b => seg(p, ...b.t), .8);
-    // framing: the dug view backs out at the end to show where all of the dirt went
-    {
-      const k = ease(seg(p, DUG.clean[0], DUG.clean[0] + .03)), hs = heap.userData.full, right = heap.position.x + hs.R + .6, left = XD - 6.2;
-      const w = FRAME.w + Math.max(0, right - left - FRAME.w) * k, cx = XD + ((left + right) / 2 - XD) * k;
-      const fd = follow(DUG_SHOTS(), p), fn = follow(ND_SHOTS(p), p);
-      st.frameView('dug', k > 0 ? { cx, cy: FRAME.cy, w, h: FRAME.h } : fd);
-      st.frameView('nodig', fn);
-      const cl = ease(seg(p, ...DUG.clean)); heap.userData.setVolume(n.looseFt3 * cl);
-      L.heap.move(V3(heap.position.x, hs.H * cl + .45, heap.position.z));
-      L.heap.set(`All the dirt from your ${fmt(n.len)} ft fence: <b>${fmt(n.looseYd3, 1)} cu yd</b> from ${n.posts} holes`);
-      L.heap.show(cl > .6);
-    }
+    // Press the grass along the swept strip so the thin layer of soil
+    // remains visible. Reset it when the scrubber goes back.
+    const sweep = ease(seg(p, ...DUG.clean));
+    const reach = BAY / 2 + .45 + 3.15 * sweep;
+    if (sweep > 0) st.ground.pressGrass(XD - reach, XD + reach, holes[0].pz - 1.5, holes[0].pz + 1.5);
+    else st.ground.pressGrass();
+    // Widen just the dug view for the rake handles beyond the end posts.
+    const fd = follow(DUG_SHOTS(), p);
+    fd.w += 5 * ease(seg(p, DUG.pickets[1], DUG.clean[0] + .03));
+    st.frameView('dug', fd);
+    st.frameView('nodig', follow(ND_SHOTS(p), p));
+    L.run.show(p >= DUG.clean[1]);
     // labels and words
     const dg = digAt(0, p);
     L.hole.show(dg.q > .2 && p < DUG.lower[0][0]);
     L.pile.show(dg.q > .5 && p < DUG.clean[0]);
-    L.pile.set(p >= DUG.tamp[0][1] ? `${fmt(vLoose - vBack, 1)} cu ft of dirt left over per hole` : `${fmt(vLoose, 1)} cu ft of loose dirt per hole`);
-    L.bags.show(p > .02 && p < DUG.pour[1][1]);
+    L.pile.set(p >= DUG.tamp[0][1] ? `${fmt(vLoose - vBack, 1)} cu ft to rake per hole` : `${fmt(vLoose, 1)} cu ft of loose dirt per hole`);
+    L.bags.show(p >= DUG.exit[1] && p < DUG.pour[1][1]);
     L.concrete.show(p > DUG.pour[1][0] && p < DUG.rails[0]);
     L.tamped.show(p > DUG.tamp[0][1] && p < DUG.rails[0]);
     L.pipe.show(p > ND.drive[0][0] + .05);
     L.none.show(p >= ND.pickets[1]);
     status.dug.textContent = p <= 0 ? 'A clean yard, before anyone digs.'
       : p < DUG.exit[1] ? 'Augering a 10 in hole 36 in deep at each post. The dirt comes out onto the lawn.'
-      : p < DUG.tamp[1][1] ? 'Setting each 4×4, filling the hole three-quarters with concrete and tamping dirt over it.'
+      : p < DUG.tamp[1][1] ? `Regular mix, ${MIX.lb} lb bags. ${MIX.line} per line post, ${MIX.gate} per gate post.`
       : p < DUG.pickets[1] ? 'Rails and pickets go on.'
-      : 'Done, with the leftover dirt from every hole to spread or haul away.';
+      : p < DUG.clean[1] ? 'The crew rakes the loose soil across the yard.'
+      : 'Done. Raking is included. No piles left behind.';
     status.nodig.textContent = p <= 0 ? 'The same yard.'
       : p < ND.drive[1][1] ? 'Driving each steel post 4 ft into the ground. Nothing comes out of it.'
       : p < ND.box[1][1] ? 'Building the wood box around each steel post.'
       : p < ND.pickets[1] ? 'Rails and pickets go on right away.'
-      : 'Done sooner. The lawn is left as it was.';
+      : 'Done. No holes dug, no loose dirt to rake.';
     st.dirty();
   }
-  function setLen(l) { Object.assign(n, { len: l }, digNumbers(l)); placeHeap(); set(P); }
-  set(0);
+  function setLen(l) {
+    const { posts } = digNumbers(l);
+    L.run.set(`${fmt(l)} ft · ${posts} line posts · ${posts * MIX.line} bags`);
+    set(P);
+  }
+  setLen(len);
   return {
     set, setLen, get p() { return P; }, stage: st,
     // Every solid that is showing, tested for parts sinking into each other. Nails go into the

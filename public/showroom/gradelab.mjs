@@ -1,14 +1,5 @@
-// Grade Lab: a customer-facing version of the Executive App's "Shape the yard" tools.
-// A 32 ft run seen from the side, drawn to scale. Draw the yard, raise or lower posts, smooth the top
-// line, rake dirt into gaps, add a kickboard or grade the line, and watch the gap
-// under the fence and the line across the top change.
-//
-// Rules carried over from the app: every style slopes from post to post (nothing is
-// stepped); on a no-dig wood fence the pickets are held 2.5 in off the ground and stay
-// 6 in above the top rail (72 in boards, rail top at 68.5 in); "Smooth the top line"
-// never sets a post more than 2 in into the ground or 12 in above it; raked dirt is
-// laid up to the bottom of the pickets.
-import { $, $$, esc, clamp, icons, toast, reduced, gesture } from './ui.mjs';
+// Grade Lab. Both views and the measurements use the same profile in feet.
+import { $, $$, clamp, toast, reduced } from './ui.mjs';
 import { webglOK } from './lab3d-ok.mjs';
 
 const SEC = 8, N = 4, L = SEC * N, STEP = .25, NS = L / STEP + 1, IN = 1 / 12;
@@ -16,8 +7,7 @@ const CLEAR = { wood: 2.5 * IN, vinyl: 2 * IN };
 const KICK = 5.5 * IN; // a 5½ in kickboard, as the app draws it
 const PRESETS = {
   flat: () => 0,
-  // Real yards: a few inches up or down over a run is normal, and enough to show in the top line.
-  slope: x => x * .02,                                                    // a steady 2% grade
+  slope: x => (x - L / 2) * 3 / L, // 9 inches per section
   hump: x => 5 * IN * Math.exp(-((x - 13) ** 2) / 14),                    // a 5 in rise
   dip: x => -4 * IN * Math.exp(-((x - 19) ** 2) / 12),                    // a 4 in low spot
   rolling: x => (2.6 * Math.sin(x / 3.6) + 1.1 * Math.sin(x / 1.7 + 1)) * IN + x * .012,
@@ -26,50 +16,85 @@ const PRESETS = {
 
 export function grade(body, kit) {
   const { seg, bindSeg, math, fmt } = kit;
-  const st = { style: 'wood', kick: false, mode: 'ground', ground: new Float32Array(NS), dirt: new Float32Array(NS), offs: new Float32Array(N + 1), orig: null, anim: 0 };
+  // Both scenes use driven posts. The shared renderer expects a dirt profile,
+  // which stays at zero because there are no post holes to rake out.
+  const st = { yard: 'slope', style: 'wood', kick: false, mode: 'ground', ground: new Float32Array(NS), dirt: new Float32Array(NS), offs: new Float32Array(N + 1) };
   const hist = [];
-  const snap = () => { hist.push({ g: st.ground.slice(), d: st.dirt.slice(), o: st.offs.slice(), orig: st.orig?.slice() || null }); if (hist.length > 60) hist.shift(); };
-  const preset = id => { for (let j = 0; j < NS; j++) st.ground[j] = PRESETS[id](j * STEP); st.dirt.fill(0); st.offs.fill(0); st.orig = null; };
-  preset('rolling');
+  const snap = () => { hist.push({ yard: st.yard, kick: st.kick, style: st.style, g: st.ground.slice(), o: st.offs.slice() }); if (hist.length > 60) hist.shift(); };
+  const preset = id => { st.yard = id; st.kick = false; for (let j = 0; j < NS; j++) st.ground[j] = PRESETS[id](j * STEP); st.offs.fill(0); };
+  preset('slope');
 
   body.innerHTML = `
-    <div class="grade-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the yard in 3D…</div>
-      <div class="gl-try g3" aria-hidden="true">${gesture('drag')}<span id="glTry3">Drag up or down on the yard</span></div></div>
+    <style>
+      .gl-tools.lab-ctl {grid-template-columns:minmax(0,1fr);gap:12px}
+      .gl-tools :is(button,summary), .lab-body:has(.gl-tools) .lab-math summary {min-height:44px;min-width:44px;font-size:14px}
+      .gl-tools #glPre,.gl-tools .gl-acts {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+      .gl-tools #glPre button,.gl-tools .gl-acts button {padding:5px;white-space:normal;line-height:1.2;width:100%;justify-content:center}
+      .gl-tools #glPre [aria-pressed=true],.gl-tools #glKick[aria-pressed=true] {background:var(--copper-lt);color:#101b28}
+      .gl-tools .gl-acts,.gl-tools .gl-read {grid-template-columns:1fr 1fr}
+      .gl-tools .gl-read small {font-size:13px}
+      .gl-tools #glSay,.gl-tools .gl-hint {font:normal 15px/1.35 var(--font);color:inherit;margin:0}
+      .gl-tools .gl-hint {font-size:14px;color:var(--dim)}
+      .grade-3d .l3d-pin:not(.gl-handle) {visibility:hidden}
+      .grade-3d .gl-handle>span {min-height:44px;min-width:44px;display:grid;place-content:center}
+      .lab-live .grade-3d .l3d-tag {font:600 13px/1.2 var(--font);text-transform:none;letter-spacing:0;background:#0c1b2bde;color:white}
+      .lab-live .grade-3d .l3d-status {font-size:14px;text-align:center;background:#0c1b2bde}
+      /* Only the original wrapper puts controls directly beside the drawing.
+         In the book this container may be just one page wide. The panel layout
+         owns both columns and the scroll height when it is present. */
+      .lab-body:has(> .lab-live > .gl-tools) {container:grade-body / inline-size}
+      @container grade-body (min-width:720px){
+        .lab-live:has(> .gl-tools) {grid-template-columns:minmax(0,1fr) clamp(334px,38cqi,400px);align-items:start}
+        .lab-live>.grade-3d:not([hidden]),.lab-live:has(> .gl-tools)>.gl-stage {position:sticky;top:calc(var(--top) + var(--sat));--l3d-fit:1}
+        .lab-live>.grade-3d:not([hidden]) {height:min(64svh,540px)}
+      }
+      @media(min-width:760px) and (max-height:700px){
+        .lab.tool:has(.lab-live > .gl-tools) .lab-how {order:3}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head {display:flex;align-items:center;gap:12px}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head :is(.eyebrow,#labLine) {display:none}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-head h2 {font-size:24px}
+        .lab.tool:has(.lab-live > .gl-tools) .lab-nav {flex:1}
+      }
+    </style>
+    <div class="grade-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the yard in 3D…</div></div>
     <div class="gl-stage lab-vis"><canvas class="gl-cv" aria-label="A 32 foot fence on a shaped yard, seen from the side"></canvas>
-      <div class="gl-try" aria-hidden="true">${gesture('drag')}<span id="glTry">Drag up or down on the yard</span></div>
       <div class="gl-zoom"><canvas class="gl-zcv" aria-label="Close-up of the bottom of the fence"></canvas><span class="mono" id="glZl">CLOSE-UP 4×</span></div>
       <div class="gl-hud"><div><b class="mono" id="glGap"></b><small>biggest gap under the fence</small></div><div><b class="mono" id="glTop"></b><small>top line</small></div></div>
       <div class="vis-note" id="glNote"></div></div>
     <div class="gl-tools lab-ctl">
-      <div class="gl-row"><div class="lab-label">1 · Pick a yard</div><div class="chips wrap" id="glPre">${[['lumpy', 'Lumpy'], ['dip', 'Low spot'], ['hump', 'Hump'], ['rolling', 'Rolling'], ['slope', 'Steady slope'], ['flat', 'Flat']].map(([k, n]) => `<button class="chip" data-pre="${k}">${n}</button>`).join('')}</div></div>
-      <div class="gl-row"><div class="lab-label">2 · See how we build on it</div>
-        <div class="gl-acts"><button class="btn primary" data-a="gfs">${icons.spark} Build it the GFS way</button><button class="btn sm ghost" data-a="reset">Start over</button></div>
-        <p class="lab-note" id="glSay">Tap it: we smooth the top line first, then rake dirt in under the fence.</p></div>
-      <details class="gl-more"><summary>More: shape the yard yourself, move posts, kickboard, grading</summary>
+      <div class="gl-row">
+        <p class="gl-hint" id="glHint"></p>
+        <div class="chips wrap" id="glPre" role="group" aria-label="Yard shape">${[['slope','Slope'],['dip','Low spot'],['hump','Hump'],['rolling','Rolling'],['lumpy','Lumpy'],['flat','Flat']].map(([k,n]) => `<button class="chip" data-pre="${k}">${n}</button>`).join('')}</div>
+      </div>
+      <div class="gl-row">
+        <p id="glSay" role="status"></p>
+        <div class="gl-acts">
+          <button class="btn primary" data-a="gfs">Smooth the top</button>
+          <button class="btn" data-a="kick" id="glKick">Add kickboard</button>
+          <button class="btn ghost" data-a="undo">Undo</button>
+          <button class="btn ghost" data-a="reset">Start over</button>
+        </div>
+      </div>
+      <details class="gl-more"><summary>Adjust the fence or ground</summary>
         <div class="gl-more-b">
-          <div class="gl-row"><div class="lab-label">Your finger</div>${seg('mode', [['ground', 'Shape the yard'], ['posts', 'Raise / lower posts'], ['dirt', 'Dirt pen']], st.mode)}</div>
+          <div class="gl-row"><div class="lab-label">Drag to adjust</div>${seg('mode', [['ground', 'Yard'], ['posts', 'Fence height']], st.mode)}</div>
           <div class="gl-row"><div class="lab-label">Fence</div>${seg('style', [['wood', 'Wood privacy'], ['vinyl', 'Vinyl privacy']], st.style)}</div>
-          <div class="gl-row"><div class="lab-label">One step at a time</div><div class="gl-acts">
-            <button class="btn sm" data-a="smooth">${icons.spark} Smooth the top line</button>
-            <button class="btn sm" data-a="fill">Fill the gaps with raked dirt</button>
-            <button class="btn sm" data-a="kick" id="glKick">Add a kickboard</button>
-            <button class="btn sm" data-a="grade">Grade the line</button>
-            <button class="btn sm ghost" data-a="undo">Undo</button></div></div>
+          <p class="gl-hint">We set a pressure-treated 2×6 kickboard at ground level or a little above it. A dip can still leave a gap.</p>
         </div>
       </details>
+      <p class="gl-hint"><b>No-dig</b> leaves no dirt to rake. Both fences here use driven posts. <b>When we dig post holes,</b> we always rake the dirt out.</p>
       <div class="readouts gl-read">
-        <div><b class="mono" id="glOver"></b><small>of fence with more than a 4 in gap underneath</small></div>
-        <div><b class="mono" id="glBur"></b><small>where the bottom sits in the dirt</small></div>
-        <div><b class="mono" id="glKink"></b><small>sharpest bend in the top line, at a post</small></div>
-        <div><b class="mono" id="glWork"></b><small id="glWorkS">dirt moved</small></div>
+        <div><b class="mono" id="glOver"></b><small>with a gap over 4 in</small></div>
+        <div><b class="mono" id="glBur"></b><small>with over 1 in buried</small></div>
+        <div><b class="mono" id="glKink"></b><small>sharpest bend in the top</small></div>
+        <div><b class="mono" id="glRise"></b><small>change from left to right</small></div>
       </div>
     </div>
-    ${math(`<p><b>We slope every fence, we never step it.</b> Each section runs straight from one post to the next and follows the ground. The tops line up post to post, and there are no stair-step gaps.</p>
-      <p><b>The gap under a section</b> is the distance from the bottom of the fence to the ground, checked every 3 in along the run. Wood pickets on our no-dig fence sit 2.5 in off the ground at the posts (72 in boards, rail top at 68.5 in, pickets 6 in above the rail). Because a section is a straight line, a dip between two posts opens a gap and a hump pushes into the fence.</p>
-      <p><b>Smooth the top line</b> moves each post up or down so the top reads as one smooth line over bumps and dips. It never sets a post more than 2 in into the ground or 12 in above it, then lifts any section that a hump would still push into.</p>
-      <p><b>Three ways to close what's left</b>: raked dirt up to the bottom of the pickets (we rake dirt along the bottom on every install); a pressure-treated kickboard (5½ in tall) along the bottom of wood fences, which also keeps the pickets off the dirt; or grading the strip under the fence so the ground matches the fence line.</p>
-      <p><b>Dirt moved</b> is the cut and fill along a 3 ft wide strip under the fence, in cubic yards.</p>
-      <p class="src">Drawn to scale. In 3D the fence is the same model our Executive App uses, on GFS steel posts driven 4 ft. The close-up shows the bottom of the fence, bigger, at the biggest gap. The yard shapes are examples; at the estimate we measure yours.</p>`)}`;
+    ${math(`<p><b>On a steep slope</b> we rack the fence to the grade. The rails slope between posts and the pickets stay upright. The slope here rises 9 inches every 8 feet. That’s just an example.</p>
+      <p><b>Try Low spot.</b> The fence runs straight between posts. When the ground dips, the gap gets bigger. Smoothing the top can open it up even more. A pressure-treated 2×6 kickboard covers part of that space. We check what’s left on site.</p>
+      <p><b>Wood privacy in clay.</b> We butt the dog-ear pickets tight and use three rails on a 6 ft fence. The galvanized steel posts are 8 ft long and 2⅜ in across the outside. We drive them 4 ft into the clay, 8 ft apart.</p>
+      <p><b>How the drawing works.</b> We start the wood pickets 2½ in above grade at the posts and the vinyl 2 in up. The kickboard is 5½ in tall. We check gaps every 3 in between posts. Orange marks gaps over 1 in and red marks gaps over 4 in.</p>
+      <p>Smoothing adjusts the fence height at the posts. It doesn’t change the ground. Grading costs extra. We only do it if you ask.</p>`)}`;
 
   const cv = $('.gl-cv', body); let g = cv.getContext('2d');
   let W = 0, H = 0, k = 1, sx = 1, sy = 1, ox = 0, oy = 0;
@@ -77,31 +102,48 @@ export function grade(body, kit) {
   const rnd = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
   const pebbles = Array.from({ length: 260 }, () => ({ x: rnd() * (L + 8) - 4, d: rnd() * 3.4 + .15, r: rnd() * 1.6 + .6, c: rnd() }));
   const blades = Array.from({ length: 700 }, () => ({ x: rnd() * (L + 8) - 4, h: 3 + rnd() * 6, lean: (rnd() - .5) * 3, c: rnd() }));
-  const clods = Array.from({ length: 180 }, () => ({ x: rnd() * L, f: rnd(), r: 1 + rnd() * 2 }));
   const grain = Array.from({ length: 64 }, () => rnd());
 
   const fit = () => {
     const r = cv.getBoundingClientRect(); k = Math.min(devicePixelRatio || 1, 2);
+    if (!r.width) return;
     W = r.width; sx = (W - 40) / (L + 3); sy = sx;                 // same scale both ways: what you see is what the yard does
-    const want = Math.round(clamp(sx * 11.5 + 30, 200, 520));
+    const want = Math.round(clamp(sx * 14 + 65, 215, 520));
     if (Math.abs(r.height - want) > 2) { cv.style.height = want + 'px'; }
     H = want; cv.width = W * k; cv.height = H * k; g.setTransform(k, 0, 0, k, 0, 0);
-    ox = 20 + sx * 1.5; oy = H - 20 - sy * 3;
+    ox = 20 + sx * 1.5; oy = H - 30 - sy * 4;
     draw();
   };
   const X = x => ox + x * sx, Y = y => oy - y * sy, FX = px => (px - ox) / sx, FY = py => (oy - py) / sy;
   const at = (arr, x) => { const f = clamp(x / STEP, 0, NS - 1), i = Math.floor(f), t = f - i; return i >= NS - 1 ? arr[NS - 1] : arr[i] * (1 - t) + arr[i + 1] * t; };
-  const surf = x => at(st.ground, x) + at(st.dirt, x);
-  const base = i => at(st.ground, i * SEC) + st.offs[i];
+  const surf = x => at(st.ground, x);
+  // Fit straight boards over high spots without changing the yard or the
+  // user's offsets. Removing the kickboard restores the previous line.
+  const lift = new Float32Array(N + 1);
+  const base = i => surf(i * SEC) + st.offs[i] + lift[i];
+  function fitKickboard() {
+    lift.fill(0);
+    if (!st.kick) return;
+    for (let i = 0; i <= N; i++) lift[i] = Math.max(0, -st.offs[i]);
+    for (let i = 0; i < N; i++) {
+      let rise = 0;
+      for (let x = i * SEC; x <= (i + 1) * SEC; x += STEP) {
+        rise = Math.max(rise, surf(x) - lineAt(x));
+      }
+      lift[i] += rise;
+      lift[i + 1] += rise;
+    }
+  }
   const lineAt = x => { const i = clamp(Math.floor(x / SEC), 0, N - 1), t = (x - i * SEC) / SEC; return base(i) * (1 - t) + base(i + 1) * t; };
   const bottomAt = x => lineAt(x) + (st.kick && st.style === 'wood' ? 0 : CLEAR[st.style]);
 
   function metrics() {
-    let maxGap = 0, maxAt = 0, over = 0, bur = 0;
-    for (let x = .3; x <= L - .3; x += STEP) {
+    fitKickboard();
+    let maxAt = L / 2 - 2, maxGap = Math.max(0, bottomAt(maxAt) - surf(maxAt)), over = 0, bur = 0;
+    for (let x = STEP; x < L; x += STEP) {
       const pi = Math.round(x / SEC); if (Math.abs(x - pi * SEC) < .3) continue; // skip the post itself
       const gp = bottomAt(x) - surf(x);
-      if (gp > maxGap) { maxGap = gp; maxAt = x; }
+      if (gp > maxGap + 1e-7) { maxGap = gp; maxAt = x; }
       if (gp > 4 * IN) over += STEP;
       if (gp < -1 * IN) bur += STEP;
     }
@@ -115,10 +157,20 @@ export function grade(body, kit) {
   const TONES = ['#cfa674', '#c79d69', '#d4ad7b', '#c39963', '#cca370', '#d0a977'];
   const woodFill = (i, p) => TONES[(i * 7 + p * 3 + (p >> 2)) % TONES.length];
   let scene = null;
-  const S = { get style() { return st.style; }, get kick() { return st.kick; }, get mode() { return st.mode; }, get ground() { return st.ground; }, get dirt() { return st.dirt; }, get offs() { return st.offs; }, get orig() { return st.orig; },
+  const S = { get style() { return st.style; }, get kick() { return st.kick; }, get mode() { return st.mode; }, get ground() { return st.ground; }, get dirt() { return st.dirt; }, get offs() { return st.offs; },
     NS, STEP, at: (a, x) => at(a, x), groundAt: x => at(st.ground, x), surf: x => surf(x), base: i => base(i), lineAt: x => lineAt(x), bottomAt: x => bottomAt(x) };
   function draw() {
-    if (scene) { const m = metrics(); scene.update(S, m, brush); readouts(m); status3(m); return; }
+    if (scene) {
+      const m = metrics();
+      try { scene.update(S, m, brush); }
+      catch {
+        if (scene.check) simplify();
+        else { scene.dispose(); scene = null; drawing(); }
+        return;
+      }
+      readouts(m);
+      return;
+    }
     if (!W) return;
     const m = metrics();
     paint(m, false);
@@ -133,27 +185,15 @@ export function grade(body, kit) {
     for (let x = -2; x <= L + 4; x += .5) g.lineTo(X(x), Y(6.4 + .7 * Math.sin(x * .7) + .5 * Math.sin(x * 1.9 + 1) + .3 * Math.sin(x * 4.3)));
     g.lineTo(W, H); g.lineTo(0, H); g.fill();
     // soil cross-section
-    const soilTop = x => surf(clamp(x, 0, L)) - (x < 0 || x > L ? 0 : 0);
+    const soilTop = x => surf(clamp(x, 0, L));
     g.beginPath(); g.moveTo(0, H); for (let px = 0; px <= W; px += 2) g.lineTo(px, Y(soilTop(FX(px)))); g.lineTo(W, H); g.closePath();
     const soil = g.createLinearGradient(0, Y(2), 0, H); soil.addColorStop(0, '#6b4f36'); soil.addColorStop(.35, '#55402c'); soil.addColorStop(1, '#2f2219'); g.fillStyle = soil; g.fill();
     g.save(); g.clip();
     for (const p of pebbles) { const y = at(st.ground, clamp(p.x, 0, L)) - p.d; g.fillStyle = p.c > .6 ? 'rgba(160,140,115,.55)' : p.c > .3 ? 'rgba(40,28,18,.55)' : 'rgba(120,96,70,.5)'; g.beginPath(); g.ellipse(X(p.x), Y(y), p.r * 1.3, p.r, p.c * 3, 0, 7); g.fill(); }
     g.restore();
-    // grading: show the original ground as a dashed line, with cut and fill shaded
-    if (st.orig) {
-      for (let j = 0; j < NS - 1; j++) { const x = j * STEP, a = st.orig[j], b2 = st.ground[j]; if (Math.abs(a - b2) < .01) continue;
-        g.fillStyle = b2 > a ? 'rgba(62,207,142,.35)' : 'rgba(239,91,91,.35)'; g.fillRect(X(x), Y(Math.max(a, b2)), sx * STEP + .6, Math.abs(a - b2) * sy); }
-      g.setLineDash([6, 5]); g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; g.beginPath(); for (let j = 0; j < NS; j++) { const px = X(j * STEP), py = Y(st.orig[j]); j ? g.lineTo(px, py) : g.moveTo(px, py); } g.stroke(); g.setLineDash([]);
-    }
-    // raked dirt berm with clods
-    let anyDirt = false;
-    g.beginPath(); for (let j = 0; j < NS; j++) { const x = j * STEP, y = st.ground[j] + st.dirt[j]; j ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y)); if (st.dirt[j] > .01) anyDirt = true; }
-    for (let j = NS - 1; j >= 0; j--) g.lineTo(X(j * STEP), Y(st.ground[j])); g.closePath();
-    if (anyDirt) { const dg = g.createLinearGradient(0, Y(1), 0, Y(-1)); dg.addColorStop(0, '#8a6644'); dg.addColorStop(1, '#5d432c'); g.fillStyle = dg; g.fill();
-      for (const c of clods) { const d = at(st.dirt, c.x); if (d < .03) continue; g.fillStyle = c.f > .5 ? '#7a5a3c' : '#9b7550'; g.beginPath(); g.arc(X(c.x), Y(at(st.ground, c.x) + d * (.4 + .6 * c.f)), c.r, 0, 7); g.fill(); } }
-    // lawn edge and grass blades (not on raked dirt)
+    // lawn edge and grass blades
     g.strokeStyle = '#3f6b33'; g.lineWidth = 3; g.beginPath(); for (let px = 0; px <= W; px += 2) { const x = FX(px); const y = Y(clamp(x, 0, L) === x ? surf(x) : surf(clamp(x, 0, L))); px ? g.lineTo(px, y) : g.moveTo(px, y); } g.stroke();
-    for (const b of blades) { const x = b.x; if (x >= 0 && x <= L && at(st.dirt, x) > .05) continue; const y = Y(surf(clamp(x, 0, L))); g.strokeStyle = b.c > .5 ? '#4f8a3c' : '#3b6d2e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(X(x), y + 1); g.quadraticCurveTo(X(x) + b.lean * .5, y - b.h * .6, X(x) + b.lean, y - b.h); g.stroke(); }
+    for (const b of blades) { const x = b.x; const y = Y(surf(clamp(x, 0, L))); g.strokeStyle = b.c > .5 ? '#4f8a3c' : '#3b6d2e'; g.lineWidth = 1.2; g.beginPath(); g.moveTo(X(x), y + 1); g.quadraticCurveTo(X(x) + b.lean * .5, y - b.h * .6, X(x) + b.lean, y - b.h); g.stroke(); }
 
     // ── fence ──
     const post = i => i * SEC;
@@ -178,7 +218,7 @@ export function grade(body, kit) {
           g.strokeStyle = 'rgba(120,80,40,.22)'; g.lineWidth = .6;
           for (let q = 0; q < 2; q++) { const gx = X(x0) + (X(x1) - X(x0)) * (.3 + .4 * grain[(i * 16 + p + q * 7) % 64]); g.beginPath(); g.moveTo(gx, Y(b0) - 3); g.bezierCurveTo(gx + 1.5, Y(t0) * .6 + Y(b0) * .4, gx - 1.5, Y(t0) * .3 + Y(b0) * .7, gx, Y(t0) + 6); g.stroke(); }
         }
-        if (st.kick) { const ka = xa - .3, kb = xb + .3, kg = g.createLinearGradient(0, Y(lineAt(ka) + KICK), 0, Y(lineAt(ka)));
+        if (st.kick) { const ka = xa, kb = xb, kg = g.createLinearGradient(0, Y(lineAt(ka) + KICK), 0, Y(lineAt(ka)));
           kg.addColorStop(0, '#9b8a5f'); kg.addColorStop(1, '#6f6340'); g.fillStyle = kg;
           g.beginPath(); g.moveTo(X(ka), Y(lineAt(ka))); g.lineTo(X(kb), Y(lineAt(kb))); g.lineTo(X(kb), Y(lineAt(kb) + KICK)); g.lineTo(X(ka), Y(lineAt(ka) + KICK)); g.closePath(); g.fill(); g.strokeStyle = 'rgba(40,30,15,.6)'; g.lineWidth = 1; g.stroke(); }
       } else {
@@ -194,12 +234,11 @@ export function grade(body, kit) {
     for (let i = 0; i <= N; i++) {
       const x = X(post(i)), gr = at(st.ground, post(i)), b = base(i), top = b + (st.style === 'wood' ? 67 * IN : 76 * IN), w = st.style === 'wood' ? 4.5 * IN * sx * 2.2 : 5 * IN * sx * 2.2;
       if (st.style === 'wood') { if (b > gr + .05) { g.fillStyle = 'rgba(200,210,220,.9)'; g.fillRect(x - 2.5, Y(b), 5, Y(gr) - Y(b)); } continue; }
-      if (false) { const pg = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0); pg.addColorStop(0, '#9c7a4e'); pg.addColorStop(.5, '#c9a271'); pg.addColorStop(1, '#8e6e45'); g.fillStyle = pg; g.fillRect(x - w / 2, Y(top), w, Y(Math.min(gr, b)) - Y(top)); g.strokeStyle = 'rgba(70,45,20,.6)'; g.strokeRect(x - w / 2, Y(top), w, Y(Math.min(gr, b)) - Y(top)); }
-      else { const pg = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0); pg.addColorStop(0, '#dfe2e0'); pg.addColorStop(.5, '#ffffff'); pg.addColorStop(1, '#d4d8d6'); g.fillStyle = pg; g.fillRect(x - w / 2, Y(top), w, Y(Math.min(gr, b)) - Y(top)); g.fillStyle = '#f6f7f5'; g.fillRect(x - w / 2 - 2, Y(top) - 5, w + 4, 6); }
+      { const pg = g.createLinearGradient(x - w / 2, 0, x + w / 2, 0); pg.addColorStop(0, '#dfe2e0'); pg.addColorStop(.5, '#ffffff'); pg.addColorStop(1, '#d4d8d6'); g.fillStyle = pg; g.fillRect(x - w / 2, Y(top), w, Y(Math.min(gr, b)) - Y(top)); g.fillStyle = '#f6f7f5'; g.fillRect(x - w / 2 - 2, Y(top) - 5, w + 4, 6); }
       if (b > gr + .05) { g.fillStyle = 'rgba(200,210,220,.9)'; g.fillRect(x - 2.5, Y(b), 5, Y(gr) - Y(b)); }
     }
     // gaps (red) and fence in the dirt (orange)
-    for (let x = .3; x <= L - .3; x += STEP) {
+    for (let x = STEP; x < L; x += STEP) {
       const pi = Math.round(x / SEC); if (Math.abs(x - pi * SEC) < .4) continue;
       const bt = bottomAt(x), s = surf(x), gp = bt - s;
       if (gp > 1 * IN) { g.fillStyle = gp > 4 * IN ? 'rgba(239,91,91,.75)' : 'rgba(240,168,101,.55)'; g.fillRect(X(x - STEP / 2), Y(bt), sx * STEP + .5, (gp) * sy); }
@@ -219,29 +258,39 @@ export function grade(body, kit) {
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - 7); g.lineTo(x - 4, y - 2); g.lineTo(x + 4, y - 2); g.fill(); g.beginPath(); g.moveTo(x, y + 7); g.lineTo(x - 4, y + 2); g.lineTo(x + 4, y + 2); g.fill();
       if (Math.abs(st.offs[i]) > .01) { g.font = '600 11px "IBM Plex Mono", monospace'; g.textAlign = 'center'; g.fillStyle = '#cfe6ff'; g.fillText(`${st.offs[i] > 0 ? '+' : '−'}${fmt(Math.abs(st.offs[i]) * 12, 1)}″`, x, y - 16); } }
     // brush ring
-    if (brush && st.mode !== 'posts') { g.strokeStyle = st.mode === 'dirt' ? 'rgba(240,168,101,.9)' : 'rgba(140,199,255,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(brush.x), Y(surf(clamp(brush.x, 0, L))), (st.mode === 'dirt' ? 1.2 : 3) * sx, 8, 0, 0, 7); g.stroke(); }
+    if (brush && st.mode !== 'posts') { g.strokeStyle = 'rgba(140,199,255,.9)'; g.lineWidth = 2; g.beginPath(); g.ellipse(X(brush.x), Y(surf(clamp(brush.x, 0, L))), 3 * sx, 8, 0, 0, 7); g.stroke(); }
     // scale
     g.font = '600 11px "IBM Plex Mono", monospace'; g.textAlign = 'left'; g.fillStyle = 'rgba(234,240,247,.7)';
     for (let i = 0; i <= N; i++) g.fillText(`${i * SEC}′`, X(post(i)) - 6, H - 6);
 
   }
-  function status3(m) {
-    const t = $('.grade-3d .l3d-status', body); if (!t) return;
-    t.textContent = `Biggest gap ${m.maxGap < .5 * IN ? 'none' : fmt(m.maxGap * 12, 1) + ' in'} · top line ${m.kink < 1 ? 'smooth' : m.kink < 2.5 ? 'slight bends' : 'uneven'}`;
-  }
+  const gapText = gap => gap < .001 * IN ? '0 in' : gap < .1 * IN ? 'under 0.1 in' : fmt(gap * 12, 1) + ' in';
   function readouts(m) {
-    $('#glGap', body).textContent = m.maxGap < .5 * IN ? 'none' : `${fmt(m.maxGap * 12, 1)}″`;
+    const gap = gapText(m.maxGap);
+    $('#glGap', body).textContent = gap;
     $('#glTop', body).textContent = m.kink < 1 ? 'Smooth' : m.kink < 2.5 ? 'Slight bends' : 'Uneven';
     $('#glOver', body).textContent = `${fmt(m.over, 0)} ft`;
     $('#glBur', body).textContent = `${fmt(m.bur, 0)} ft`;
     $('#glKink', body).textContent = `${fmt(m.kink, 1)}°`;
-    const dv = dirtMoved();
-    $('#glWork', body).textContent = dv.total < .01 ? '—' : `${fmt(dv.total, 2)} yd³`;
-    $('#glWorkS', body).textContent = st.orig ? `graded: ${fmt(dv.cut, 2)} cut, ${fmt(dv.fill, 2)} fill` : dv.total > .01 ? 'raked dirt along the bottom' : 'dirt moved';
-    $('#glNote', body).textContent = { ground: 'Drag on the yard to raise or lower it.', posts: 'Drag a blue dot up or down to raise or lower that post.', dirt: 'Drag along the bottom of the fence to rake dirt into the gaps.' }[st.mode] + ' Drawn to scale.';
-    const n3 = $('.g3-note', body); if (n3) n3.textContent = { ground: 'Drag up or down on the yard to raise or lower it.', posts: 'Drag a post up or down by its blue arrows.', dirt: 'Run your finger along the bottom of the fence to rake dirt into the gaps.' }[st.mode] + ' Two fingers turn and zoom.';
-    $('#glKick', body).disabled = st.style !== 'wood';
-    $('#glKick', body).textContent = st.kick ? 'Remove the kickboard' : 'Add a kickboard';
+    const rise = (st.ground[NS - 1] - st.ground[0]) / IN;
+    $('#glRise', body).textContent = Math.abs(rise) < .05 ? 'Level' : fmt(Math.abs(rise), 1) + (rise > 0 ? ' in up' : ' in down');
+    const hint = {ground:'Drag up or down to shape the yard.', posts:'Drag at a post to adjust the fence height.'}[st.mode];
+    $('#glHint', body).textContent = hint;
+    $('#glNote', body).textContent = 'Side view · 32 ft';
+    const kick = $('#glKick', body);
+    kick.disabled = st.style !== 'wood';
+    kick.setAttribute('aria-pressed', st.kick);
+    kick.textContent = st.kick ? 'Remove board' : 'Add kickboard';
+    for (const b of $$('[data-pre]', body)) b.setAttribute('aria-pressed', b.dataset.pre === st.yard);
+    for (const b of $$('[data-name=style] button', body)) b.setAttribute('aria-pressed', b.dataset.v === st.style);
+    if (scene) {
+      const [run, close] = scene.stage.views;
+      run.tag.querySelector('.l3d-tag').textContent = '32 ft run · 8 ft between posts';
+      const top = m.kink < 1 ? 'Smooth top' : m.kink < 2.5 ? 'Top bends slightly' : 'Uneven top';
+      run.tag.querySelector('.l3d-status').textContent = 'Biggest gap ' + gap + ' · ' + top;
+      const gx = m.maxGap > .3 * IN ? m.maxAt : L / 2;
+      close.tag.querySelector('.l3d-tag').textContent = (st.kick ? 'Kickboard' : 'Close-up') + ' · ' + fmt(gx, Number.isInteger(gx) ? 0 : 2) + ' ft from left';
+    }
   }
   // 4× close-up of the bottom of the fence where the gap is biggest (or the middle of the run).
   const zc = $('.gl-zcv', body), zg = zc.getContext('2d');
@@ -252,64 +301,73 @@ export function grade(body, kit) {
     const keep = { g, W, H, sx, sy, ox, oy };
     g = zg; W = r.width; H = r.height; sx = keep.sx * 4; sy = keep.sy * 4; ox = W / 2 - cx * sx; oy = H / 2 + cy * sy;
     try { paint(m, true); } finally { ({ g, W, H, sx, sy, ox, oy } = keep); }
-    $('#glZl', body).textContent = m.maxGap > .3 * IN ? `CLOSE-UP 4× · ${fmt(m.maxGap * 12, 1)}″ GAP AT ${fmt(cx, 0)} FT` : 'CLOSE-UP 4× · NO GAP';
+    $('#glZl', body).textContent = 'CLOSE-UP 4× · ' + gapText(m.maxGap) + ' gap';
   }
   function roundRect(x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
-  function dirtMoved() {
-    // cubic yards over a 3 ft wide strip: raked dirt plus grading cut/fill
-    let cut = 0, fill = 0, raked = 0;
-    for (let j = 0; j < NS; j++) { raked += st.dirt[j] * STEP; if (st.orig) { const d = st.ground[j] - st.orig[j]; if (d > 0) fill += d * STEP; else cut -= d * STEP; } }
-    const cy = a => a * 3 / 27;
-    return { cut: cy(cut), fill: cy(fill), total: cy(cut + fill + raked * .5) };
-  }
-
   // ── actions ──
   function smoothTop() {
     const gp = Array.from({ length: N + 1 }, (_, i) => at(st.ground, i * SEC));
     let t = gp.slice();
-    for (let r = 0; r < 2; r++) t = t.map((v, i) => i === 0 || i === N ? v * .6 + t[i === 0 ? 1 : N - 1] * .4 : (t[i - 1] + 2 * v + t[i + 1]) / 4);
+    for (let r = 0; r < 2; r++) t = t.map((v, i) => i === 0 || i === N ? v : (t[i - 1] + 2 * v + t[i + 1]) / 4);
     for (let i = 0; i <= N; i++) st.offs[i] = clamp(t[i] - gp[i], -2 * IN, 12 * IN);
+    if (st.kick) return; // fitKickboard clears high spots on every draw
     // lift any section a hump would still push into (the app's "lift out of the ground")
-    for (let pass = 0; pass < 6; pass++) for (let i = 0; i < N; i++) { let worst = 0; for (let x = i * SEC + .5; x < (i + 1) * SEC - .5; x += STEP) worst = Math.max(worst, surf(x) - bottomAt(x) - .5 * IN); if (worst > 0) { st.offs[i] = Math.min(st.offs[i] + worst, 12 * IN); st.offs[i + 1] = Math.min(st.offs[i + 1] + worst, 12 * IN); } }
+    for (let pass = 0; pass < 6; pass++) for (let i = 0; i < N; i++) { let worst = 0; for (let x = i * SEC + .5; x < (i + 1) * SEC - .5; x += STEP) worst = Math.max(worst, surf(x) - bottomAt(x)); if (worst > 0) { st.offs[i] = Math.min(st.offs[i] + worst, 12 * IN); st.offs[i + 1] = Math.min(st.offs[i + 1] + worst, 12 * IN); } }
   }
-  function fillGaps() { for (let j = 0; j < NS; j++) { const x = j * STEP, gap = bottomAt(x) - (st.ground[j] + st.dirt[j]); if (gap > .5 * IN) st.dirt[j] += gap; } }
-  function gradeLine() {
-    const from = st.ground.slice(), to = new Float32Array(NS);
-    // half an inch under the bottom of the fence: the posts end up no more than 2 in into the ground
-    for (let j = 0; j < NS; j++) to[j] = lineAt(j * STEP) + (st.kick && st.style === 'wood' ? 0 : CLEAR[st.style]) - .5 * IN;
-    // blend the ends back to the yard so the strip meets the lawn
-    if (!st.orig) st.orig = from.slice();
-    st.dirt.fill(0);
-    // keep each post where it is while the ground under it changes
-    const keep = Array.from({ length: N + 1 }, (_, i) => base(i));
-    const t0 = performance.now(), dur = reduced.matches ? 1 : 700;
-    const step = now => { const t = clamp((now - t0) / dur, 0, 1), e = 1 - Math.pow(1 - t, 3); for (let j = 0; j < NS; j++) st.ground[j] = from[j] + (to[j] - from[j]) * e; for (let i = 0; i <= N; i++) st.offs[i] = keep[i] - at(st.ground, i * SEC); draw(); if (t < 1 && live) st.anim = requestAnimationFrame(step); };
-    st.anim = requestAnimationFrame(step);
+  const say = text => { $('#glSay', body).textContent = text; };
+  const explain = () => say({
+    slope: 'When it’s too steep to follow cleanly, we rack the fence. The rails slope and the pickets stay upright.',
+    dip: st.style === 'wood' ? 'The ground dips between posts. Try a kickboard and check the gap that’s left.' : 'The ground dips between posts. Check the gap under the bottom rail.',
+    hump: 'The ground rises into the fence here. Try smoothing the top to clear the hump.',
+    flat: 'The ground is level. Drag down between two posts to make a low spot.',
+    rolling: 'Smoothing the top can leave a bigger gap at the bottom. Watch the close-up.',
+    lumpy: 'The rails run straight between posts. Small dips leave gaps underneath.'
+  }[st.yard] || 'Try smoothing the top and check the gap below it.');
+  explain();
+  function undo() {
+    const h = hist.pop();
+    if (!h) return toast('Nothing to undo');
+    st.ground.set(h.g); st.offs.set(h.o);
+    st.yard = h.yard; st.style = h.style; st.kick = h.kick;
+    explain();
   }
   let gfsT = 0;
   body.addEventListener('click', e => {
-    const say = t => { const el = $('#glSay', body); if (el) el.textContent = t; };
-    const p = e.target.closest('[data-pre]'); if (p) { snap(); preset(p.dataset.pre); draw(); say('Tap it: we smooth the top line first, then rake dirt in under the fence.'); }
+    const p = e.target.closest('[data-pre]');
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (p || a) for (const t of body.querySelectorAll('.gl-try')) t.classList.add('gone');   // the drag hint has done its job
-    if (!a) return;
-    // the two things we do on every job, one after the other so each can be seen
-    if (a === 'gfs') {
-      snap(); st.offs.fill(0); st.dirt.fill(0); smoothTop(); draw(); say('Top line smoothed: each post set a little higher or lower so the top reads as one line.');
-      clearTimeout(gfsT); gfsT = setTimeout(() => { if (!body.isConnected) return; fillGaps(); draw(); say('Then dirt raked in along the bottom, so nothing is left open under the fence.'); }, 1100);
-      return;
-    }
-    if (a === 'reset') say('Tap it: we smooth the top line first, then rake dirt in under the fence.');
-    if (a === 'undo') { const h = hist.pop(); if (!h) return toast('Nothing to undo'); st.ground.set(h.g); st.dirt.set(h.d); st.offs.set(h.o); st.orig = h.orig; draw(); return; }
+    if (!p && !a) return;
+    clearTimeout(gfsT);
+    if (a === 'undo') { undo(); draw(); return; }
     snap();
-    if (a === 'smooth') smoothTop();
-    if (a === 'fill') fillGaps();
-    if (a === 'kick') st.kick = !st.kick;
-    if (a === 'grade') return gradeLine();
-    if (a === 'reset') { st.offs.fill(0); st.dirt.fill(0); st.kick = false; if (st.orig) { st.ground.set(st.orig); st.orig = null; } }
+    if (p || a === 'reset') {
+      if (a === 'reset') {
+        st.mode = 'ground';
+        st.style = 'wood';
+        for (const b of $$('[data-name=mode] button', body)) b.setAttribute('aria-pressed', b.dataset.v === st.mode);
+      }
+      preset(p?.dataset.pre || 'slope');
+      explain();
+    }
+    if (a === 'gfs') {
+      smoothTop();
+      say('We follow the slope from post to post. Check the gap underneath.');
+      gfsT = setTimeout(() => {
+        if (live) say('Then dirt raked in under the fence? No. These are no-dig posts, so there’s no dirt to rake.');
+      }, reduced.matches ? 80 : 1100);
+    }
+    if (a === 'kick') {
+      st.kick = !st.kick;
+      if (st.kick) say('We set the pressure-treated 2×6 at ground level or a little above it. Check for gaps under it.');
+      else explain();
+    }
     draw();
   });
-  bindSeg(body, (n, v) => { if (n === 'mode') { st.mode = v; const tr = $(scene ? '.gl-try.g3' : '.gl-try', body); tr.classList.remove('gone'); $(scene ? '#glTry3' : '#glTry', body).textContent = { ground: 'Drag up or down on the yard', posts: 'Drag a post up or down', dirt: 'Run your finger along the bottom to rake in dirt' }[v]; tr.querySelector('.gest').className = 'gest g-' + (v === 'dirt' ? 'slide' : 'drag'); } if (n === 'style') { st.style = v; if (v !== 'wood') st.kick = false; } draw(); });
+  bindSeg(body, (n, v) => {
+    clearTimeout(gfsT);
+    if (n === 'mode') { st.mode = v; explain(); }
+    if (n === 'style') { snap(); st.style = v; st.kick = false; explain(); }
+    draw();
+  });
 
   // ── touch ──
   let drag = null, brush = null, live = true;
@@ -320,8 +378,8 @@ export function grade(body, kit) {
   const fingers = new Set();
   const down = e => {
     fingers.add(e.pointerId);
-    if (fingers.size > 1) { if (drag) { const h = hist.pop(); if (h) { st.ground.set(h.g); st.dirt.set(h.d); st.offs.set(h.o); st.orig = h.orig; } } drag = null; draw(); return; }   // two fingers turn and zoom the view
-    $$('.gl-try', body).forEach(t => t.classList.add('gone'));
+    clearTimeout(gfsT);
+    if (fingers.size > 1) { if (drag) undo(); drag = null; draw(); return; }
     const p = where(e); if (!p) return;
     const target = e.currentTarget; try { target.setPointerCapture(e.pointerId); } catch { }
     const { x, y } = p;
@@ -336,31 +394,206 @@ export function grade(body, kit) {
     const p = where(e); if (!p) return;
     const { x, y } = p;
     brush = { x }; if (!drag) { if (st.mode !== 'posts') redraw(); return; }
+    if (drag.kind === 'post') say('Check the gap under the fence as you drag.');
     if (drag.kind === 'post') st.offs[drag.i] = Math.round(clamp(drag.o0 + (y - drag.y0) * .4, -4 * IN, 18 * IN) * 48) / 48; // quarter inches
-    if (drag.kind === 'ground') { const R = 2.5, dy = (y - drag.y) * .25; drag.y = y; for (let j = 0; j < NS; j++) { const d = j * STEP - x; if (Math.abs(d) > R * 2) continue; const w = Math.exp(-(d * d) / (R * R)); st.ground[j] = clamp(st.ground[j] + dy * w, -1.5, 2); } if (st.orig) st.orig = null; }
-    if (drag.kind === 'dirt') { const R = 1.2; for (let j = 0; j < NS; j++) { const xx = j * STEP, d = xx - x; if (Math.abs(d) > R) continue; const gap = bottomAt(xx) - (st.ground[j] + st.dirt[j]); if (gap > 0) st.dirt[j] += gap * (1 - Math.abs(d) / R) * .5; } }
+    if (drag.kind === 'ground') { const R = 2.5, dy = (y - drag.y) * .25; drag.y = y; for (let j = 0; j < NS; j++) { const d = j * STEP - x; if (Math.abs(d) > R * 2) continue; const w = Math.exp(-(d * d) / (R * R)); st.ground[j] = clamp(st.ground[j] + dy * w, -1.5, 2); } if (dy) { st.yard = null; explain(); } }
     redraw();
   };
   cv.addEventListener('pointermove', move);
   const up = e => { if (e?.pointerId != null) fingers.delete(e.pointerId); drag = null; if (pend) { cancelAnimationFrame(pend); pend = 0; draw(); } };
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
   cv.addEventListener('pointerleave', () => { brush = null; draw(); });
+  readouts(metrics());
   const ro = new ResizeObserver(fit); ro.observe(cv);
-  // 3D where the device can: the same yard and the same rules, drawn with the app's fence models
-  if (webglOK()) {
-    const host = $('.grade-3d', body); host.hidden = false; $('.gl-stage', body).hidden = true;
-    import('./grade3d.mjs').then(mod => {
-      if (!live) return; $('.l3d-wait', host)?.remove();
-      scene = mod.createGradeScene(host, { specs: kit.specs, L, SEC, N });
-      const note = document.createElement('p'); note.className = 'vis-note-inline g3-note'; host.after(note);   // after the picture, not in it: on a phone the picture has a fixed height
-      const tag = scene.stage.views[0].tag; if (tag) { const el = document.createElement('p'); el.className = 'l3d-status'; tag.append(el); scene.stage.views.forEach(v => { v.inset.bottom = 54; }); }
-      const c3 = $('.l3d-cv', host);
-      c3.addEventListener('pointerdown', down); c3.addEventListener('pointermove', move);
-      c3.addEventListener('pointerup', up); c3.addEventListener('pointercancel', up);
-      c3.addEventListener('pointerleave', () => { brush = null; draw(); });
-      body.__grade = { check: () => scene?.check() || [], metrics, st, draw, get stage() { return scene?.stage; } };   // for the overlap tests
-      draw();
-    }).catch(() => { if (!live) return; host.hidden = true; $('.gl-stage', body).hidden = false; scene = null; fit(); });
+  const host = $('.grade-3d', body);
+  const stage = $('.gl-stage', body);
+  function connect(next) {
+    scene = next;
+    const run = scene.stage.views[0];
+    const status = document.createElement('p');
+    status.className = 'l3d-status';
+    run.tag.append(status);
+    run.inset.bottom = 42;
+    // Keep the ground visible under the boards and leave room for the controls.
+    scene.stage.ground?.pressGrass?.(-L / 2, L / 2, -1, .2);
+    run.maxH = 320;
+    scene.stage.views[1].maxH = 220;
+    scene.stage.layout?.();
+    const canvas = $('.l3d-cv', host);
+    canvas.setAttribute('aria-label', '32 foot fence and close-up of the ground below it');
+    canvas.addEventListener('pointerdown', down);
+    canvas.addEventListener('pointermove', move);
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', () => { brush = null; draw(); });
+    body.__grade = { check: () => scene?.check?.() || [], metrics, st, draw, get stage() { return scene?.stage; } };
+    draw();
   }
-  return () => { live = false; cancelAnimationFrame(st.anim); cancelAnimationFrame(pend); ro.disconnect(); scene?.dispose(); scene = null; };
+  function drawing() {
+    host.hidden = true;
+    stage.hidden = false;
+    fit();
+  }
+  async function simplify() {
+    scene?.dispose();
+    scene = null;
+    try {
+      const T = await import('/x3d/gfs/vendor/three.module.js');
+      if (live) connect(simpleScene(host, T));
+    } catch {
+      if (live) drawing();
+    }
+  }
+  async function load() {
+    host.hidden = false;
+    stage.hidden = true;
+    let mod;
+    try {
+      mod = await import('./grade3d.mjs');
+    } catch {
+      // Distinguish a missing local renderer from a broken shared dependency.
+      const shared = await import('./lab3d.mjs').catch(() => null);
+      if (!live) return;
+      if (shared) drawing();
+      else simplify();
+      return;
+    }
+    if (!live) return;
+    $('.l3d-wait', host)?.remove();
+    try {
+      connect(mod.createGradeScene(host, { specs: kit.specs, L, SEC, N }));
+    } catch {
+      simplify();
+    }
+  }
+  if (webglOK()) load();
+  return () => {
+    live = false;
+    clearTimeout(gfsT);
+    cancelAnimationFrame(pend);
+    ro.disconnect();
+    scene?.dispose();
+    scene = null;
+    delete body.__grade;
+  };
+}
+
+// A missing surface export can prevent the entire engine module graph from linking.
+// Keep a lightweight, untextured section available using the shared Three.js module.
+function simpleScene(host, T) {
+  const renderer = new T.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setClearColor(0xa6cce1);
+  renderer.setScissorTest(true);
+  const world = new T.Scene(), parts = new T.Group();
+  const sun = new T.DirectionalLight(0xfff4dd, 2);
+  sun.position.set(-4, 7, 5);
+  world.add(parts, sun, new T.HemisphereLight(0xffffff, 0xbba28b, 1.8));
+  host.innerHTML = '<div class="l3d"><div class="l3d-over"></div></div>';
+  const wrap = $('.l3d', host), canvas = renderer.domElement;
+  wrap.prepend(canvas);
+  canvas.className = 'l3d-cv';
+  canvas.style.touchAction = 'none';
+  const views = [0, 1].map(() => {
+    const tag = document.createElement('div');
+    tag.className = 'l3d-view';
+    tag.innerHTML = '<span class="l3d-tag"></span>';
+    $('.l3d-over', host).append(tag);
+    return { tag, inset: {}, camera: new T.OrthographicCamera() };
+  });
+  const materials = new Map();
+  function add(geo, color, z) {
+    if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color }));
+    const mesh = new T.Mesh(geo, materials.get(color));
+    mesh.position.z = z;
+    parts.add(mesh);
+    return mesh;
+  }
+  function board(a, b, bottom, top, z, depth, color, ear = 0) {
+    const path = new T.Shape();
+    path.moveTo(a, bottom(a));
+    path.lineTo(b, bottom(b));
+    path.lineTo(b, top(b) - ear);
+    if (ear) {
+      path.lineTo(b - ear, top(b - ear));
+      path.lineTo(a + ear, top(a + ear));
+    }
+    path.lineTo(a, top(a) - ear);
+    add(new T.ExtrudeGeometry(path, { depth, bevelEnabled: false }), color, z);
+  }
+  function clear() {
+    for (const part of parts.children) part.geometry.dispose();
+    parts.clear();
+  }
+  function render() {
+    const w = host.clientWidth, h = host.clientHeight || 400;
+    if (!w) return;
+    wrap.style.height = h + 'px';
+    renderer.setSize(w, h, false);
+    const split = Math.round(h * .6);
+    views.forEach((v, i) => {
+      const y = i ? split : 0, height = i ? h - split : split;
+      Object.assign(v.tag.style, { top: y + 'px', width: '100%', height: height + 'px' });
+      v.scale = Math.min(w / (i ? 5 : 34), Math.max(1, height - (i ? 35 : 65)) / (i ? 2 : 14));
+      const dx = w / v.scale / 2, dy = height / v.scale / 2;
+      Object.assign(v.camera, {left: -dx, right: dx, top: dy, bottom: -dy});
+      v.camera.position.set(v.x, v.y + 1.5, 25);
+      v.camera.lookAt(v.x, v.y, 0);
+      v.camera.updateProjectionMatrix();
+      renderer.setViewport(0, h - y - height, w, height);
+      renderer.setScissor(0, h - y - height, w, height);
+      renderer.render(world, v.camera);
+    });
+  }
+  const observer = new ResizeObserver(render);
+  observer.observe(host);
+  return {
+    stage: { views },
+    update(S, m) {
+      clear();
+      const wood = S.style === 'wood';
+      const line = inches => x => S.lineAt(x) + inches * IN;
+      const yard = new T.Shape();
+      yard.moveTo(0, -7);
+      for (let j = 0; j < NS; j++) yard.lineTo(j * STEP, S.surf(j * STEP));
+      yard.lineTo(L, -7);
+      add(new T.ExtrudeGeometry(yard, {depth: 4, bevelEnabled: false}), 0x825b3e, -4);
+      for (let i = 0; i <= N; i++) {
+        const a = i * SEC, b = a + SEC;
+        const pipe = add(new T.CylinderGeometry(1.1875 * IN, 1.1875 * IN, 8, 16), 0xbcc6cf, 0);
+        pipe.position.set(a, S.groundAt(a), 0);
+        if (!wood) add(new T.BoxGeometry(5 * IN, 6.3, 5 * IN), 0xfdfdfd, 0).position.set(a, S.base(i) + 3.15, 0);
+        if (i === N) break;
+        const count = wood ? 18 : 14;
+        for (let j = 0; j < count; j++) {
+          const x = a + SEC * j / count;
+          board(x, a + SEC * (j + 1) / count, S.kick ? line(5.5) : S.bottomAt,
+            line(wood ? 74.5 : 72), -.32, .06, wood ? [0xd6b181, 0xcfa876, 0xdab988][j % 3] : 0xffffff, wood ? IN : 0);
+        }
+        for (const r of wood ? [7, 36, 65] : [2, 67])
+          board(a, b, line(r), line(r + (wood ? 3.5 : 5)), -.26, .125, wood ? 0xc69961 : 0xeeeeee);
+        if (S.kick) board(a, b, line(0), line(5.5), -.32, .125, 0x978251);
+      }
+      for (let j = 0; j < NS - 1; j++) {
+        const a = j * STEP, gap = S.bottomAt(a) - S.surf(a);
+        if (gap > IN) board(a, a + STEP, S.surf, S.bottomAt, -.1, .01, gap > 4 * IN ? 0xde604d : 0xf7a753);
+      }
+      const x = m.maxGap > .3 * IN ? m.maxAt : L / 2;
+      Object.assign(views[0], {x: L / 2, y: 1});
+      Object.assign(views[1], {x, y: (S.surf(x) + S.bottomAt(x)) / 2});
+      render();
+    },
+    pick(x, y) {
+      for (const v of views) {
+        const r = v.tag.getBoundingClientRect();
+        if (y >= r.top && y <= r.bottom) return {x: v.x + (x - r.left - r.width / 2) / v.scale, y: v.y - (y - r.top - r.height / 2) / v.scale};
+      }
+      return null;
+    },
+    dispose() {
+      observer.disconnect(); clear();
+      for (const mat of materials.values()) mat.dispose();
+      renderer.dispose();
+    }
+  };
 }

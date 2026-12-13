@@ -55,6 +55,7 @@ async function openModel(page, context, model, styleId, {gatePreview=false,pool=
       }`,
   }));
   await page.addInitScript(({model, styleId}) => {
+    if (window !== window.top) return; // Viewer frames must not overwrite the saved finish.
     localStorage.setItem('gfs-showroom-help-ar', '1');
     localStorage.setItem('gfs-showroom-ar', JSON.stringify({model, styleId}));
   }, {model, styleId});
@@ -338,4 +339,44 @@ test('the current model adopts a delayed catalog profile and retains the same to
   } finally {
     release();
   }
+});
+
+for (const [start, id, initial, finish, expected, savedId] of [
+  ['Galv Chain Link 4ft', 'chain-galv', 'Chain Link Option B Galvanized 4ft', 'Black', 'Chain Link 4ft Black', 'chain-black'],
+  ['BLK Chain Link 4ft', 'chain-black', 'BLK Chain Link 4ft', 'Galvanized', 'Chain Link Option A Galvanized 4ft', 'chain-galv'],
+]) test('Quick Look quote keeps the switched finish through the detailed form link for ' + finish, async ({page, context}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gfs-ar-coach', '1');
+    const supports = DOMTokenList.prototype.supports;
+    DOMTokenList.prototype.supports = function(token) {
+      return token === 'ar' || supports.call(this, token);
+    };
+    // Stop the native handoff and send Apple's quote message from the real AR link.
+    document.addEventListener('click', event => {
+      if (event.target.matches('a[rel="ar"]')) event.preventDefault();
+    }, true);
+  });
+  await openModel(page, context, start, id);
+  await expect(page.locator('#arName')).toHaveText(initial);
+  const option = page.locator('#arVariants').getByRole('button', {name: finish, exact: true});
+  const model = await option.getAttribute('data-m');
+  await option.click();
+  await expect(page.locator('#arName')).toHaveText(expected);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gfs-showroom-ar'))))
+    .toMatchObject({model, styleId: savedId});
+  await expect(page.locator('#arStatus')).toHaveText(/^AR ready/);
+  await page.locator('#arGo').click();
+  const ar = page.locator('a[rel="ar"]');
+  expect(await ar.evaluate(link => new URLSearchParams(link.hash.slice(1)).get('checkoutTitle'))).toBe(expected);
+  await ar.evaluate(link => {
+    link.dispatchEvent(new MessageEvent('message', {data: '_apple_ar_quicklook_button_tapped'}));
+  });
+  await page.waitForURL('**/quote/?*');
+  expect.soft(new URL(page.url()).searchParams.get('studio-style')).toBe(model);
+  await expect(page.locator('#studio-quote-context')).toContainText(expected);
+  const detail = page.locator('a.quote-router-card[href*="/quote/form/"]');
+  await expect.poll(() => detail.evaluate(link => new URL(link.href).searchParams.get('studio-style'))).toBe(model);
+  await detail.click();
+  await expect(page.locator('#studio-preferred-style')).toHaveValue(expected);
+  await expect(page.locator('input[type=hidden][name=fenceStyle]')).toHaveValue(model);
 });

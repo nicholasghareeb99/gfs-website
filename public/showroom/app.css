@@ -606,8 +606,6 @@ body.present .top .brand{cursor:default}
 .lab-head p{margin:0;color:var(--dim)}
 .lab-tabs{margin-top:6px}
 .lab-body{display:grid;gap:16px}
-.lab-body.in>*{animation:riseIn .55s var(--ease) both}.lab-body.in>:nth-child(2){animation-delay:.06s}.lab-body.in>:nth-child(3){animation-delay:.12s}
-@media (prefers-reduced-motion:reduce){.lab-body.in>*{animation:none}}
 .lab-grid{display:grid;gap:16px}
 @media (min-width:860px){.lab-grid{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}}
 .lab-vis{position:relative;border-radius:22px;overflow:hidden;border:1px solid var(--line-2);background:radial-gradient(ellipse at 40% 20%,#173052,#0a1522);min-height:280px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
@@ -953,7 +951,9 @@ body.has-back .top .brand{display:none}
 .dig-t b.g{color:#9ff0c9}
 .dig-h span{font:700 11px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .dig-h .bad{color:#ffb3b3}.dig-h .good{color:#9ff0c9}
-#dgDirt{font-size:17px}
+/* Reserve the longest comparison so a moving slider never shifts the table. */
+#dgDirt{font-size:17px;min-block-size:5lh;overflow-wrap:anywhere}
+#dgConc{min-block-size:2lh}
 #dgLen{display:inline-block;inline-size:7ch}
 .dig-pile{display:block;width:100%;height:auto;border-radius:16px}
 .dig-barrows{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -967,7 +967,7 @@ body.has-back .top .brand{display:none}
 /* Lab home: sales tools first, the rest under "More" */
 .lab-more-h{margin-top:10px}
 .lab-tile.more{opacity:.92}
-/* How-to folded: first step shows on the bar */
+/* Inline help */
 .lab-how summary span{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--text);font-size:15px}
 .lab-how summary span b{color:var(--blue-lt);font-weight:700}
 .lab-how[open] summary span{white-space:normal}
@@ -1001,10 +1001,6 @@ body.has-back .top .brand{display:none}
 .l3d-host{margin-bottom:2px}
 .l3d-wait{display:flex;align-items:center;justify-content:center;gap:10px;height:min(86vw,520px);border-radius:18px;background:#1b2531;border:1px solid var(--line-2);color:var(--dim);font:600 14px var(--font)}
 .l3d-wait span{width:18px;height:18px;border-radius:50%;border:2px solid var(--line-2);border-top-color:var(--blue-lt);animation:spin 1s linear infinite}
-/* with the 3D yards showing, Play and the day slider ride along at the bottom so both stay in view */
-.l3d-host:not([hidden])~.vs-ctl{position:sticky;bottom:calc(var(--dock-clear,120px) - 14px);z-index:6;background:rgba(10,20,34,.95);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 18px 40px rgba(0,0,0,.5);padding:10px 14px;gap:4px}
-.l3d-host:not([hidden])~.vs-ctl .vs-years{grid-template-columns:var(--play-width) minmax(0,1fr);gap:12px}
-.l3d-host:not([hidden])~.vs-ctl .lab-slider{gap:0;font-size:13px}
 .l3d-pin.two>span{white-space:nowrap;text-align:center;display:grid;gap:2px;font-size:12px}
 .l3d-pin.two>span small{font:500 10.5px/1.1 var(--font);color:#334454}
 .l3d-pin.good.two>span small{color:#1d5a40}
@@ -1069,33 +1065,6 @@ body.has-back .top .brand{display:none}
 .toc-top:active,.toc-list button:active{background:rgba(255,255,255,.08)}
 @media (min-width:700px) and (orientation:portrait){body:not(.br-full):not(.chrome-hidden) #v-brochure .stage{padding-bottom:calc(var(--dock) + var(--sab) + 62px)}}
 
-/* ── Fence Lab on a phone ─────────────────────────────────────────
-   One slim bar instead of a heading block, and the picture stays in view at the top while the
-   sliders, choices and numbers that go with it scroll under it. */
-.lab-live{display:grid;gap:16px}
-.lab-ctl .vis-note{position:static}
-@media (max-width:699px){
-  .lab.tool{gap:12px}
-  .lab.tool .lab-head{position:relative;z-index:6;grid-template-columns:auto minmax(0,1fr) auto auto auto;align-items:center;gap:6px;min-height:44px}
-  .lab.tool .lab-nav{display:contents}
-  .lab.tool .lab-nav .grow,.lab.tool .lab-head .eyebrow,.lab.tool #labLine,.lab.tool .lab-nav [data-nav=home] span{display:none}
-  .lab.tool .lab-nav [data-nav=home]{width:40px;height:40px;padding:0;justify-content:center;border-radius:20px}
-  .lab.tool .lab-head h2{grid-row:1;grid-column:2;font-size:20px;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
-  .lab.tool .lab-count{min-width:34px;font-size:12px}
-  .lab.tool .lab-how{order:3}
-  .lab.tool .lab-foot{order:4}
-  .lab-live{display:flex;flex-direction:column;gap:10px}
-  .lab-live>.l3d-host:not([hidden]){--l3d-fit:1;position:sticky;top:calc(var(--top) + var(--sat));z-index:5;height:min(100vw,43svh);flex:none;margin:0}
-  .lab-live>.l3d-host:not([hidden])::before{content:'';position:absolute;left:-16px;right:-16px;bottom:calc(100% - 20px);height:calc(var(--top) + var(--sat) + 30px);background:var(--void);z-index:-1}
-  .lab-live>.l3d-host:not([hidden])::after{content:'';position:absolute;left:-16px;right:-16px;top:calc(100% - 20px);height:30px;background:linear-gradient(180deg,var(--void) 20px,rgba(6,12,20,0));z-index:-1;pointer-events:none}
-  .lab-live>.l3d-host .l3d-wait{height:100%}
-  .lab-live>.l3d-host:not([hidden])~.vs-ctl{position:static;box-shadow:none;background:var(--panel);backdrop-filter:none;-webkit-backdrop-filter:none;padding:10px 14px}
-  .lab-live .lab-ctl{padding:12px 14px;gap:10px;border-radius:18px}
-  .lab-live .lab-grid{gap:10px}
-  .lab-live .l3d-status{font-size:11.5px;line-height:1.25;padding:5px 8px;left:6px;right:6px;bottom:6px}
-  .lab-live .l3d-tag{left:6px;top:6px;font-size:10px;padding:5px 7px;max-width:calc(100% - 12px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .lab-live .l3d:not(.stacked) .l3d-view+.l3d-view{border-left-width:3px}
-}
 .l3d-solo{display:none}
 .l3d.fit .l3d-solo{position:absolute;right:6px;top:6px;height:32px;min-width:32px;padding:0 8px;border-radius:16px;display:inline-flex;align-items:center;justify-content:center;gap:5px;pointer-events:auto;color:#fff;background:rgba(6,12,20,.6);border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);font:700 12px/1 var(--font)}
 .l3d.fit .l3d-solo::after{content:'';position:absolute;inset:-7px}
@@ -1107,18 +1076,10 @@ body.has-back .top .brand{display:none}
 .l3d.narrow .l3d-pin>span{white-space:normal;text-align:center;line-height:1.15}
 .l3d.narrow .l3d-pin.tick{display:none}
 @media (max-width:699px){
-  .lab-live>.l3d-host:not([hidden])~.vs-ctl{z-index:auto}
   body:has(#v-lab.on) .top{background:linear-gradient(180deg,var(--void) 86%,rgba(6,12,20,0))}
 }
 .l3d-pin.up>span{bottom:calc(6px + var(--up))}
 .l3d-pin.up>span::before{content:'';position:absolute;left:50%;top:calc(100% + 4px);width:2px;height:calc(var(--up) - 2px);margin-left:calc(-1px - var(--dx));background:rgba(255,255,255,.85);border-radius:1px}
-@media (max-width:699px){
-  /* Lifespan: the materials in one row to swipe, right under the picture */
-  .lab-live .life-mat{padding:8px 10px}
-  .lab-live .life-mat .chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;touch-action:pan-x;margin:0 -10px;padding:0 10px;scroll-snap-type:x proximity}
-  .lab-live .life-mat .chips::-webkit-scrollbar{display:none}
-  .lab-live .life-mat .chip{flex:none;scroll-snap-align:center}
-}
 .l3d.fit.stacked .l3d-solo{display:none}
 @media (max-width:699px){.lab-live .g3-note{margin:-2px 2px 0}}
 .readouts>div.bad{border-color:rgba(239,91,91,.55);background:rgba(110,30,30,.28)}
@@ -1143,6 +1104,128 @@ body.has-back .top .brand{display:none}
 .wpost{display:grid;gap:6px}
 .wpost .seg button{font-size:13px}
 @media (max-width:699px){.wpost .seg button{padding:6px 6px;flex:1 1 30%}}
+
+/* Tool navigation stays above the stage. Only the controls and notes scroll. */
+.lab.tool{
+  height:100%;padding-bottom:var(--dock-clear,100px);gap:10px;
+  grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)
+}
+.lab.tool .lab-head{
+  grid-template-columns:auto minmax(0,1fr) auto auto auto;
+  align-items:center;gap:8px;min-height:44px
+}
+.lab.tool .lab-nav{display:contents}
+.lab.tool>:is(.lab-how,.lab-foot){display:none}
+.lab.tool>.lab-body:not(.lab-live){overflow:auto}
+.lab-loading{display:grid;place-items:center;color:var(--dim);text-align:center}
+.lab.tool :is(.grow,.eyebrow,#labLine){display:none}
+.lab.tool h2{grid-area:1/2;padding-left:6px;font-size:clamp(18px,2.6vw,28px);line-height:1.1}
+.lab.tool .lab-count{white-space:nowrap}
+.lab-live{
+  grid-template-columns:minmax(0,1fr);grid-template-rows: minmax(0,1fr);
+  gap:12px;min-height:0;min-width:0
+}
+.lab-figure{display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;min-width:0}
+.lab-figure:has(.l3d-host[hidden]){display:none}
+.lab-figure .l3d-host{--l3d-fit:1;min-height:0;margin:0}
+.lab-figure .l3d-wait{height:100%}
+.lab-panel{
+  display:grid;align-content:start;grid-template-columns:minmax(0,1fr);
+  min-height:0;min-width:0;gap:12px;overflow-y:auto;overscroll-behavior:contain;
+  scroll-padding-block:8px;padding-bottom:12px;touch-action:pan-y
+}
+/* Keep both Grade canvases in the same row. The panel handles scrolling. */
+.lab-panel:has(>.gl-stage:not([hidden])){grid-auto-rows:max-content}
+.lab-panel:focus-visible{outline:2px solid var(--blue-lt);outline-offset:2px}
+.lab-panel :is(.lab-grid,.vs-grid,.gl-tools,.vs-parts,.vs-opts){grid-template-columns:minmax(0,1fr);gap:12px}
+.lab-panel .gl-read{grid-template-columns:repeat(2,minmax(0,1fr))}
+.lab-ctl .vis-note{position:static}
+.lab-panel .lab-ctl{padding:12px 14px;gap:10px;border-radius:18px}
+.lab-panel .vs-ctl{gap:6px}
+.lab-panel .vs-years{grid-template-columns:minmax(100px,36%) minmax(0,1fr);gap:12px}
+.lab-panel .vs-years .btn{padding:4px 8px;white-space:normal;line-height:1.15}
+.lab-slider{gap:2px;min-width:0}
+.lab-slider input{height:44px;margin:0;touch-action:pan-y}
+.lab-slider input::-webkit-slider-thumb{width:32px;height:32px;margin-top:-13px}
+.lab-slider input:focus-visible,.lab-panel .tog:focus-within{outline:2px solid var(--blue-lt);outline-offset:1px}
+.lab-panel .lab-slider span{gap:4px;align-items:center}
+.lab-panel .lab-slider [data-out=yr]{font-size:13px}
+.lab-figure .g3-note{padding-top:4px}
+.lab-how summary span{color:var(--blue-lt);font-weight:700}
+.lab-math-b{overflow-wrap:anywhere;line-height:1.55;font-size:16px}
+.lab-math-b .src,.lab .vis-note-inline{color:var(--dim)}
+.lab-math-b .mono,.lab-math-b .src{font-size:14px}
+.lab-math summary::after{content:'+';margin-left:auto;font-size:20px}
+.lab-math[open] summary::after{content:'−'}
+.lab :is(button,summary,.tog),body:has(#v-lab.on) .top button{min-width:44px;min-height:44px}
+body:has(#v-lab.on) .backpill .x{position:relative;flex-shrink:0}
+body:has(#v-lab.on) .backpill .x::after{content:'';position:absolute;inset:-9px}
+.lab button:active{transform:none;filter:brightness(1.18)}
+.lab .lab-next .btn{white-space:normal;height:auto;padding-block:10px}
+.lab .lt-how{flex-wrap:wrap}
+.lab .dig-t>div{grid-template-columns:1fr 1fr;gap:4px 10px}
+.lab .dig-t>div>span:first-child{grid-column:1/-1;color:white;font-weight:600}
+.lab .dig-h>span:first-child{display:none}
+.lab .life-legend{block-size:auto;min-block-size:2lh}
+.lab #lFirst{min-block-size:3lh}
+.lab .tog input{width:44px;height:44px;margin:0}
+.lab-figure:has(.g3-note) .gl-try{display:none}
+.lab .la-ticks i:last-child{transform:translateX(-100%)}
+.lab .la-ticks i:first-child{transform:none}
+.lab .dig-h span,.lab .life-legend,.lab .svg-l{font-size:13px}
+.lab .readouts #fWhy{block-size:3lh}
+.lab .lab-panel .life-big b{font-size:64px}
+.lab .lab-panel :is(.lab-how,.gl-more) summary::after{margin-right:4px}
+.lab .l3d-solo::after{display:none}
+.lab .l3d.fit .l3d-solo{right:4px;top:4px;min-width:44px;height:44px}
+.lab .l3d-tag{left:5px;top:5px;letter-spacing:0;line-height:1.1;white-space:normal;padding:5px}
+.lab .l3d.fit .l3d-tag{max-width:calc(100% - 56px)}
+.lab .l3d-pin>span{white-space:normal;text-align:center}
+/* Keep the three post labels clear of one another in a shallow cutaway.
+   Offset the boxes, leaving their arrows on the projected posts. */
+.lab .frost-3d{container-type:size}
+@container (max-height:500px){
+  .frost-3d .l3d-pin.two>span{padding:2px 5px;gap:1px;bottom:-5px;left:var(--shift,-18px)}
+  .frost-3d .l3d-pin.good>span{--shift:18px;bottom:-16px}
+  .frost-3d .l3d-pin.two>span::after{left:calc(50% - var(--shift,-18px))}
+  .frost-3d .l3d-pin.two.up>span{--shift:0px;--up:30px;bottom:calc(6px + var(--up))}
+}
+.lab .grade-3d .l3d.fit .l3d-tag{max-width:30%;background:rgba(6,12,20,.68)}
+.lab .grade-3d .l3d.fit .l3d-view+.l3d-view .l3d-tag{top:auto;bottom:5px;max-width:calc(100% - 10px)}
+.lab .l3d-status{left:5px;right:5px;bottom:5px;padding:5px;line-height:1.2}
+.lab :is(.lab-label,.lab-count,.lt-b .mono,.lt-how em,.lab-point b,.vs-tag,.vs-card figcaption small,
+  .wpost .seg button small,.readouts small,.vis-note-inline,.vis-note,.lab-how summary small,
+  .l3d-status,.l3d-tag,.l3d.fit .l3d-solo,.l3d-pin>span,.l3d-pin.two>span small,.l3d-pin.gl-handle small,
+  .gl-hud small,.gl-zoom span,.wb-n small,.life-axis span,.lab-try small,.wg-l){font-size:13px}
+body:has(#v-lab.on) :is(.dock button,.top .brand span){font-size:13px}
+@media (max-width:699px){
+  .lab.tool .lab-head{gap:4px;min-height:44px}
+  .lab.tool .lab-nav [data-nav=home]{padding-inline:10px}
+  .lab.tool .lab-nav [data-nav=home] svg{display:none}
+  .lab.tool h2{font-size:16px;text-align:center;padding:0}
+  .lab-live:has(.l3d-host:not([hidden])){grid-template-rows:min(52%,100vw) minmax(0,1fr)}
+}
+@media (min-width:700px){
+  .lab-live:has(.l3d-host:not([hidden])){grid-template-columns:minmax(0,56%) minmax(0,1fr)}
+  .lab-figure{max-height:660px}
+}
+/* Use the short edge for the dock so stacked Grade views have room. */
+@media (min-width:760px) and (max-width:999px) and (min-height:350px) and (max-height:480px){
+  body:has(#v-lab.on) .dock{
+    left:max(8px,var(--sal));top:calc(var(--top) + var(--sat));bottom:auto;
+    transform:none;flex-direction:column;gap:2px
+  }
+  body:has(#v-lab.on) .dock :is(button,.glow){width:78px;height:50px}
+  .lab{padding-left:calc(max(8px,var(--sal)) + 102px)}
+}
+@media (max-height:480px) and (orientation:landscape){
+  .lab.tool{gap:6px;padding-top:calc(var(--top) + var(--sat))}
+  .lab.tool .lab-head{font-size:16px}
+  .lab-live .lab-ctl{padding:8px 12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .lab,.lab *,.lab *::before,.lab *::after{transition:none!important;animation:none!important}
+}
 
 /* The style book shares the AR stage so the model keeps its gestures. */
 body:not(.open-book) :is(.book-photo,.book-info,.book-contents),
@@ -1263,7 +1346,14 @@ body:not(.open-book) :is(.book-photo,.book-info,.book-contents),
 .open-book.book-tool .dock .glow{width:calc((100% - 28px)/5);height:56px}
 .open-book .lab{padding-inline:0;grid-template-columns:var(--book-columns);grid-template-rows:auto auto 1fr;column-gap:0;align-items:start}
 .open-book .lab>*{grid-column:1;margin-left:16px}
-.open-book .lab.tool>.lab-body{grid-column:3;grid-row:1/span 3;margin:0 16px 0 0;overflow-x:clip}
+.open-book .lab.tool{align-items:stretch;grid-template-rows:auto minmax(0,1fr)}
+.open-book .lab.tool>:is(.lab-head,.lab-live){
+  grid-column:1/-1;margin:0;grid-template-columns:var(--book-columns);column-gap:0
+}
+.open-book .lab.tool .lab-head{grid-template-columns:auto minmax(0,1fr) auto auto auto;padding:0 16px}
+.open-book .lab.tool h2{max-width:calc(var(--book-left) - 130px)}
+.open-book .lab-figure{grid-column:1;margin-left:16px}
+.open-book .lab-panel{grid-column:3;margin-right:16px}
 .open-book .lab :is(.lab-grid,.vs-grid){grid-template-columns:minmax(0,1fr)}
 .open-book .lab .vs-ctl{position:static}
 .open-book .lab .lab-tile{gap:10px;padding:12px}

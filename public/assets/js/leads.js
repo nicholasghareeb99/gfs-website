@@ -122,7 +122,7 @@
     if (input.date) bits.push(niceDate(input.date) + (input.time ? ', ' + oneLine(input.time, 40) : ''));
     if (input.projectType) bits.push(oneLine(input.projectType, 60));
     if (sections.length > 1) bits.push(sections.length + ' fence styles');
-    else if (input.fenceStyle || input.fenceType) bits.push(oneLine(input.fenceStyle || input.fenceType, 80));
+    else if (input.fenceStyle || input.fenceType) bits.push(oneLine(window.gfsDisplayStyle?.(input.fenceStyle) || input.fenceStyle || input.fenceType, 80));
     if (Number(input.linearFeet) > 0) bits.push(Number(input.linearFeet) + ' ft');
     if (input.height && sections.length <= 1) bits.push(oneLine(input.height, 10) + ' ft tall');
     const gates = [];
@@ -164,7 +164,7 @@
     if (reach)                 detail.push('Best way to reach: ' + reach + (bestTime ? ' (' + bestTime + ')' : ''));
     if (input.projectType)     detail.push(`Project: ${input.projectType}`);
     if (input.fenceType && !multi)  detail.push(`Fence: ${input.fenceType}`);
-    if (input.fenceStyle && !multi) detail.push(`Style: ${input.fenceStyle}`);
+    if (input.fenceStyle && !multi) detail.push(`Style: ${window.gfsDisplayStyle?.(input.fenceStyle) || input.fenceStyle}`);
     if (input.linearFeet)      detail.push(`Length: ${input.linearFeet} ft` + (multi ? ' total' : ''));
     if (input.height && !multi)     detail.push(`Height: ${input.height} ft`);
     if (multi)                 detail.push('Fence sections: ' + sections.map((line, i) => '(' + (i + 1) + ') ' + line).join('; '));
