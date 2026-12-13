@@ -74,6 +74,12 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
       await page.locator('.vs-years input').press('End');
       await expect(page.locator('[data-out=yr]')).toHaveText('100%');
       await expect(comparison.locator('.l3d-status')).toHaveText('In this example the posts rotted through at the soil line.');
+      const tags = page.locator('#v-lab .l3d-view .l3d-tag');
+      await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
+      await press(page.locator('#v-lab [data-name=mat] [data-v=vinyl]'));
+      await expect(tags).toHaveText(['Vinyl example', 'GFS vinyl']);
+      await press(page.locator('#v-lab [data-name=mat] [data-v=wood]'));
+      await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
     }
   });
 }
