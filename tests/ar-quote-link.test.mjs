@@ -20,12 +20,13 @@ test('the old style= parameter is not what the quote pages read', () => {
   assert.equal(readStudioStyle('?from=ar&style=Wood%20Privacy'), null);
 });
 
-test('ar.mjs sends the quote button through the shared helper with the catalog style label', () => {
+test('ar.mjs sends the quote button through the shared helper with the original model key', () => {
   const src = fs.readFileSync('public/showroom/ar.mjs', 'utf8');
   assert.match(src, /withStudioStyle\('\/quote\/\?from=ar'/);
   assert.doesNotMatch(src, /\/quote\/\?from=ar&style=/);
-  assert.match(src, /const arLabel = \(\) => niceModel\(state\.model\);/);
-  assert.match(src, /quoteLink\(arLabel\(\)\)/);
+  assert.match(src, /quoteLink\(state\.model\)/);
+  assert.match(src, /checkoutTitle: niceModel\(state\.model\)/);
+  assert.match(src, /withStudioStyle\([^;]+location\.href, model\)/);
   // The showroom works offline, so its worker keeps the helper module.
   assert.match(fs.readFileSync('public/showroom/sw.js', 'utf8'), /'\/assets\/js\/studio-quote-context\.mjs'/);
 });
