@@ -45,7 +45,7 @@ const TOOLS = [
     take: 'On wood posts, check for soft spots where the wood meets the ground. In clay we drive steel for wood privacy fences. Split rail uses mortised cedar posts.' },
   { id: 'vinyl', more: true, name: 'Vinyl walls', line: 'Compare a vinyl post on its own with one over steel',
     how: [['slide', 'Slide <b>Gust speed</b> to push on both fences.'], ['look', 'Compare the bend at the tops of the posts.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
-    take: 'In clay we fit the vinyl post over driven steel with Ridge X adapters. In sand we set the post in concrete.' },
+    take: 'In clay we fit the vinyl post over driven steel with adapters. In sand we set the post in concrete.' },
   { id: 'wind', more: true, name: 'Wind', line: 'How hard wind pushes on each style',
     how: [['tap', 'Pick a <b>style</b> and a <b>height</b>.'], ['slide', 'Slide <b>Gust speed</b>, or tap a speed to see the load on a line post.'], ['look', 'Compare the air behind a solid fence and an open one.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
     take: 'Double the gust speed and the calculated push goes up four times. The post examples compare loads. They don’t tell you what gust your fence can take.' },
@@ -668,7 +668,7 @@ function gate(body) {
 const GFS_PARTS = [
   { k: 'steel', n: 'Driven steel in clay', d: 'We use 8 ft galvanized SS20 posts, 2⅜ in outside diameter. We drive them 4 ft and space them 8 ft apart.' },
   { k: 'box', n: 'Wood box over steel', d: 'We nail the rails to the face of the wood box around the steel post.' },
-  { k: 'plus', n: 'King Plus top rail', d: 'The extra rail runs flat across the tops of the boxes behind the pickets.' },
+  { k: 'plus', n: 'Extra top rail', d: 'The extra rail runs flat across the tops of the boxes behind the pickets.' },
   { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We use 3 in Paslode galvanized ring-shank nails on the rails.' },
   { k: 'pickets', n: 'Tight dog-ear pickets', d: 'Each board is a full ¾ in thick, 6 in wide and 6 ft long. We butt them together with the finished side out unless you ask otherwise.' },
   { k: 'grade', n: 'Following a slope', d: 'Where the slope gets too steep to follow cleanly, we rack the section to match the grade.' }
@@ -681,7 +681,7 @@ const PRE_PARTS = [
   { k: 'sag', n: 'Sag between posts', d: 'Watch the middle of the panel in this example. The drawing exaggerates the sag.' }
 ];
 const GFS_PARTS_V = [
-  { k: 'steel', n: 'Vinyl over steel in clay', d: 'We drive galvanized steel 4 ft and use Ridge X adapters inside the vinyl post.' },
+  { k: 'steel', n: 'Vinyl over steel in clay', d: 'We drive galvanized steel 4 ft and use adapters inside the vinyl post.' },
   { k: 'wall', n: 'Post wall', d: 'The privacy fence drawing calls for a 5 in square post with a 0.150 in wall.' },
   { k: 'uv', n: 'Vinyl finish', d: 'We leave this side white to compare the two sections. The animation doesn’t test the finish.' },
   { k: 'grade', n: 'Nominal 8 ft sections', d: 'We rack the section to follow the grade on a steep slope.' }
@@ -722,7 +722,7 @@ function build(body) {
     <div class="build-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the two yards in 3D…</div></div>
     <div class="vs-grid">
       <figure class="vs-card pre"><figcaption><span class="vs-tag bad" id="vsPreT">Prefab example</span><b id="vsPreB">Panel on 4×4 wood posts</b><small id="vsPreC"></small></figcaption><svg class="vs-svg" id="vsPre" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsPreS"></p></figure>
-      <figure class="vs-card gfs"><figcaption><span class="vs-tag good" id="vsGfsT">GFS King Plus</span><b id="vsGfsB">Driven steel, built board by board</b><small>Steel driven 4 ft, no concrete</small></figcaption><svg class="vs-svg" id="vsGfs" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsGfsS"></p></figure>
+      <figure class="vs-card gfs"><figcaption><span class="vs-tag good" id="vsGfsT">GFS wood</span><b id="vsGfsB">Driven steel, built board by board</b><small>Steel driven 4 ft, no concrete</small></figcaption><svg class="vs-svg" id="vsGfs" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsGfsS"></p></figure>
     </div>
     <div class="lab-ctl vs-ctl">
       <div class="vs-years"><button class="btn sm primary" id="vsPlay">Play demo</button>${slider('yr', 'Demo', 0, BUILD_YEARS, .05, 0)}</div>
@@ -817,7 +817,7 @@ function build(body) {
       // rails run across the face of the boxes, nailed with 3 in galvanized nails
       s += `<g class="part${hl('rails')}">${railOffs.map(o => `<line x1="${x0}" y1="${lineAt(x0, o)}" x2="${x1}" y2="${lineAt(x1, o)}" stroke="#a48a5c" stroke-width="10"/>${px.map(x => `<circle cx="${x - 6}" cy="${lineAt(x, o)}" r="1.8" fill="#d7dde3"/><circle cx="${x + 6}" cy="${lineAt(x, o)}" r="1.8" fill="#d7dde3"/>`).join('')}`).join('')}</g>`;
       // the flat 2x4 that lies across the tops of the boxes
-      s += `<g class="part plus${hl('plus')}"><line x1="${x0 - 14}" y1="${lineAt(x0, 6 * S - 30) - 12}" x2="${x1 + 14}" y2="${lineAt(x1, 6 * S - 30) - 12}" stroke="#d9823f" stroke-width="7"/><text x="190" y="${lineAt(190, 6 * S) - 18}" text-anchor="middle" class="svg-plus">King Plus top rail</text></g>`;
+      s += `<g class="part plus${hl('plus')}"><line x1="${x0 - 14}" y1="${lineAt(x0, 6 * S - 30) - 12}" x2="${x1 + 14}" y2="${lineAt(x1, 6 * S - 30) - 12}" stroke="#d9823f" stroke-width="7"/><text x="190" y="${lineAt(190, 6 * S) - 18}" text-anchor="middle" class="svg-plus">Extra top rail</text></g>`;
       gfs.innerHTML = s;
       $('#vsGfsS', body).textContent = y < .5 ? 'Straight on day one.' : fade > .5 ? 'Wood shown weathering to gray.' : 'Posts held straight for comparison.';
     }
@@ -846,7 +846,7 @@ function build(body) {
     $('#vsP', body).innerHTML = P1.map((p, i) => `<button class="vs-item bad" data-k="${p.k}"><i>${String.fromCharCode(65 + i)}</i><span><b>${esc(p.n)}</b><small>${esc(p.d)}</small></span></button>`).join('');
     $('#vsPL', body).textContent = v ? 'Concrete example (tap one)' : 'Prefab example (tap one)';
     $('#vsPreT', body).textContent = v ? 'Vinyl example' : 'Prefab example'; $('#vsPreB', body).textContent = v ? 'Vinyl post in concrete' : 'Panel on 4×4 wood posts';
-    $('#vsGfsT', body).textContent = v ? 'GFS vinyl' : 'GFS King Plus'; $('#vsGfsB', body).textContent = v ? 'Vinyl over driven steel' : 'Driven steel, built board by board';
+    $('#vsGfsT', body).textContent = v ? 'GFS vinyl' : 'GFS wood'; $('#vsGfsB', body).textContent = v ? 'Vinyl over driven steel' : 'Driven steel, built board by board';
     $('#vsSet', body).hidden = v; st.focus = null;
   }
   // Vinyl: example set in concrete vs vinyl over a driven steel post.
@@ -1073,9 +1073,9 @@ function dig(body) {
       <p class="lab-note">We show one pile for scale. Whenever we dig post holes, we rake the extra dirt out across the yard. No-dig leaves no dirt behind. We only grade the yard if you ask for it and pay for it separately.</p>
     </div>
     ${math(`<p><b>One line post.</b> In sand we dig a hole 10 in across and 36 in deep. Before the post goes in, that’s π × 5² × 36 ÷ 1,728 = <span class="mono" id="mH"></span> cu ft.</p>
-      <p>We use regular concrete mix from Sakrete or the Menards equivalent. A 60 lb bag of Sakrete makes about ${fmt(BAG_FT3, 2)} cu ft. We use two bags around a treated 4×4 line post (about ${fmt(concreteMix(1).mixFt3, 2)} cu ft).</p>
+      <p>We use regular 60 lb concrete mix. We don’t use fast-setting mix. Each bag makes about ${fmt(BAG_FT3, 2)} cu ft. We use two bags around a treated 4×4 line post (about ${fmt(concreteMix(1).mixFt3, 2)} cu ft).</p>
       <p>At a gate we dig 12 in across and 36 in deep for a treated 4×6. Three bags make about ${fmt(concreteMix(0, 1).mixFt3, 2)} cu ft. We tamp dirt over the concrete. Galvanized steel in concrete is an upgrade.</p>
-      <p><b>Bag count.</b> We count one post every 8 ft or less plus the other end post. This straight run uses the line post count throughout. Using the Sakrete yield, that’s about <span id="dgMix"></span> cu ft of concrete. Actual fill varies with the hole and the mix.</p>
+      <p><b>Bag count.</b> We count one post every 8 ft or less plus the other end post. This straight run uses the line post count throughout. That’s about <span id="dgMix"></span> cu ft of concrete. Actual fill varies with the hole and the mix.</p>
       <p><b>Dirt to rake out.</b> We figure the concrete comes about three quarters of the way up. We subtract the dirt tamped back around the post. For this estimate we allow 30% more volume once dug, 110 lb per cubic foot before digging and 6 cubic feet per wheelbarrow. Soil and loads vary.</p>
       <p class="src">In clay we drive an 8 ft galvanized steel post 4 ft deep. There’s no hole to backfill. The animation shows the steps, not how long the job takes.</p>`)}`;
   const A = $('.dig-a', body), B = $('.dig-b', body), pile = $('.dig-pile', body);
