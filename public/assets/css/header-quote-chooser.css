@@ -1,4 +1,4 @@
-/* Header and phone action bar: one main action (the 60-second price) and one call button. */
+/* Header and phone action bar: one main action (the fence estimate) and one call button. */
 .nav-cta-group>.header-measure-button{display:inline-flex!important;align-items:center;gap:6px;min-height:44px;background:var(--cedar,#a4552b);border:1px solid var(--cedar,#a4552b);color:#fff;font-weight:700;box-shadow:0 1px 2px #102b461a,0 6px 16px #225fbe33}
 .nav-cta-group>.header-measure-button:hover{background:var(--cedar-dk,#8a4522);border-color:var(--cedar-dk,#8a4522);color:#fff}
 .nav-cta-group>.nav-phone{min-height:44px}
