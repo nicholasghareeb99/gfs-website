@@ -27,6 +27,12 @@ fails, correct the exporter and build a fresh directory. The files in a failed
 batch have no manifest and must stay out of the showroom. Keep generated files
 outside Git.
 
+The gate check follows the links from each tap target to its moving parts.
+It compares the transforms at the start, midpoint and end. Each leaf must
+rotate 85 degrees as one rigid assembly, then return to its closed position.
+Run `python3 scripts/showroom/test-gate.py` to check the validator against
+synthetic gates, including a loose fitting and a missing tap target.
+
 For local testing, mount the output directory at `/showroom/stock/` and serve
 USDZ with MIME type `model/vnd.usdz+zip`. Bump `AR_STOCK_REVISION` in the
 Executive exporter when changing geometry, surfaces or animation. The client
