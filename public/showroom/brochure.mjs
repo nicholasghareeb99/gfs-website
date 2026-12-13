@@ -65,7 +65,7 @@ export async function init(a, el) {
   els.pager.onclick = e => { const p = e.target.closest('[data-p]')?.dataset.p;
     if (p === 'home') return goHome(); if (p === 'toc') return openToc(); if (p === 'full') return setFull(!full);
     if (p === 'view') { pref = spread ? 1 : 2; layout(); toast(spread ? 'Two pages' : 'One page', 1100); return; }
-    if (p === 'heart') { const n = spread ? (viewPages()[1] || viewPages()[0]) : cur; const on = visit.togglePage(n); toast(on ? `Page ${n} saved to your picks` : 'Removed from your pisit', 1400); paint(); } else if (p === 'all') openOverview(); else if (p) turn(+p); };
+    if (p === 'heart') { const n = spread ? (viewPages()[1] || viewPages()[0]) : cur; const on = visit.togglePage(n); toast(on ? `Page ${n} saved to your picks` : 'Removed from your picks', 1400); paint(); } else if (p === 'all') openOverview(); else if (p) turn(+p); };
   addEventListener('resize', () => { if (root.classList.contains('on')) { layout(); if (overviewOn) { sizeBooklet(); scrollToCard(+centerCard()?.dataset.n || cur, false); } } });
   addEventListener('keydown', e => {
     if (app.mode !== 'brochure' || e.target.matches('input')) return;

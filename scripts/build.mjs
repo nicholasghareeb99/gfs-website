@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { applyResponsiveMarkup } from './responsive-markup.mjs';
 import crypto from 'node:crypto';
 import {expandViewerRedirects} from './viewer-redirects.mjs';
 
@@ -62,7 +63,10 @@ function withCareersLinks(html) {
 
 for (const file of walk('dist')) {
   const source = fs.readFileSync(file, 'utf8');
-  const html = withCareersLinks(source);
+  const relative = path.relative('dist', file).split(path.sep).join('/');
+  const html = withCareersLinks(applyResponsiveMarkup(relative, source))
+    .replaceAll('>Get My 60-Second Price →</a>', '>Start a fence estimate →</a>')
+    .replaceAll('>Get 60-Sec Price →</a>', '>Start estimate →</a>');
   const next = html.replace(RUN, run => {
     const dir = '/' + path.relative('dist', path.dirname(file)).split(path.sep).filter(Boolean).join('/');
     const files = [...run.matchAll(new RegExp(LINK.source, 'g'))].map(m => path.posix.resolve(dir, m[1]));
