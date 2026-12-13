@@ -133,7 +133,10 @@ function current() {
 function tilt() {
   const mid = deck.scrollLeft + deck.clientWidth / 2;
   [...rail.children].forEach(t => {
-    const d = clamp((t.offsetLeft + t.offsetWidth / 2 - mid) / (t.offsetWidth + 22), -3, 3), ad = Math.abs(d);
+    // Layout rounds the card edges independently. At rest that can put
+    // the card a fraction of a pixel behind the rail and lose every tap.
+    const offset = t.offsetLeft + t.offsetWidth / 2 - mid;
+    const d = Math.abs(offset) <= 1 ? 0 : clamp(offset / (t.offsetWidth + 22), -3, 3), ad = Math.abs(d);
     t.style.transform = `translateZ(${-ad * 140}px) rotateY(${-d * 24}deg) scale(${1 - Math.min(.16, ad * .1)})`;
     t.style.opacity = String(1 - Math.min(.55, ad * .32));
     t.style.setProperty('--gx', `${-60 + d * 120}%`);
@@ -165,7 +168,8 @@ async function openDetail(s, tile) {
   const imgs = heroList(s), items = photoItems(s), fam = D.familyById[s.family];
   const el = document.createElement('div'); el.className = 'detail'; el.dataset.id = s.id; detailEl = el;
   el.innerHTML = `
-    <button class="iconbtn back" aria-label="Back to styles">${icons.back}</button>
+    <div class="detail-nav"><button class="iconbtn back" aria-label="Back to styles">${icons.back}</button></div>
+    <div class="detail-scroll">
     <div class="hero">${imgs.length ? `<div class="img" style="background-image:${imgs[0]}"></div>` : `<div class="img">${NOPHOTO}</div>`}</div>
     <div class="inner">
       <div><div class="eyebrow">${esc(fam.name.toUpperCase())}</div><h1>${esc(s.name)}</h1><p class="lead">${esc(s.line)}</p></div>
@@ -193,14 +197,14 @@ async function openDetail(s, tile) {
       ${items.length ? '' : `<div class="panel"><h3>Photos</h3><p style="margin:0;color:var(--dim)">No photos of this style yet. ${s.pages.length ? 'See it on brochure page ' + s.pages[0] + '.' : ''}</p></div>`}
       ${items.length ? `<div class="panel"><h3>Photos <span class="mono" style="font-size:12px;color:var(--mute)">${items.length}</span></h3><div class="gal">${items.slice(0, 48).map((it, i) => `<button data-photo="${i}" style="background-image:${cssUrl(it.photo.th)}" aria-label="${esc(it.photo.alt)}"></button>`).join('')}</div></div>` : ''}
       <p class="src">Specs from the GFS brochure and supplier drawings. Final layout, heights and materials are confirmed in your written quote.</p>
-    </div>`;
+    </div></div>`;
   document.body.append(el);
   const hero = $('.hero', el).getBoundingClientRect();
   if (tile && imgs.length && !reduced.matches) {
     $('.hero .img', el).style.opacity = '0';
     const from = tile.getBoundingClientRect();
     requestAnimationFrame(() => el.classList.add('on'));
-    const f = await fly({ from, to: { left: 0, top: 0, width: innerWidth, height: hero.height }, bg: imgs[0], size: 'cover', ms: 560, radius: [26, 0] });
+    const f = await fly({ from, to: { left: hero.left, top: hero.top, width: hero.width, height: hero.height }, bg: imgs[0], size: 'cover', ms: 560, radius: [26, 0] });
     $('.hero .img', el).style.opacity = ''; f.remove();
   } else requestAnimationFrame(() => el.classList.add('on'));
   el.onclick = e => {
@@ -218,7 +222,11 @@ async function openDetail(s, tile) {
     if (b.dataset.photo) openPhotos({ items, index: +b.dataset.photo, title: s.name, sub: `${items.length} photos`, fromRect: b.getBoundingClientRect() });
   };
   // parallax hero
-  el.addEventListener('scroll', () => { const y = el.scrollTop; $('.hero .img', el).style.transform = `translateY(${y * .4}px) scale(${1 + Math.min(.15, y / 2000)})`; }, { passive: true });
+  const scroller = $('.detail-scroll', el);
+  scroller.addEventListener('scroll', () => {
+    const y = scroller.scrollTop;
+    $('.hero .img', el).style.transform = `translateY(${y * .4}px) scale(${1 + Math.min(.15, y / 2000)})`;
+  }, { passive: true });
 }
 function closeDetail(instant = false) {
   if (!detailEl) return; const el = detailEl; detailEl = null;

@@ -272,6 +272,9 @@ h1,h2,h3{font-family:var(--disp);margin:0;letter-spacing:-.01em;text-wrap:balanc
 .specrow div{background:rgba(10,20,34,.82);padding:10px 12px}
 .specrow small{display:block;font:500 11px/1.2 var(--mono);color:var(--mute);letter-spacing:.03em}
 .specrow b{display:block;margin-top:4px;font:500 14px/1.2 var(--mono);color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tile .specrow{grid-template-columns:minmax(0,1fr) minmax(120px,1.4fr) minmax(0,1fr)}
+.tile .specrow div{padding-inline:7px}
+.tile .specrow div:nth-child(2) b{white-space:normal;text-wrap:balance}
 .tile .acts{display:flex;gap:8px}
 .tile .acts .btn{flex:1;height:44px;padding:0 10px}
 .swatches{display:flex;gap:6px;align-items:center}
@@ -281,13 +284,14 @@ h1,h2,h3{font-family:var(--disp);margin:0;letter-spacing:-.01em;text-wrap:balanc
 .deck-dots i.on{width:22px;background:var(--copper-lt)}
 
 /* ── Style detail ───────────────────────────────────────────── */
-.detail{position:fixed;inset:0;z-index:60;overflow-y:auto;overflow-x:hidden;background:var(--void);-webkit-overflow-scrolling:touch;touch-action:pan-y;opacity:0;transition:opacity .35s var(--ease)}
+.detail{position:fixed;inset:0;z-index:60;display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--void);opacity:0;transition:opacity .35s var(--ease)}
 .detail.on{opacity:1}
 .detail .hero{position:relative;height:min(62vh,560px);overflow:hidden}
 .detail .hero .img{position:absolute;inset:0;background:#13263c center/cover}
 .detail .hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,12,20,.5),transparent 25%,transparent 55%,var(--void))}
 .detail .close{position:fixed;z-index:3;top:calc(var(--sat) + 12px);right:14px}
-.detail .back{position:fixed;z-index:3;top:calc(var(--sat) + 12px);left:14px}
+.detail-nav{padding:calc(var(--sat) + 8px) 14px 8px max(14px,var(--sal));border-bottom:1px solid var(--line)}
+.detail-scroll{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scroll-padding-top:44px;touch-action:pan-y}
 .detail .inner{position:relative;margin-top:-120px;padding:0 max(18px,var(--sar)) calc(var(--sab) + 40px) max(18px,var(--sal));max-width:1100px;margin-inline:auto;display:grid;gap:22px;animation:fadeUp .6s .15s var(--ease) both;transform:translateY(16px);opacity:0}
 .detail h1{font-size:clamp(32px,6vw,52px);line-height:1.02}
 .detail .lead{font-size:18px;color:#c9d6e5;max-width:60ch;margin:6px 0 0}

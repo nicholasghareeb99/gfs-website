@@ -5,14 +5,14 @@
   'use strict';
 
   function init() {
-    // Keep conversion controls out of the way while customers use a form.
+    // Keep the phone bar clear of forms and the hero’s own quote and photo links.
     if ('IntersectionObserver' in window) {
-      const visibleForms = new Set();
-      const formObserver = new IntersectionObserver(entries => {
-        entries.forEach(entry => entry.isIntersecting ? visibleForms.add(entry.target) : visibleForms.delete(entry.target));
-        document.body.classList.toggle('mobile-form-visible', visibleForms.size > 0);
+      const visibleActions = new Set();
+      const actionObserver = new IntersectionObserver(entries => {
+        entries.forEach(entry => entry.isIntersecting ? visibleActions.add(entry.target) : visibleActions.delete(entry.target));
+        document.body.classList.toggle('mobile-form-visible', visibleActions.size > 0);
       });
-      document.querySelectorAll('main form').forEach(form => formObserver.observe(form));
+      document.querySelectorAll('main form, .sell-hero .sell-actions, .sell-hero .ad-entry-note').forEach(el => actionObserver.observe(el));
     }
     // ---- Mobile nav drawer -------------------------------------
     // Handled as a proper dialog: state is mirrored to aria-expanded,
