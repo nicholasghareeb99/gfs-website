@@ -678,7 +678,7 @@ const GFS_PARTS = [
   { k: 'steel', n: 'Driven steel in clay', d: 'We use 8 ft galvanized SS20 posts, 2⅜ in outside diameter. We drive them 4 ft and space them 8 ft apart.' },
   { k: 'box', n: 'Wood box over steel', d: 'We nail the rails to the face of the wood box around the steel post.' },
   { k: 'plus', n: 'Extra top rail', d: 'The extra rail runs flat across the tops of the boxes behind the pickets.' },
-  { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We use 3 in Paslode galvanized ring-shank nails on the rails.' },
+  { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We fasten the rails with 3 in galvanized ring-shank nails.' },
   { k: 'pickets', n: 'Tight dog-ear pickets', d: 'Each board is a full ¾ in thick, 6 in wide and 6 ft long. We butt them together with the finished side out unless you ask otherwise.' },
   { k: 'grade', n: 'Following a slope', d: 'Where the slope gets too steep to follow cleanly, we rack the section to match the grade.' }
 ];

@@ -17,15 +17,6 @@
 <link rel="preload" href="/assets/fonts/archivo-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/source-sans-3-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css?v=26">
-<script>
-  // Overlap the Lab menu and its math modules with the catalog on direct links.
-  if (/^#lab(?:-|$)/.test(location.hash)) {
-    const lab = document.createElement('link');
-    lab.rel = 'modulepreload';
-    lab.href = './lab.mjs';
-    document.head.append(lab);
-  }
-</script>
 </head>
 <body>
 <div class="atmos" aria-hidden="true"></div>
@@ -75,7 +66,18 @@
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<link rel="modulepreload" href="ui.mjs"><link rel="modulepreload" href="visit.mjs"><link rel="modulepreload" href="brochure.mjs"><link rel="modulepreload" href="photos.mjs">
+<link rel="modulepreload" href="ui.mjs"><link rel="modulepreload" href="visit.mjs">
+<script>
+  // Direct Lab links don't use the page turner or photo browser at startup.
+  if (!/^#lab(?:-|$)/.test(location.hash)) {
+    for (const href of ['brochure.mjs', 'photos.mjs']) {
+      const link = document.createElement('link');
+      link.rel = 'modulepreload';
+      link.href = href;
+      document.head.append(link);
+    }
+  }
+</script>
 <script type="module" src="app.js?v=13"></script>
 </body>
 </html>

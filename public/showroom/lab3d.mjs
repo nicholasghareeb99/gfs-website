@@ -832,6 +832,11 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
   const pins = [];
   const vec = new THREE.Vector3();
   function placePins() {
+    // Header height changes when the tag wraps or the expand button appears.
+    // Measure in view-local pixels, including the space above each control.
+    for (const v of V) if (v.reserveHeader && !v.off) {
+      v.headerBottom = Math.max(0, ...Array.from(v.tag.children, el => el.offsetTop + el.offsetHeight));
+    }
     for (const p of pins) {
       const v = V.find(x => x.id === p.view) || V[0];
       if (!p.on || v.off) { p.el.style.opacity = 0; continue; }
@@ -843,7 +848,8 @@ export function createStage(host, { views = [{ id: 'main' }], soilDepth = 14, wi
       vec.copy(p.at).project(v.cam);
       const x = v.rect.x + (vec.x * .5 + .5) * v.rect.w, y = v.rect.y + (-vec.y * .5 + .5) * v.rect.h;
       const inside = vec.z < 1 && x > v.rect.x + 4 && x < v.rect.x + v.rect.w - 4 && y > v.rect.y + 4 && y < v.rect.y + v.rect.h - 4;
-      p.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`;
+      const pinY = v.reserveHeader ? Math.max(y, v.rect.y + v.headerBottom + 6 - span.offsetTop) : y;
+      p.el.style.transform = `translate(${x.toFixed(1)}px,${pinY.toFixed(1)}px)`;
       p.el.style.opacity = inside ? 1 : 0;
       // keep the whole label inside its view; the pointer still points at the spot
       const sp = p.el.firstElementChild, half = sp.offsetWidth / 2, lo = v.rect.x + 6 + half, hi = v.rect.x + v.rect.w - 6 - half;
