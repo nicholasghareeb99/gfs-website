@@ -8,7 +8,13 @@ import tempfile
 from zipfile import ZipFile
 
 import numpy as np
-from pxr import Sdf, Usd, UsdGeom
+from pxr import Sdf, Usd, UsdGeom, UsdValidation
+
+
+# A scene can render in a permissive viewer even with invalid shader inputs.
+# Check the packaged scene, including the referenced geometry and PNG layers.
+_registry = UsdValidation.ValidationRegistry()
+_validators = UsdValidation.ValidationContext(_registry.GetOrLoadAllValidators())
 
 
 def write_package(source, output):
@@ -52,9 +58,15 @@ def verify(output, meta):
         if meta['gate'] == 'tap' and (b'TapGesture' not in root or b'.timeSamples' not in root):
             raise ValueError('Missing gate interaction')
     stage = Usd.Stage.Open(str(output.resolve()))
-    if (stage.GetCompositionErrors() or UsdGeom.GetStageMetersPerUnit(stage) != 1
+    if (not stage or not stage.GetDefaultPrim() or stage.GetCompositionErrors()
+            or UsdGeom.GetStageMetersPerUnit(stage) != 1
             or UsdGeom.GetStageUpAxis(stage) != 'Y'):
         raise ValueError('USD scene or scale error')
+    failures = [issue for issue in _validators.Validate(stage)
+                if issue.GetType() == UsdValidation.ValidationErrorType.Error]
+    if failures:
+        raise ValueError(f'{output.name} failed {len(failures)} USD checks. '
+                         f'First error: {failures[0].GetMessage()}')
     # Measure actual transformed vertices. A declared bounding box alone cannot
     # catch the wrong file being referenced by a post or a fastener.
     meshes = []

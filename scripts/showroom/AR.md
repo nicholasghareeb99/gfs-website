@@ -7,7 +7,8 @@ under `/x3d/`, `/gfs/` and `/showroom/`. Only use a synthetic catalog.
 The builder never opens a customer visit or reads a remote catalog.
 
 The first command needs the Playwright browser from the website test tools.
-The second uses Python with OpenUSD (`usd-core`) and NumPy on the build machine.
+The second uses Python with NumPy and OpenUSD with UsdValidation on the build machine.
+The validation run used `usd-core` 26.11.
 Both output directories must be new.
 
 ```sh
@@ -20,7 +21,11 @@ of public model names as the last argument of the first command to use an
 extended catalog. It generates a 24 ft walk gate for each height, plus chain
 link corners and 40 ft runs, and drive gates for chain link and split rail.
 The validator checks the USD geometry, ground contact, animation, alignment
-and dimensions before writing the manifest. Keep generated files outside Git.
+and dimensions before writing the manifest. It also checks each packaged model
+with OpenUSD, including UV input types and normal map decoding. If a model
+fails, correct the exporter and build a fresh directory. The files in a failed
+batch have no manifest and must stay out of the showroom. Keep generated files
+outside Git.
 
 For local testing, mount the output directory at `/showroom/stock/` and serve
 USDZ with MIME type `model/vnd.usdz+zip`. Bump `AR_STOCK_REVISION` in the
