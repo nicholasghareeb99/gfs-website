@@ -117,7 +117,7 @@
       }
     };
     const observer = new MutationObserver(wake);
-    observer.observe(hint, { childList: true, characterData: true, subtree: true });
+    observer.observe(hint, { childList: true, characterData: true, subtree: true, attributeFilter: ['style'] });
     observer.observe(tools, { attributes: true, attributeFilter: ['class'] });
     wake();
   }

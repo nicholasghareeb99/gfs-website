@@ -128,4 +128,11 @@ test('fullscreen map instructions fit, fade and return on a mode change', async 
   await expect(hint).toHaveCSS('opacity', '0', {timeout: 12000});
   await page.locator('#bp-draw-toolbar [data-mode=fence]').click();
   await expect(hint).toHaveCSS('opacity', '1');
+  await expect(hint).toHaveCSS('opacity', '0', {timeout: 12000});
+  await page.locator('#bp-draw-toolbar summary').filter({hasText: 'More'}).click();
+  const snap = page.locator('#bp-draw-toolbar [data-mode=snap]');
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint.locator('#bp-snap-on')).toBeVisible();
+  await expect(hint).toHaveCSS('opacity', '1');
 });

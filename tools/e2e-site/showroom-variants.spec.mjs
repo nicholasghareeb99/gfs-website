@@ -339,3 +339,29 @@ test('the current model adopts a delayed catalog profile and retains the same to
     release();
   }
 });
+
+test('Quick Look quote keeps the switched finish through the detailed form link', async ({page, context}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gfs-ar-coach', '1');
+    const supports = DOMTokenList.prototype.supports;
+    DOMTokenList.prototype.supports = function(token) {
+      return token === 'ar' || supports.call(this, token);
+    };
+    // Stop the native handoff and send Apple's quote message from the real AR link.
+    document.addEventListener('click', event => {
+      if (event.target.matches('a[rel="ar"]')) event.preventDefault();
+    }, true);
+  });
+  await openModel(page, context, 'Galv Chain Link 4ft', 'chain-galv');
+  await page.locator('#arVariants').getByRole('button', {name: 'Black', exact: true}).click();
+  await expect(page.locator('#arStatus')).toHaveText(/^AR ready/);
+  await page.locator('#arGo').click();
+  await page.locator('a[rel="ar"]').evaluate(link => {
+    link.dispatchEvent(new MessageEvent('message', {data: '_apple_ar_quicklook_button_tapped'}));
+  });
+  await page.waitForURL('**/quote/?*');
+  const expected = 'Black Vinyl-Coated Chain Link';
+  expect.soft(new URL(page.url()).searchParams.get('studio-style')).toBe(expected);
+  const detail = page.locator('a.quote-router-card[href*="/quote/form/"]');
+  await expect.poll(() => detail.evaluate(link => new URL(link.href).searchParams.get('studio-style'))).toBe(expected);
+});

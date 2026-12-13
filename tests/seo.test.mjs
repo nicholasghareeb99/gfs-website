@@ -58,6 +58,7 @@ test('sitemap lists the three comparison guides; llms.txt states the financing t
 });
 
 test('style page intros state real build specs, and never products we do not sell', () => {
+  assert.match(read("llms.txt"), /wood compression brace or a welded steel frame/);
   const must = {
     wood: [/8-ft galvanized steel posts 4 ft into the ground/, /compression brace or a welded steel frame/],
     cedar: [/Western Red Cedar/, /Northern White Cedar/, /compression brace or a welded steel frame/],
