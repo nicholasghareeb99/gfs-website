@@ -16,8 +16,7 @@
 // add to it, sometimes a lot (North Dakota Geological Survey, "Frost Heave", 2011). The same source
 // notes that a lifted post, unlike a lifted road, mostly stays lifted, and it adds up over winters.
 // So the lift here is half an inch per frozen foot, a third of it left behind each spring. It is a
-// picture of how the thing works, not a measurement of any one yard, and it is drawn 4 times bigger
-// to be seen.
+// picture of how the thing works, not a measurement of any one yard, and the close-up changes only the camera.
 export const PLACES = [
   { id: 'oh', name: 'Toledo · Lucas County', frost: 36, src: 'City of Toledo and Lucas County design frost depth' },
   { id: 'mi', name: 'Michigan', frost: 42, src: 'Michigan footings 42 in below grade (Mich. Admin. Code R 408.30522)' }
@@ -27,11 +26,11 @@ export const MONTHS = ['Nov', 'Dec', 'Jan', 'Feb', 'Mar', 'Apr'];
 export const FROZEN = [[0, 0], [0, .35], [0, .75], [0, 1], [.45, .8], [0, 0]];
 export const SNOW = [0, .45, .9, .85, .25, 0];
 export const POSTS = [
-  { id: 'shallow', name: 'Typical', sub: '24 in of concrete', depthIn: 24, holeIn: 10, flareIn: 13, flareDepthIn: 8, postBotIn: 22 },
-  { id: 'frost', name: 'To the frost line', sub: '36 in of concrete', depthIn: 36, holeIn: 10, postBotIn: 32 },
+  { id: 'shallow', name: 'Shallow', sub: '24 in of concrete', depthIn: 24, holeIn: 10, flareIn: 13, flareDepthIn: 8, postBotIn: 22 },
+  { id: 'frost', name: 'Deeper', sub: '36 in of concrete', depthIn: 36, holeIn: 10, postBotIn: 32 },
   { id: 'steel', name: 'GFS driven steel', sub: '48 in, no concrete', depthIn: 48, pipe: true }
 ];
-export const LIFT_PER_FT = .5, KEEP = .35, DRAWN = 4, ANCHOR_IN = 4;
+export const LIFT_PER_FT = .5, KEEP = .35, ANCHOR_IN = 4;
 export const WINTERS = [{ id: 'typical', name: 'Typical winter', reach: .5 }, { id: 'hard', name: 'Hard winter', reach: 1 }];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;

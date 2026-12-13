@@ -952,8 +952,8 @@ body.has-back .top .brand{display:none}
 .dig-h span{font:700 11px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .dig-h .bad{color:#ffb3b3}.dig-h .good{color:#9ff0c9}
 /* Reserve the longest comparison so a moving slider never shifts the table. */
-#dgDirt{font-size:17px;min-block-size:5lh;overflow-wrap:anywhere}
-#dgConc{min-block-size:2lh}
+#dgDirt{font-size:16px;overflow-wrap:anywhere}
+.lab .dig-t>div{align-items:start}
 #dgLen{display:inline-block;inline-size:7ch}
 .dig-pile{display:block;width:100%;height:auto;border-radius:16px}
 .dig-barrows{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
@@ -1181,15 +1181,12 @@ body:has(#v-lab.on) .backpill .x::after{content:'';position:absolute;inset:-9px}
 .lab .l3d-tag{left:5px;top:5px;letter-spacing:0;line-height:1.1;white-space:normal;padding:5px}
 .lab .l3d.fit .l3d-tag{max-width:calc(100% - 56px)}
 .lab .l3d-pin>span{white-space:normal;text-align:center}
-/* Keep the three post labels clear of one another in a shallow cutaway.
-   Offset the boxes, leaving their arrows on the projected posts. */
-.lab .frost-3d{container-type:size}
-@container (max-height:500px){
-  .frost-3d .l3d-pin.two>span{padding:2px 5px;gap:1px;bottom:-5px;left:var(--shift,-18px)}
-  .frost-3d .l3d-pin.good>span{--shift:18px;bottom:-16px}
-  .frost-3d .l3d-pin.two>span::after{left:calc(50% - var(--shift,-18px))}
-  .frost-3d .l3d-pin.two.up>span{--shift:0px;--up:30px;bottom:calc(6px + var(--up))}
-}
+.lab .wind-advice{margin:0;padding:8px 10px;background:#122942;border-left:3px solid var(--copper-lt);font-size:15px;line-height:1.3}
+.lab .frost-3d .l3d-pin.two>span{padding:3px 6px;gap:0;line-height:1.05}
+.lab .frost-3d .l3d-status{width:fit-content;margin:auto;text-align:center;background:#0b1a2e}
+.lab .frost-3d .l3d-tag,.frost-rise{font:600 13px/1.2 var(--font);text-transform:none;letter-spacing:0;background:#0b1a2e;color:white}
+.lab .frost-3d .l3d-tag{max-width:62%}
+.frost-rise{position:absolute;top:5px;right:5px;padding:5px 8px;border-radius:7px;color:#ffbd79;font-variant-numeric:tabular-nums}
 .lab .grade-3d .l3d.fit .l3d-tag{max-width:30%;background:rgba(6,12,20,.68)}
 .lab .grade-3d .l3d.fit .l3d-view+.l3d-view .l3d-tag{top:auto;bottom:5px;max-width:calc(100% - 10px)}
 .lab .l3d-status{left:5px;right:5px;bottom:5px;padding:5px;line-height:1.2}

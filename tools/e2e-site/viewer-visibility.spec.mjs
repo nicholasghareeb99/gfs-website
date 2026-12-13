@@ -66,6 +66,15 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
     await expect(canvas).toBeAttached({timeout:65_000});
     await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
     await expectVisibleCanvas(canvas, {timeout:45_000});
+    const body = page.locator('#v-lab .lab-body');
+    expect(await body.evaluate((el, tool) => el['__' + tool].check(), tool)).toEqual([]);
+    if (tool === 'grade') {
+      const label = body.locator('.l3d-view').last().locator('.l3d-tag');
+      await expect(label).toBeVisible();
+      await expect(label).toContainText(await body.locator('#glGap').innerText());
+      await press(body.locator('[data-pre="dip"]'));
+      await expect(label).toContainText(await body.locator('#glGap').innerText());
+    }
     const comparison = page.locator('#v-lab .l3d-view').first();
     if (tool === 'vinyl') await expect(comparison.locator('.l3d-tag')).toHaveText('Vinyl example');
     if (tool === 'build') {

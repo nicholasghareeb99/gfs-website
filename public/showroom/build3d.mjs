@@ -10,7 +10,7 @@
 //  Vinyl: the same panel model both ways (the app's Kingston), set in concrete vs sleeved over driven
 //    steel, with the GFS post cut away to show the steel inside.
 // Movement here is a typical case at true size; the numbers are in build-plan.mjs.
-import { THREE, IN, createStage, fence, reveal, settleRails, settleCaps, squarePost, pipe, concreteCut, footingTop, collar, facePatch, clamp, solids, overlaps } from './lab3d.mjs';
+import { THREE, IN, createStage, postPipe, fence, reveal, settleRails, settleCaps, squarePost, pipe, concreteCut, footingTop, collar, facePatch, clamp, solids, overlaps } from './lab3d.mjs';
 import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { PANEL, SETS, VINYL_SET, SLOPE_IN, WET, LOOSE, heave, sag, decay, lean, fallen, snapped, weather, yellow, season } from './build-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
@@ -46,7 +46,7 @@ export function createBuildScene(host, { specs } = {}) {
     libs.push(gfsB.lib); g.add(gfsB.group);
     if (slope) { settleRails(gfsB); if (vinyl) settleCaps(gfsB); }
     const gParts = gfsB.parts;
-    const gPipes = gParts.filter(p => p.kind === 'post' && p.geo === 'CylinderGeometry'); reveal(gPipes, () => 0);
+    const gPipes = gParts.filter(postPipe); reveal(gPipes, () => 0);
     const gPosts = vinyl ? gParts.filter(p => p.kind === 'post') : [];
     const pipeAt = (vinyl ? gPosts : gPipes).map(p => ({ x: p.cx, z: (p.box.min.z + p.box.max.z) / 2 })).sort((a, b) => a.x - b.x);
     // steel driven 4 ft under every GFS post. Under the wood box it is an 8 ft pipe standing 4 ft up inside

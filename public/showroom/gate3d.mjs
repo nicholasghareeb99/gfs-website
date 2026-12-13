@@ -85,7 +85,8 @@ export function createGateScene(host, { specs } = {}) {
     const appPosts = F.parts.filter(p => p.part?.kind === 'gatepost' || p.kind === 'gatepost' || p.kind === 'post');
     const woodMat = appPosts.find(p => p.geo === 'BoxGeometry')?.mesh.material || F.parts[0]?.mesh.material;
     const faceRef = appPosts.find(p => p.geo === 'ExtrudeGeometry');
-    reveal(appPosts, () => 0);
+    // The box head belongs to the shared post replaced by this cutaway too.
+    reveal([...appPosts, ...F.parts.filter(p => p.part?.role === 'king-plus-box-head')], () => 0);
     F.group.updateMatrixWorld(true);
     // the gate as the app built it: root (at the hinge post) → pivot (the hinge pin) → leaf
     let root = null; F.group.traverse(o => { if (o.userData.gateLeafDirection != null && !root) root = o; });

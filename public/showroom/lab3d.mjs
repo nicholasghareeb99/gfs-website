@@ -14,7 +14,11 @@ import { modelOverrides } from '/gfs/website-model.mjs';
 import { resolveModelProfile } from '/gfs/model-profiles.mjs';
 import * as surfaces from '/x3d/gfs/real-surfaces.mjs';
 
-export { THREE };
+import { MIX } from './ui.mjs';
+export { THREE, MIX };
+// The current viewer turns a hollow pipe on a lathe. Older offline viewers
+// used a cylinder. The role identifies the pipe independently of the mesh.
+export const postPipe = p => p.kind === 'post' && (p.part?.role === 'king-plus-pipe' || p.geo === 'CylinderGeometry');
 export const IN = 1 / 12;
 // The engine reads a style the way the app and the website 3D viewer do: the name, then the settings
 // saved for that style (live from the app when the Showroom has them, otherwise the website's copy).
@@ -200,7 +204,6 @@ function canvasTexture(w, h, draw, srgb = true) {
 // Regular mix, Sakrete or equivalent. Published yield is approximate. Crew
 // counts are per post, independent of the illustrative cutaway fill height.
 // https://www.sakrete.com/wp-content/uploads/2024/01/Sakrete-High-Strength-Concrete-Mix-TDS.pdf
-export const MIX = Object.freeze({ lb: 60, ft3: .45, line: 2, gate: 3 });
 function bagTexture() {
   return canvasTexture(512, 384, (g, w, h) => {
     g.fillStyle = '#c9b48f'; g.fillRect(0, 0, w, h);
@@ -965,6 +968,13 @@ export function fence(name, x0, x1, { h = 6, z = 0, noDig, specs, grade, level =
   const parts = [];
   trueToLumber(group);
   easeLumber(group);
+  // An eased or fallback board can have a fresh geometry without the
+  // viewer’s per-board grain coordinates. Preserve existing viewer seeds.
+  if (spec.wood) {
+    let missing = false;
+    group.traverse(o => { if ((o.material?.userData?.gfsWood || o.material?.userData?.gfsFamily === 'grain') && !o.geometry?.attributes.gfsWoodSeed) missing = true; });
+    if (missing) optionalViewer(surfaces.prepareWoodMeshes, group, THREE);
+  }
   group.updateMatrixWorld(true);
   const m = new THREE.Matrix4();
   group.traverse(o => {
@@ -1304,6 +1314,8 @@ export function auger(diaIn = 10) {
   const HX = 1.12, HZ = .34, HY = .4, bar = (len, mat, r = .032) => cyl(r, len, mat, 12), frame = [];
   for (const z of [-HZ, HZ]) { const b = at(bar(HX * 2, dark), 0, HY, z); b.rotation.z = Math.PI / 2; frame.push(b); for (const x of [-HX, HX]) { const gr = at(bar(.42, rubber, .045), x - Math.sign(x) * .25, HY, z); gr.rotation.z = Math.PI / 2; frame.push(gr); } }
   for (const x of [-HX, HX, -.3, .3]) { const b = at(bar(HZ * 2, dark), x, HY, 0); b.rotation.x = Math.PI / 2; frame.push(b); }
+  for (const part of frame) part.userData.handle = true;
+  for (const radius of [.06, .115]) frame.push(at(new THREE.Mesh(new THREE.TorusGeometry(radius,.012,6,24),worn),0,.7,.28));
   g.add(spin, coupler, gearbox, engine, tank, cap, recoil, muffler, ...frame); g.traverse(o => { if (o.isMesh) o.castShadow = true; });
   g.userData.spin = spin; g.userData.L = L; return g;
 }
@@ -1313,9 +1325,12 @@ export function driver() {
   const g = new THREE.Group(), dark = mats().toolDark, paint = mats().tool, worn = mats().toolWorn, rubber = mats().rubber;
   const cyl = (r0, r1, h, mat, seg = 24) => new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), mat), at = (m, x, y, z) => { m.position.set(x, y, z); return m; };
   const body = at(cyl(.19, .19, 1.7, paint), 0, .85, 0), collar = at(cyl(.2, .2, .1, dark), 0, .05, 0), band = at(cyl(.195, .195, .06, dark), 0, 1.2, 0);
-  const top = at(cyl(.13, .19, .22, dark), 0, 1.81, 0), engine = at(new THREE.Mesh(new THREE.BoxGeometry(.3, .26, .28), dark), 0, 2.03, 0), tank = at(cyl(.1, .1, .26, paint, 18), 0, 2.2, 0); tank.rotation.z = Math.PI / 2;
+  const top = at(cyl(.13, .19, .22, dark), 0, 1.81, 0), engine = at(new THREE.Mesh(new THREE.CylinderGeometry(.145, .16, .26, 20), dark), 0, 2.03, 0), tank = at(cyl(.1, .1, .26, paint, 18), 0, 2.2, 0); tank.rotation.z = Math.PI / 2;
   const pull = at(cyl(.09, .09, .05, worn, 18), 0, 2.03, .16); pull.rotation.x = Math.PI / 2;
   const parts = [body, collar, band, top, engine, tank, pull];
+  // Ribbed cooling fins, rounded recoil housing and fuel cap.
+  for (let j = 0; j < 4; j++) parts.push(at(cyl(.174,.174,.018,worn), 0, 1.94 + j * .047, 0));
+  parts.push(at(cyl(.035,.035,.05,dark), .055, 2.31, 0));
   for (const sx of [-1, 1]) {       // a D handle each side, with a rubber grip
     const d = at(new THREE.Mesh(new THREE.TorusGeometry(.2, .028, 8, 22, Math.PI), dark), sx * .19, .95, 0); d.rotation.z = -sx * Math.PI / 2;
     const grip = at(cyl(.04, .04, .22, rubber, 12), sx * .39, .95, 0); parts.push(d, grip);
@@ -1340,6 +1355,21 @@ export function ticks(x, depthFt) {
 // are fine; two boxes that sink into each other by more than `tolIn` inches (the least they would
 // have to move apart; 1/16 in, a carpenter's tolerance) are reported. Pass pairs that are meant to meet (a nail in a board, a vinyl
 // rail into its post) in `allow(a, b)`.
+// The viewer's extruded U-channel wraps the last vinyl board. Test its
+// three actual walls, not the air between them. Take the inner corners from
+// the shared profile so a changed wall thickness still changes this check.
+function channelWalls(geometry) {
+  const pos = geometry.attributes.position;
+  const coords = axis => [...new Set(Array.from({length:pos.count}, (_,i) =>
+    +pos.getComponent(i,axis).toFixed(6)))].sort((a,b) => a-b);
+  const x = coords(0), z = coords(2);
+  if (x.length !== 3 || z.length !== 4) return [geometry.boundingBox];
+  const {min,max} = geometry.boundingBox;
+  const wall = (left, right, rear, front) => new THREE.Box3(
+    new THREE.Vector3(left,min.y,rear), new THREE.Vector3(right,max.y,front));
+  return [wall(x[0],x[1],z[0],z[3]), wall(x[1],x[2],z[0],z[1]), wall(x[1],x[2],z[2],z[3])];
+}
+
 export function solids(root) {
   const out = [], m = new THREE.Matrix4(), b = new THREE.Box3(), c = new THREE.Vector3();
   root.updateMatrixWorld(true);
@@ -1348,8 +1378,10 @@ export function solids(root) {
     for (let p = o.parent; p; p = p.parent) if (!p.visible) return;
     if (!o.geometry.attributes.position?.count) return;
     if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
-    const gb = o.geometry.boundingBox, n = o.isInstancedMesh ? o.count : 1;
-    for (let i = 0; i < n; i++) {
+    const boxes = o.userData.parts?.[0]?.role === 'u-channel'
+      ? channelWalls(o.geometry) : [o.geometry.boundingBox];
+    const n = o.isInstancedMesh ? o.count : 1;
+    for (const gb of boxes) for (let i = 0; i < n; i++) {
       if (o.isInstancedMesh) { o.getMatrixAt(i, m); if (Math.abs(m.determinant()) < 1e-12) continue; m.premultiply(o.matrixWorld); } else m.copy(o.matrixWorld);
       b.copy(gb).applyMatrix4(m);
       const e = m.elements, cols = [0, 4, 8].map(k => new THREE.Vector3(e[k], e[k + 1], e[k + 2])), len = cols.map(v => v.length());

@@ -7,7 +7,7 @@
 // when asked for); vinyl is the Kingston (its bottom rail 2 in off the ground). Every post is GFS's
 // steel, 8 ft long and driven 4 ft: raising a post slides its box (or vinyl post) up the pipe, so the
 // steel shows underneath; lowering it never sets it more than 2 in into the ground.
-import { THREE, IN, createStage, fence, reveal, pipe, solids, overlaps, mats, settleRails, settleCaps, trimRailJoints, settleOn } from './lab3d.mjs';
+import { THREE, IN, createStage, postPipe, fence, reveal, pipe, solids, overlaps, mats, settleRails, settleCaps, trimRailJoints, settleOn } from './lab3d.mjs';
 import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
 import { STYLE_ND } from './dig-plan.mjs';
 
@@ -39,11 +39,10 @@ export function createGradeScene(host, { specs, L, SEC, N }) {
     const pts = Array.from({ length: N + 1 }, (_, i) => [W(i * SEC), S.base(i)]);
     const F = fence(wood ? STYLE_ND : VINYL, 0, 0, { noDig: wood ? true : undefined, specs, pts, z: RUN_Z[S.style], extra: wood && S.kick ? { kickIn: KICK_IN } : {} });
     // where the fence bends at a post: rails rest on the box tops, their ends are trimmed to meet, pickets sit on the kickboard, vinyl posts clear their rails
-    reveal(F.parts.filter(p => p.geo === 'CylinderGeometry' && p.kind === 'post'), () => 0);
     settleRails(F); trimRailJoints(F); if (wood && S.kick) settleOn(F, 'picket', 'kick'); if (!wood) settleCaps(F);
     const g = new THREE.Group(); g.add(F.group); R.add(g);
     // the app's pipes are swapped for 8 ft pipes driven 4 ft into the ground under each post
-    reveal(F.parts.filter(p => p.geo === 'CylinderGeometry' && p.kind === 'post'), () => 0);
+    reveal(F.parts.filter(postPipe), () => 0);
     const pipes = [];
     for (let i = 0; i <= N; i++) {
       const x = i * SEC, gr = S.groundAt(x);

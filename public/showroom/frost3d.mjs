@@ -1,16 +1,19 @@
 // Frost & posts in 3D: three posts in one yard, cut open, through a winter. The frost works down
 // from the top, wet clay grows ice seams, and the frozen soil grips whatever is in it. Arrows on
 // the cut show where frozen soil grips each post (up) and where unfrozen soil holds it (down).
-// Movement is drawn DRAWN times bigger than life; the numbers are in frost-plan.mjs.
-import { THREE, IN, createStage, fence, reveal, squarePost, pipe, concreteCut, footingTop, collar, facePatch, arrows, dashLine, ticks, clamp, solids, overlaps } from './lab3d.mjs';
+// Both cameras see the same true-scale movement from frost-plan.mjs.
+import { THREE, IN, createStage, postPipe, fence, reveal, squarePost, pipe, concreteCut, footingTop, collar, facePatch, arrows, dashLine, ticks, clamp, solids, overlaps } from './lab3d.mjs';
 import { surfaceMaterial } from '/x3d/gfs/real-surfaces.mjs';
-import { POSTS, MONTHS, SNOW, DRAWN, frozenAt, lift } from './frost-plan.mjs';
+import { POSTS, MONTHS, SNOW, frozenAt, lift } from './frost-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
 const XS = [-4.5, 0, 4.5], FRAME = { cx: 0, cy: 1.45, w: 13.8, h: 12 };
 
 export function createFrostScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'main' }], winter: true });
+  const st = createStage(host, { views: [
+    { id: 'main', aspect: .55, minH: 218, maxH: 355 },
+    { id: 'detail', label: '24 in footing · ground level', aspect: .31, minH: 140, maxH: 196 }
+  ], winter: true, stackAlways: true, home: { pitch: .045 } });
   const R = st.root, unit = (o, what, id) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; c.userData.unit = id; } }); return o; };
   const conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2), slump = surfaceMaterial(THREE, 'soil', 0x5a4636);
   const gapMat = new THREE.MeshBasicMaterial({ color: 0x120c07 });
@@ -18,7 +21,7 @@ export function createFrostScene(host, { specs } = {}) {
   const dugF = fence(STYLE, -40, -32, { noDig: false, specs }), ndF = fence(STYLE_ND, XS[2], XS[2] + 8, { noDig: true, z: -2.5 * IN, specs });
   const wood = dugF.parts.find(p => p.kind === 'post').mesh.material;
   R.add(ndF.group);
-  const boxParts = ndF.parts.filter(p => p.kind === 'post' && p.geo !== 'CylinderGeometry' && Math.abs(p.cx - XS[2]) < .5);
+  const boxParts = ndF.parts.filter(p => p.kind === 'post' && !postPipe(p) && Math.abs(p.cx - XS[2]) < .5);
   reveal(ndF.parts, p => boxParts.includes(p) ? 1 : 0);   // just the first post's box: no rails, pickets or second post
   const boxTop = Math.max(...boxParts.map(p => p.box.max.y));
 
@@ -49,11 +52,27 @@ export function createFrostScene(host, { specs } = {}) {
 
   // ── labels ──
   const V3 = (x, y, z = 0) => new THREE.Vector3(x, y, z);
-  posts.forEach((o, k) => st.pin('main', V3(o.x, o.top + .45), `<b>${o.P.name}</b><small>${o.P.sub}</small>`, o.P.pipe ? 'good two' : 'two', { up: k === 1 ? 54 : 0 }));   // the middle one sits a label's height higher so the three never overlap
-  const frostL = st.pin('main', V3(-2.25, -3 - .45), '', 'frost'), frozenL = st.pin('main', V3(-2.25, 0), '', 'frost ice');
-  for (let f = 1; f <= 4; f++) st.pin('main', V3(-6.35, -f + .02), f + ' ft', 'tick');
-  const status = document.createElement('p'); status.className = 'l3d-status'; st.views[0].tag.append(status); st.views[0].inset.bottom = 54; st.views[0].inset.top = 64;
+  // Only the overview needs the force arrows. Keep the ground marks clear.
+  for (const a of [up,down]) a.traverse(o => o.layers.set(1));
+  st.views[0].cam.layers.enable(1);
+  posts.forEach(o => st.pin('main', V3(o.x, o.top + .2), `<b>${o.P.depthIn} in</b><small>${o.P.pipe ? 'Steel' : 'Dug'}</small>`, o.P.pipe ? 'good two' : 'two'));
+  const frostL = st.pin('main', V3(0, 0), '', 'frost');
+  const status = document.createElement('p'); status.className = 'l3d-status';
+  const [yard, detail] = st.views;
+  yard.tag.append(status); yard.inset.bottom = 34; yard.inset.top = 42;
   st.frameView('main', FRAME);
+  // The zero mark stays at the original grade. The other mark rides the top
+  // of the concrete. Both lie on the front cut face beside the post.
+  const x = XS[0] + 4 * IN;
+  const mark = (color, width, height) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(width * IN, height * IN), new THREE.MeshBasicMaterial({color}));
+    m.position.set(x, 0, .02); R.add(m);
+    return m;
+  };
+  mark(0xffa64d, 6, .10);
+  const rim = mark(0xffffff, 4, .10);
+  const measure = document.createElement('b');
+  measure.className = 'frost-rise'; detail.tag.append(measure); detail.inset.top = 34;
 
   let S = {}, soilNow = null;
   function set({ m = 3, winter = 1, frost = 36, soil = 'clay', reach = .5 } = {}) {
@@ -62,12 +81,11 @@ export function createFrostScene(host, { specs } = {}) {
     st.ground.frost(fz.depth * IN, soil === 'clay' ? 1 : 0, fz.thawed * IN);
     const mi = clamp(Math.floor(m), 0, 5), t = m - mi; st.ground.snow(SNOW[mi] + (SNOW[Math.min(5, mi + 1)] - SNOW[mi]) * t);
     if (soil !== soilNow) { st.ground.subsoil(soil === 'clay' ? 0x7b6650 : 0xa48d66); soilNow = soil; }
-    line.position.y = -frost * IN; frostL.move(V3(6.4, -frost * IN - .42)); frostL.set(`Frost line · ${frost} in`);
+    line.position.y = -frost * IN; frostL.move(V3(0, -frost * IN)); frostL.set(`Frost line · ${frost} in`);
     const frozenNow = fz.depth - fz.thawed > 1;
-    frozenL.move(V3(6.4, -fz.depth * IN - .02)); frozenL.set(`Frozen to ${Math.round(fz.depth)} in`); frozenL.show(frozenNow);
     const ups = [], downs = [];
     posts.forEach(o => {
-      const L = lift(o.P, m, winter, frost, soil, reach), dy = L.lift * DRAWN * IN, gap = L.gap * DRAWN * IN;
+      const L = lift(o.P, m, winter, frost, soil, reach), dy = L.lift * IN, gap = L.gap * IN;
       o.L = L;
       if (!o.P.pipe) {
         o.lifted.position.y = dy; o.wall.userData.set(dy);
@@ -86,12 +104,12 @@ export function createFrostScene(host, { specs } = {}) {
     });
     up.userData.draw(ups); down.userData.draw(downs);
     const name = MONTHS[Math.round(clamp(m, 0, 5))];
-    const moving = posts.filter(o => o.L.gap > .05), up2 = posts.filter(o => o.L.lift > .05);
-    const who = moving.length === 2 ? 'both concrete posts' : moving.length ? `the ${moving[0].P.id === 'shallow' ? 'typical' : 'frost line'} post` : '';
-    status.textContent = !frozenNow
-      ? (up2.length ? `${name}: thawed. Soil fell in under the lifted footings, so they stay up.` : `${name}: the ground isn't frozen.`)
-      : who ? `${name}: frozen ${Math.round(fz.depth)} in down, and the frozen ground is lifting ${who}.`
-      : `${name}: frozen ${Math.round(fz.depth)} in down. Every post is holding.`;
+    const rise = posts[0].L.lift;
+    rim.position.y = rise * IN;
+    rim.visible = rise > 0;
+    measure.textContent = rise > 0 && rise < .01 ? 'Lift < 0.01 in' : `Lift ${+rise.toFixed(2)} in`;
+    st.frameView('detail', { cx: x, cy: rise * IN / 2, w: 10 * IN, h: (3 + rise) * IN });
+    status.textContent = `${name} · ${frozenNow ? 'Frozen to ' + Math.round(fz.depth) + ' in' : 'Thawed'} · Winter ${winter}`;
     st.dirty();
   }
   set({});
