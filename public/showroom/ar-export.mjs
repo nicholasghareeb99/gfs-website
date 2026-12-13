@@ -1,5 +1,8 @@
 // Use the same gate pivots and USDZ exporter as the embedded Executive viewer.
-import {gateLeaves,OPEN_DEG,exportARModel} from '/x3d/gfs/ar-model.mjs';
+import * as engine from '/x3d/gfs/ar-model.mjs';
+const {gateLeaves, OPEN_DEG, exportARModel} = engine;
+// Older cached viewers still support on-device export.
+export const stockRevision = engine.AR_STOCK_REVISION;
 export {gateLeaves};
 
 export function setGates(leaves, fraction) {

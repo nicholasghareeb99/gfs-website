@@ -2,8 +2,8 @@
    Shell: network first so updates arrive, cache as fallback for no-signal yards.
    Brochure pages, photos and fonts: cache first (they are versioned by file name).
    "Save for offline" in the app fills gfs-showroom-media-v1 ahead of time. */
-const SHELL = 'gfs-showroom-shell-v52', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
-const CORE = ['./', 'viewer-frame.html', 'viewer-files.mjs', 'index.html', 'app.css?v=25', 'app.js?v=13', 'ui.mjs', 'style-labels.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'book-layout.mjs', 'book.mjs', 'ar.mjs', 'model-variants.mjs', './style-finishes.mjs', '/gfs/owner-model-corrections.mjs', 'ar-export.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', '/assets/js/studio-quote-context.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
+const SHELL = 'gfs-showroom-shell-v53', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
+const CORE = ['./', 'viewer-frame.html', 'viewer-files.mjs', 'index.html', 'app.css?v=25', 'app.js?v=13', 'ui.mjs', 'style-labels.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'book-layout.mjs', 'book.mjs', 'ar.mjs', 'model-variants.mjs', './style-finishes.mjs', '/gfs/owner-model-corrections.mjs', 'ar-export.mjs', 'ar-stock.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', '/assets/js/studio-quote-context.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
   '/assets/fonts/archivo-latin-wght-normal.woff2', '/assets/fonts/source-sans-3-latin-wght-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-500-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', event => {
@@ -34,6 +34,9 @@ self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.pathname.startsWith('/.netlify/') || url.hostname.includes('firestore') || url.hostname.includes('arcgis') || url.hostname.includes('nominatim') || url.hostname.includes('overpass')) return;
+  // Hundreds of full USDZ files would crowd the offline brochure out of
+  // storage. Use ordinary HTTP caching and regenerate offline in the viewer.
+  if (url.origin === location.origin && url.pathname.startsWith('/showroom/stock/')) return;
   const scopedViewer = url.pathname.startsWith('/showroom/x3d/');
   if (url.origin === location.origin && (scopedViewer || url.pathname.startsWith('/x3d/'))) {
     // The same static viewer can be reused with a different design or load number.
