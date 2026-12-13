@@ -1,7 +1,7 @@
 // Vinyl walls in 3D: two Kingston vinyl sections built from the Executive App's model, each running
 // back into the yard from a post on the cut, with the wind blowing across them from the left. Each
 // fence bends by the amount vinyl-plan.mjs works out, at true size (the post and the section with it,
-// since the rails carry the push to the posts). Below the cut: the big-box post in its concrete, and
+// since the rails carry the push to the posts). Below the cut: the example post in its concrete, and
 // GFS's steel driven 4 ft. The steel inside the GFS post above the ground isn't drawn; the
 // cross-sections beside the picture show it.
 import { THREE, IN, createStage, fence, reveal, pipe, squarePost, concreteCut, footingTop, solids, overlaps } from './lab3d.mjs';
@@ -34,7 +34,7 @@ gl_Position = projectionMatrix * mvPosition;`);
 }
 
 export function createVinylScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'big', label: 'Big-box vinyl', tone: 'bad' }, { id: 'gfs', label: 'GFS vinyl on steel', tone: 'good' }], soilDepth: 7, width: 80, back: 120, home: { yaw: -.42, pitch: .14 } });
+  const st = createStage(host, { views: [{ id: 'big', label: 'Vinyl example', tone: 'bad' }, { id: 'gfs', label: 'GFS vinyl on steel', tone: 'good' }], soilDepth: 7, width: 80, back: 120, home: { yaw: -.42, pitch: .14 } });
   const R = st.root, conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2);
   const F = {}, U = {};
   for (const id of ['big', 'gfs']) {

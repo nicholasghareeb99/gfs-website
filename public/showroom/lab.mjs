@@ -1,54 +1,54 @@
-// Fence Lab: the engineering behind a fence, as things a customer can play with.
-// Every number comes from a published source named in its "Show the math" panel:
-// ASCE 7 wind loads, the USDA Wood Handbook, local frost depths, and the lifespans
-// already printed in the GFS brochure. Where a drawing exaggerates motion so it can
-// be seen, it says so.
+// Fence Lab. Installation details come from GFS field practice (Dec 2026).
+// Brochure references below are to /assets/brochure/gfs-fence-brochure.pdf.
+// The animations use illustrative inputs. They are not field tests or ratings.
 import { $, $$, esc, clamp, icons, reduced, gesture, digNumbers } from './ui.mjs';
 import { webglOK } from './lab3d-ok.mjs';
 import { PLACES, MONTHS, WINTERS, POSTS, DRAWN, frozenAt, lift } from './frost-plan.mjs';
-import { sag, gateGeom, BRACES as GBRACES, LATCH } from './gate-plan.mjs';
+import { sag, gateGeom, LATCH } from './gate-plan.mjs';
 import { YEARS as BUILD_YEARS } from './build-plan.mjs';
 import { flowField, streamlines, leanAt } from './wind-plan.mjs';
-import { bends } from './vinyl-plan.mjs';
+import { bends, BOX_IN, POSTS as VINYL_POSTS } from './vinyl-plan.mjs';
 function showUnavailable(host) {
   host.hidden = true;
   const message = document.createElement('p');
   message.setAttribute('role', 'status');
   message.textContent = "3D view isn't available right now. Try again.";
-  host.before(message);
+  const panel = host.closest('.lab-live')?.querySelector('.lab-panel');
+  if (panel) panel.prepend(message);
+  else host.before(message);
 }
 
 export { digNumbers } from './ui.mjs';
 import { visit } from './visit.mjs';
-import { helpOnce } from './help.mjs';
+import { HELP } from './help.mjs';
 
 let app, root, D, current = null, stop = null;
 
 const TOOLS = [
-  { id: 'dig', name: 'No-dig vs dug', line: 'Watch both crews put in the same fence, and see how much dirt a dug fence leaves in the yard',
-    how: [['tap', 'The install day plays by itself. Tap <b>Pause</b>, or slide <b>Install day</b> to any moment.'], ['slide', 'Slide <b>Your fence</b> to the length of your fence.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.'], ['look', 'Watch the dirt piles and concrete bags in the dug yard. The no-dig yard has none.']],
-    take: 'No holes, no concrete, no dirt left in the yard. Steel posts driven 4 ft, and the lawn left as it was.' },
-  { id: 'build', name: 'Our build vs prefab', line: 'One 8 ft section, side by side, then watch 25 years go by',
-    how: [['slide', 'The years play by themselves. Tap <b>Pause</b>, or slide <b>Years</b> to any age.'], ['tap', 'Switch <b>Wood</b> or <b>Vinyl</b>, how the prefab posts are set, and a flat or sloped yard.'], ['tap', 'Tap a part in the lists below to point it out.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.']],
-    take: 'Steel driven 4 ft has no wood in the ground to rot and nothing above the frost line to heave. The flat 2×4 across the top keeps the top line straight.' },
-  { id: 'frost', name: 'Frost & posts', line: 'What Toledo winters do to dug posts, and why driven steel stays put',
-    how: [['tap', 'Pick <b>Toledo</b> or <b>Michigan</b>, and a <b>typical</b> or <b>hard</b> winter.'], ['look', 'The winters play by themselves. Watch the footings creep up a little more each spring.'], ['slide', 'Tap <b>Pause</b>, or slide to any <b>month</b> and <b>winter</b>.'], ['drag', 'Drag sideways on the yard to turn it. Pinch to zoom, double-tap to reset.']],
-    take: 'A post has to reach well below the frost line, 3 ft here and 3½ ft in Michigan. Ours are driven 4 ft.' },
-  { id: 'grade', name: 'Grade Lab', line: 'Shape the yard and see how we make the top line look great and close the gaps',
-    how: [['tap', 'Pick a <b>yard</b>: lumpy, a low spot, a hump.'], ['tap', 'Tap <b>Build it the GFS way</b>. We smooth the top line, then rake dirt in under the fence.'], ['drag', 'Or drag <b>up or down</b> on the yard to shape the ground yourself.'], ['look', 'Watch the close-up: the gap under the fence closes.']],
-    take: 'We set a clean top line first, then close what is left underneath with raked dirt, a kickboard or grading.' },
-  { id: 'gate', name: 'Gate sag', line: 'Why gates sag, and what keeps a gate latching for years',
-    how: [['slide', 'Slide <b>Years in use</b>, or tap <b>Play 15 years</b>.'], ['tap', 'Try each <b>frame</b> and both kinds of <b>gate posts</b>, and slide the <b>gate width</b>.'], ['look', 'Watch the close-up of the latch: when the rod on the gate sits too low for the latch on the post, the gate won\'t latch.'], ['drag', 'Drag sideways on a view to turn it. Pinch to zoom, double-tap to reset.']],
-    take: 'Most of a gate\'s trouble starts at the posts. A 3 in steel post driven below the frost line doesn\'t lean or heave, and a welded steel frame doesn\'t rack.' },
-  { id: 'life', more: true, name: 'Lifespan', line: 'How long each material lasts, and what wears out first',
-    how: [['tap', 'Tap a <b>material</b> to see about how long it lasts.'], ['tap', 'Flip the switches under <b>This yard</b> to match your yard.'], ['drag', 'Drag sideways to turn the 3D fence. Pinch to zoom, double-tap to reset.']],
-    take: 'On a wood fence the posts in the ground usually go first. Ours are galvanized steel.' },
-  { id: 'vinyl', more: true, name: 'Vinyl walls', line: 'Same size post, thicker wall, steel inside: how far each bends',
-    how: [['slide', 'Slide <b>Gust speed</b> to push on both fences.'], ['look', 'Watch the big-box post bend further than ours. The bend is drawn true size.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
-    take: 'A thicker wall makes the vinyl stiffer, and ours sleeves over a steel post driven 4 ft, which takes most of the push.' },
+  { id: 'dig', name: 'No-dig vs dug', line: 'Compare driven posts in clay with posts set in concrete in sand',
+    how: [['tap', 'Tap <b>Pause</b>, or slide <b>Install day</b> to any moment.'], ['slide', 'Slide <b>Your fence</b> to the length of your fence.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.'], ['look', 'Check the table for the bags and dirt on your length of fence.']],
+    take: 'In clay we drive steel 4 ft. No holes means no dirt left over. In sand we set posts in concrete and rake the dirt from the holes out across the yard.' },
+  { id: 'build', name: 'Our build vs prefab', line: 'Compare two 8 ft sections and see where trouble can start',
+    how: [['slide', 'Tap <b>Pause</b>, or move the <b>Demo</b> slider to look at the damage.'], ['tap', 'Switch <b>Wood</b> or <b>Vinyl</b>, how the prefab posts are set, and a flat or sloped yard.'], ['tap', 'Tap a part in the lists below to point it out.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.']],
+    take: 'After storms we often see wood posts snap where they’ve started to rot. Sometimes the rails pull out of the next post over.' },
+  { id: 'frost', name: 'Frost & posts', line: 'Compare three post depths as the ground freezes and thaws',
+    how: [['tap', 'Pick <b>Toledo</b> or <b>Michigan</b>, and a <b>shallow</b> or <b>deep</b> freeze.'], ['look', 'Compare the bottoms of the footings with the frozen layer.'], ['slide', 'Tap <b>Pause</b>, or slide to any <b>month</b> and <b>winter</b>.'], ['drag', 'Drag sideways on the yard to turn it. Pinch to zoom, double-tap to reset.']],
+    take: 'We drive steel 48 in deep in clay. That’s 12 in past the frost depth we use in Lucas County and 6 in past it in Monroe County, Michigan.' },
+  { id: 'grade', name: 'Grade Lab', line: 'Shape the yard and see where gaps can open under the fence',
+    how: [['tap', 'Pick a yard with a <b>low spot</b>, a <b>hump</b> or a <b>slope</b>.'], ['tap', 'Tap <b>Smooth the top</b> to see how the fence follows the yard.'], ['drag', 'Drag <b>up or down</b> on the yard to change its shape.'], ['look', "Check the gap that's left in the close-up."]],
+    take: 'Whenever we dig post holes, we rake the dirt out across the yard. No-dig leaves no dirt to spread. A kickboard sits at ground level or above it.' },
+  { id: 'gate', name: 'Gate sag', line: 'See how the gate width and brace affect the latch',
+    how: [['slide', 'Move the <b>Demo</b> slider or tap <b>Play demo</b>.'], ['tap', 'Try each <b>frame</b> and both kinds of <b>gate posts</b>, and slide the <b>gate width</b>.'], ['look', 'Watch the close-up of the latch: when the rod on the gate sits too low for the latch on the post, the gate won\'t latch.'], ['drag', 'Drag sideways on a view to turn it. Pinch to zoom, double-tap to reset.']],
+    take: 'On a wood gate the compression brace runs from the bottom hinge up toward the latch. We also offer a welded steel frame.' },
+  { id: 'life', more: true, name: 'Lifespan', line: 'Compare planning estimates and see what to check in your yard',
+    how: [['tap', 'Tap a <b>material</b> to see its planning estimate.'], ['tap', 'Flip the switches under <b>This yard</b> to match your yard.'], ['drag', 'Drag sideways to turn the 3D fence. Pinch to zoom, double-tap to reset.']],
+    take: 'On wood posts, check for soft spots where the wood meets the ground. In clay we drive steel for wood privacy fences. Split rail uses mortised cedar posts.' },
+  { id: 'vinyl', more: true, name: 'Vinyl walls', line: 'Compare a vinyl post on its own with one over steel',
+    how: [['slide', 'Slide <b>Gust speed</b> to push on both fences.'], ['look', 'Compare the bend at the tops of the posts.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
+    take: 'In clay we fit the vinyl post over driven steel with adapters. In sand we set the post in concrete.' },
   { id: 'wind', more: true, name: 'Wind', line: 'How hard wind pushes on each style',
-    how: [['tap', 'Pick a <b>style</b> and a <b>height</b>.'], ['slide', 'Slide <b>Gust speed</b>, or tap a storm, to see the push on each post.'], ['look', 'Watch the air: solid fences make a swirl behind them, open ones just slow it.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
-    take: 'Solid, tall fences catch the most wind, so post strength and depth matter most on privacy fences.' },
+    how: [['tap', 'Pick a <b>style</b> and a <b>height</b>.'], ['slide', 'Slide <b>Gust speed</b>, or tap a speed to see the load on a line post.'], ['look', 'Compare the air behind a solid fence and an open one.'], ['drag', 'Drag sideways to turn the view. Pinch to zoom, double-tap to reset.']],
+    take: 'Double the gust speed and the calculated push goes up four times. The post examples compare loads. They don’t tell you what gust your fence can take.' },
 ];
 
 // Small line drawings for the Lab home cards.
@@ -69,20 +69,20 @@ export async function init(a, el) {
     <div class="lab">
       <header class="lab-head">
         <div class="lab-nav" hidden>
-          <button class="btn sm" data-nav="home">${icons.grid}<span>All tools</span></button>
+          <button class="btn sm" data-nav="home" aria-label="All tools">${icons.grid}<span>All tools</span></button>
           <div class="grow"></div>
           <button class="iconbtn sm" data-nav="-1" aria-label="Previous tool">${icons.back}</button>
           <span class="mono lab-count"></span>
           <button class="iconbtn sm" data-nav="1" aria-label="Next tool">${icons.next}</button>
         </div>
-        <div class="eyebrow">FENCE LAB<span class="lab-eb-more"> · THE ENGINEERING BEHIND EVERY GFS FENCE</span></div>
-        <h2 id="labTitle"></h2><p id="labLine"></p>
+        <div class="eyebrow">FENCE LAB<span class="lab-eb-more"> · POSTS, PANELS AND GATES</span></div>
+        <h2 id="labTitle" aria-live="polite"></h2><p id="labLine"></p>
       </header>
       <details class="lab-how" hidden><summary>${icons.help}<span>How to use</span><small></small></summary><ul class="hs-list"></ul></details>
       <div class="lab-body"></div>
       <footer class="lab-foot" hidden>
         <div class="lab-take"><div class="lab-label">Why it matters</div><p></p></div>
-        <div class="lab-next"><button class="btn sm" data-nav="home">${icons.grid}<span>All tools</span></button><button class="btn primary" data-nav="1"></button></div>
+        <div class="lab-next"><button class="btn sm" data-nav="home" aria-label="All tools">${icons.grid}<span>All tools</span></button><button class="btn primary" data-nav="1"></button></div>
       </footer>
     </div>`;
   root.addEventListener('click', e => {
@@ -102,57 +102,70 @@ export function show(opts = {}) {
   // get the 3D engine loading while the customer is still choosing a tool
   if (!show.warmed && webglOK()) { show.warmed = true; setTimeout(() => import('./lab3d.mjs').catch(() => {}), 400); }
 }
-export function hide() { visible = false; stop?.(); stop = null; }
+function stopTool() {
+  // A failed scene cleanup must not strand the visitor on a broken tool.
+  const dispose = stop;
+  stop = null;
+  try { dispose?.(); } catch (error) { console.warn('Fence Lab cleanup failed', error); }
+}
+export function hide() { visible = false; stopTool(); }
 export const where = () => ({ opts: { tool: current || 'home' }, label: current && current !== 'home' ? `Fence Lab · ${TOOLS.find(x => x.id === current).name}` : 'Fence Lab', short: current && current !== 'home' ? TOOLS.find(x => x.id === current).name : 'Lab' });
-export const help = () => { const t = TOOLS.find(x => x.id === current); return t ? { key: 'lab-' + t.id, extra: { title: t.name, steps: t.how, note: 'Tap <b>All tools</b> to see the other tools, or ‹ › to go to the next one.' } } : { key: 'lab' }; };
+export const help = () => { const t = TOOLS.find(x => x.id === current); return t ? { key: 'lab-' + t.id, extra: { title: t.name, steps: t.how, note: 'Tap <b>All tools</b> to see the other tools, or ‹ › to go to the next one.' } } : { key: 'lab-home', extra: HELP.lab }; };
 
 const RENDER = { dig, build, grade: gradeTool, vinyl, wind, life, frost, gate };
 function select(id, force) {
   if (id !== 'home' && !RENDER[id]) id = 'home';
   if (id === current && !force && (stop || id === 'home')) return;
-  stop?.(); stop = null; current = id;
+  stopTool(); current = id;
   // Each tool gets a brand-new container: tools hang their tap handlers on it, and reusing one
   // let handlers from tools seen earlier keep firing (wrong redraws, errors, memory growth).
-  const old = $('.lab-body', root), body = old.cloneNode(false); old.replaceWith(body);
+  // Keep the shared instructions and footer when discarding the previous tool.
+  const lab = $('.lab', root);
+  lab.append($('.lab-how', lab), $('.lab-foot', lab));
+  const old = $('.lab-body', root), body = document.createElement('div');
+  body.className = 'lab-body';
+  old.replaceWith(body);
   const home = id === 'home', t = TOOLS.find(x => x.id === id), i = TOOLS.indexOf(t);
   $('.lab-nav', root).hidden = home; $('.lab-foot', root).hidden = home; $('.lab-how', root).hidden = home;
   $('#labTitle', root).textContent = home ? 'Fence Lab' : t.name;
-  $('#labLine', root).textContent = home ? 'Hands-on tools that show how a fence is built, and why ours lasts. Pick one.' : t.line;
+  $('#labLine', root).textContent = home ? 'Pick a tool to compare how we set posts, build sections and hang gates.' : t.line;
   if (!home) {
     $('.lab-count', root).textContent = `${i + 1} / ${TOOLS.length}`;
     const how = $('.lab-how', root);
     $('ul', how).innerHTML = t.how.map(([g, s]) => `<li>${gesture(g)}<p>${s}</p></li>`).join('');
-    $('summary span', how).innerHTML = `<b>How to use:</b> ${t.how[0][1].replace(/<[^>]+>/g, '')}`;
     $('summary small', how).textContent = `${t.how.length} steps`;
-    // open the first time each tool is used on this device, folded after that
-    // Folded so the picture is the first thing you see; the first step shows in the bar.
-    const open = false;
-    how.open = open;
+    how.open = false;
     $('.lab-take p', root).textContent = t.take;
     const nx = TOOLS[(i + 1) % TOOLS.length];
     $('.lab-next [data-nav="1"]', root).innerHTML = `<span>Next: ${esc(nx.name)}</span>${icons.next}`;
   }
-  body.classList.remove('in'); void body.offsetWidth;
-  $('.lab', root).classList.toggle('tool', !home);
-  if (home) { body.innerHTML = homeHTML(); if (visible) helpOnce('lab'); }
+  lab.classList.toggle('tool', !home);
+  if (home) body.innerHTML = homeHTML();
   else { stop = RENDER[id](body) || null; liveWrap(body); if (!fromLink) visit.addLab(id); } // tools opened go in the picks summary and the share link
-  body.classList.add('in');
   root.scrollTo?.({ top: 0 }); $('.lab', root).scrollTop = 0;
   if (app.mode === 'lab') { const h = '#lab' + (home ? '' : '-' + id); if (location.hash !== h) history.replaceState(null, '', h); }
 }
-// The picture and everything that changes it (sliders, choices, the numbers that come out) go in one
-// block. On a phone the picture stays in view at the top of that block while its controls scroll
-// under it, so a choice and what it does are on screen together. Lists, charts and the math follow.
+// Keep the stage mounted while the controls, explanation and sources scroll together.
 function liveWrap(body) {
-  const kids = [...body.children], at = kids.findIndex(k => k.matches('.l3d-host'));
-  if (at < 0) return;
-  let end = at;
-  kids.forEach((k, i) => { if (i > at && k.matches('.lab-ctl, .lab-grid, .vs-grid') && !k.matches('.lab-card')) end = i; });
-  const live = document.createElement('div'); live.className = 'lab-live';
-  kids[at].before(live); live.append(...kids.slice(at, end + 1));
-  // what the tool is there to say, right under the picture and its controls, not at the foot of the page
-  const t = TOOLS.find(x => x.id === current);
-  if (t) { const pt = document.createElement('p'); pt.className = 'lab-point'; pt.innerHTML = `<b>Why it matters</b>${esc(t.take)}`; live.after(pt); }
+  const tool = TOOLS.find(t => t.id === current);
+  const host = $('.l3d-host', body);
+  if (!host) return;
+  const figure = document.createElement('div'), panel = document.createElement('div');
+  figure.className = 'lab-figure';
+  panel.className = 'lab-panel';
+  panel.tabIndex = 0;
+  panel.setAttribute('role', 'region');
+  panel.setAttribute('aria-label', tool.name + ' controls and results');
+  figure.append(host);
+  panel.append(...body.children);
+  const last = [...panel.children].filter(k => k.matches('.lab-ctl, .lab-grid, .vs-grid')).at(-1);
+  const point = document.createElement('p');
+  point.className = 'lab-point';
+  point.innerHTML = `<b>Why it matters</b>${esc(tool.take)}`;
+  (last || panel.lastElementChild).after($('.lab-how', root), point);
+  panel.append($('.lab-foot', root));
+  body.classList.add('lab-live');
+  body.append(figure, panel);
 }
 function homeHTML() {
   const tile = (t, i) => `<button class="lab-card lab-tile${t.more ? ' more' : ''}" data-tool="${t.id}">
@@ -160,13 +173,13 @@ function homeHTML() {
     <span class="lt-b"><span class="mono">${String(i + 1).padStart(2, '0')}${i === 0 ? ' · START HERE' : ''}</span><b>${esc(t.name)}</b><small>${esc(t.line)}</small>
     <span class="lt-how">${[...new Set(t.how.map(h => h[0]).filter(g => g !== 'look'))].map(g => `<em>${{ tap: 'Tap', slide: 'Slide', drag: 'Drag', swipe: 'Swipe' }[g] || ''}</em>`).join('')}</span></span>${icons.next}</button>`;
   const main = TOOLS.filter(t => !t.more), more = TOOLS.filter(t => t.more);
-  return `<div class="lab-label">Why our fences last</div><div class="lab-home">${main.map((t, i) => tile(t, i)).join('')}</div>
-    <div class="lab-label lab-more-h">More for the curious</div><div class="lab-home">${more.map((t, i) => tile(t, main.length + i)).join('')}</div>`;
+  return `<div class="lab-label">How we build</div><div class="lab-home">${main.map((t, i) => tile(t, i)).join('')}</div>
+    <div class="lab-label lab-more-h">Materials and wind</div><div class="lab-home">${more.map((t, i) => tile(t, main.length + i)).join('')}</div>`;
 }
 // ── shared bits ───────────────────────────────────────────────────
 const fmt = (v, d = 0) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
 const seg = (name, opts, val) => `<div class="seg" data-name="${name}">${opts.map(([v, l]) => `<button data-v="${v}" aria-pressed="${String(v) === String(val)}">${esc(l)}</button>`).join('')}</div>`;
-const slider = (name, label, min, max, step, val, unit = '') => `<label class="lab-slider"><span>${esc(label)} <b class="mono" data-out="${name}">${val}${unit}</b></span><input type="range" name="${name}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
+const slider = (name, label, min, max, step, val, unit = '') => `<label class="lab-slider"><span>${esc(label)} <b class="mono" data-out="${name}">${val}${unit}</b></span><input type="range" aria-label="${esc(label)}" name="${name}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
 function bindSeg(el, fn) { el.addEventListener('click', e => { const b = e.target.closest('.seg button'); if (!b) return; const s = b.closest('.seg'); for (const x of s.children) x.setAttribute('aria-pressed', String(x === b)); fn(s.dataset.name, b.dataset.v); }); }
 const math = (html) => `<details class="lab-math"><summary>${icons.spark}<span>Show the math and the sources</span></summary><div class="lab-math-b">${html}</div></details>`;
 // Canvas that follows its box size and device pixel ratio.
@@ -179,47 +192,34 @@ function sizedCanvas(cv) {
 // ═════════════════════════════════════════════════════════════════
 // 1. WIND — ASCE 7 force on freestanding walls, with a flow picture
 // ═════════════════════════════════════════════════════════════════
-// Solidity ε = solid area ÷ gross area of one section (ASCE 7 §29.3, Fig. 29.3-1).
-// The solid shares are measured off the Executive App's own models, seen face-on from post centre
-// to post centre and ground to fence top (chain-link fabric is thin wire, so it is worked out
-// instead: about 15% for the fabric, plus the top rail and posts).
+// Wind pressure and force model adapted from ASCE/SEI 7-16 §§26.10, 29.3–4
+// https://doi.org/10.1061/9780784414248. Solidity, spans and lever arms are
+// example inputs, not measurements of a particular product or site.
 const WSTYLES = [
-  { id: 'privacy', name: 'Solid privacy', note: 'Dog-ear, board-on-board, Kingston vinyl. Counted as solid', eps: () => 1, hs: [4, 5, 6, 7, 8], bay: 8, posts: true },
-  { id: 'shadowbox', name: 'Shadowbox', note: 'Engineers treat it as solid. Air does weave through the offset boards, so the real push is a bit lower, but we never count on that', eps: () => 1, hs: [4, 6], bay: 8, posts: true },
-  { id: 'lattice', name: 'Lattice top', note: 'Solid boards with a lattice band at the top: about 91% solid', eps: () => .91, hs: [6], bay: 8, posts: true },
-  { id: 'picket', name: 'Picket', note: 'About three-quarters solid, once you count the rails behind the pickets', eps: h => ({ 3: .76, 4: .74, 5: .73 })[h] ?? .74, hs: [3, 4, 5], bay: 8, posts: true },
-  { id: 'split', name: 'Split rail', note: 'About 20 to 25% solid', eps: h => h <= 3 ? .2 : .24, hs: [3, 4], bay: 10 },
-  { id: 'alu', name: 'Aluminum', note: 'About 20% solid. Typical 6 ft panels', eps: h => ({ 4: .22, 5: .21, 6: .2 })[h] ?? .21, hs: [4, 5, 6], bay: 6 },
-  { id: 'chain', name: 'Chain link', note: 'Fabric about 15% solid, plus the top rail and posts, all round. Posts up to 10 ft apart (ASTM F567)', eps: h => .15 + 1.37 / (12 * h) + 1.62 / 120, hs: [4, 5, 6], bay: 10, members: 'round' }
+  { id: 'privacy', name: 'Solid privacy', note: 'We count this example as solid.', eps: () => 1, hs: [4, 5, 6, 7], bay: 8, posts: true },
+  { id: 'shadowbox', name: 'Shadowbox', note: 'We count both rows together as solid for this comparison.', eps: () => 1, hs: [4, 6], bay: 8, posts: true },
+  { id: 'lattice', name: 'Lattice top', note: 'We use 91% solid for this lattice top.', eps: () => .91, hs: [6], bay: 8, posts: true },
+  { id: 'picket', name: 'Picket', note: 'With rails included, these examples are 73–76% solid.', eps: h => ({ 3: .76, 4: .74, 5: .73 })[h] ?? .74, hs: [3, 4, 5], bay: 8, posts: true },
+  { id: 'split', name: 'Split rail', note: 'We use 20–24% solid and a 10 ft section with mortised cedar posts.', eps: h => h <= 3 ? .2 : .24, hs: [3, 4], bay: 10 },
+  { id: 'alu', name: 'Aluminum', note: 'We use 20–22% solid. We set aluminum posts in concrete, 6 ft apart.', eps: h => ({ 4: .22, 5: .21, 6: .2 })[h] ?? .21, hs: [4, 5, 6], bay: 6 },
+  { id: 'chain', name: 'Chain link', note: 'We use 15% for the fabric, then add the top rail and line post. We build up to 6 ft with 11.5 gauge fabric, 1⅝ in line posts and 2⅜ in ends, corners and gate posts.', eps: h => .15 + 1.37 / (12 * h) + 1.625 / 120, hs: [4, 5, 6], bay: 10, members: 'round' }
 ];
-// A fence under 70% solid is an "open sign or lattice framework" in ASCE 7 (Fig. 29.4-1), not a wall
-// with holes: the force is worked out on the solid area alone, with a coefficient set by how open the
-// fence is and by whether its parts are flat-sided (pickets, rails, square tube) or round (wire and
-// pipe; these are the values for small round parts, D·√q ≤ 2.5, which fence wire and rail always are).
+// Example open frameworks below 70% solidity. Small round member coefficients are an approximation.
 export const OPEN_CF = { flat: [2.0, 1.8, 1.6], round: [1.2, 1.3, 1.5] };   // ε under 0.1, 0.1 to 0.29, 0.3 to 0.7
-// What gives first on one line post, and at how much push. Two posts are compared:
-//  • typical: a 4×4 (3½ in square) in a 10 in concrete footing 2 ft deep. Average bending strength of No. 2
-//    southern pine about 4,600 psi (NDS design value 1,100 psi × 2.1 to the 5th-percentile strength,
-//    ÷ 0.5 to the average);
-//  • GFS: 2⅜ in SS20 steel fence pipe (Allied, 0.095 in wall, 50,000 psi minimum yield) driven 4 ft,
-//    bending until the whole section has yielded (plastic modulus).
-// The ground: Broms' method for a short post pushed sideways in firm ground with 1,500 psf of shear
-// strength. Nothing holds in the top 1½ post widths; below that the ground pushes back with 9 × its
-// strength × the post's width. Past the most the ground can hold, the footing turns in place (it
-// doesn't come out of the ground) and the fence leans; the post itself gives where the bending is
-// greatest, a little below the surface. Whichever comes first decides.
-// the post itself gives where the bending is greatest, a little below the surface.
+// Illustrative bending strengths and soil, not allowable loads. Short-pile
+// resistance after Broms (1964), Lateral Resistance of Piles in Cohesive Soils,
+// https://doi.org/10.1061/JSFEAQ.0000611. The 24 in footing is a comparison,
+// not the 36 in hole used by GFS.
 export const GROUND_PSF = 1500;
 export const WPOSTS = {
-  store: { id: 'store', name: 'Typical 4×4, new', wFt: 10 / 12, depthFt: 2, breakLbFt: 4600 * 3.5 ** 3 / 6 / 12, snaps: true },
+  store: { id: 'store', name: 'New 4×4, 2 ft deep', wFt: 10 / 12, depthFt: 2, breakLbFt: 4600 * 3.5 ** 3 / 6 / 12, snaps: true },
   // the same post once rot has taken half its wood at the soil line: a square core with half the area
   // has (1/√2)³ = 35% of the bending strength
-  rot: { id: 'rot', name: 'Typical 4×4, rotted', wFt: 10 / 12, depthFt: 2, breakLbFt: 4600 * 3.5 ** 3 / 6 / 12 * Math.SQRT1_2 ** 3, snaps: true },
-  gfs: { id: 'gfs', name: 'GFS steel, 4 ft deep', wFt: 2.375 / 12, depthFt: 4, breakLbFt: 50000 * (2.375 ** 3 - 2.185 ** 3) / 6 / 12, snaps: false }
+  rot: { id: 'rot', name: 'Rotten 4×4, 2 ft deep', wFt: 10 / 12, depthFt: 2, breakLbFt: 4600 * 3.5 ** 3 / 6 / 12 * Math.SQRT1_2 ** 3, snaps: true },
+  gfs: { id: 'gfs', name: 'Steel, 4 ft deep', wFt: 2.375 / 12, depthFt: 4, breakLbFt: 50000 * (2.375 ** 3 - 2.185 ** 3) / 6 / 12, snaps: false }
 };
-// Fences taller than 6 ft get bigger posts: 2⅞ in SS20 (0.110 in wall, 50,000 psi), the same pipe GFS
-// uses for gate posts. Still driven 4 ft.
-export const GFS_BIG = { id: 'gfs', name: 'GFS steel, 4 ft deep', wFt: 2.875 / 12, depthFt: 4, breakLbFt: 50000 * (2.875 ** 3 - 2.655 ** 3) / 6 / 12, snaps: false, big: true };
+// Larger-post example. GFS uses 2⅞ in OD steel at gates and on bigger fences.
+export const GFS_BIG = { id: 'gfs', name: 'Steel, 4 ft deep', wFt: 2.875 / 12, depthFt: 4, breakLbFt: 50000 * (2.875 ** 3 - 2.655 ** 3) / 6 / 12, snaps: false, big: true };
 export const postFor = (id, h) => id === 'gfs' && h > 6 ? GFS_BIG : WPOSTS[id];
 export function postLimit(post, armFt, su = GROUND_PSF) {
   const b = post.wFt, k = 9 * su * b;
@@ -234,7 +234,7 @@ export function failGust(o, post) {
   const one = windLoad({ ...o, V: 100 }), lim = postLimit(post, one.arm * o.h);
   return { ...lim, V: 100 * Math.sqrt(lim.lb / one.perPost) };
 }
-const PRESETS = [[25, 'Breezy'], [58, 'Severe storm'], [80, 'Derecho'], [115, 'Ohio design gust']];
+const PRESETS = [25, 58, 80, 115];
 export function windLoad({ V, h, exposure, style }) {
   const Kz = exposure === 'C' ? 0.85 : 0.57, Kd = 0.85, Kzt = 1, Ke = 1, G = 0.85, Cf = 1.3;
   const q = 0.00256 * Kz * Kzt * Kd * Ke * V * V;              // psf, ASCE 7-16 Eq. 26.10-1
@@ -259,36 +259,34 @@ function wind(body) {
         <div class="seg" data-name="wside"><button data-v="picket" aria-pressed="true">Wind on the picket side<small>boards press onto the rails</small></button><button data-v="rail" aria-pressed="false">Wind on the rail side<small>wind pulls on the nails</small></button></div></div></div>
     <div class="lab-grid">
       <div class="lab-vis"><canvas class="wind-cv" aria-label="Wind flowing over the fence"></canvas>
-        <div class="wind-gauge"><div class="wg-n mono" id="wgN"></div><div class="wg-l">lb on each post</div></div>
-        <div class="vis-note">Side view. Wind blows left to right, slowed way down.</div></div>
+        <div class="wind-gauge"><div class="wg-n mono" id="wgN"></div><div class="wg-l">lb per line post</div></div>
+        <div class="vis-note">Illustration from the side. Wind blows left to right.</div></div>
       <div class="lab-ctl">
         <div class="lab-label">Style</div>
         <div class="chips wrap" id="wStyle">${WSTYLES.map(s => `<button class="chip" data-s="${s.id}">${esc(s.name)}</button>`).join('')}</div>
         <p class="lab-note" id="wNote"></p>
         <div class="lab-label">Height</div><div id="wH"></div>
-        <div class="chips wrap presets">${PRESETS.map(([v, l]) => `<button class="chip" data-v="${v}">${l} · ${v}</button>`).join('')}</div>
+        <div class="chips wrap presets">${PRESETS.map(v => `<button class="chip" data-v="${v}">${v} mph</button>`).join('')}</div>
         <div class="lab-label">Yard</div>
         ${seg('exposure', [['B', 'Houses and trees around'], ['C', 'Open field']], st.exposure)}
         <div class="readouts">
           <div id="rFailW" class="wide"><b id="rFail"></b><small id="rFailS"></small></div>
           <div><b class="mono" id="rP"></b><small>lb per sq ft on the fence</small></div>
           <div><b class="mono" id="rF"></b><small>lb per running foot</small></div>
-          <div class="wide"><b class="mono" id="rM"></b><small>lb·ft trying to bend each post at the ground</small></div>
+          <div class="wide"><b class="mono" id="rM"></b><small>lb·ft trying to bend a line post at the ground</small></div>
         </div>
       </div>
     </div>
-    <div class="lab-card"><div class="lab-label">Every style at this height and gust</div><div class="wbars" id="wBars"></div></div>
+    <div class="lab-card"><div class="lab-label">Same gust, closest height for each style</div><div class="wbars" id="wBars"></div></div>
     ${math(`
-      <p><b>Velocity pressure</b> (ASCE 7-16 Eq. 26.10-1): q = 0.00256 · K<sub>z</sub> · K<sub>zt</sub> · K<sub>d</sub> · K<sub>e</sub> · V² <span class="mono" id="mQ"></span></p>
-      <p>K<sub>z</sub> = 0.57 for houses and trees (Exposure B) or 0.85 for open ground (Exposure C), 0–15 ft (Table 26.10-1). K<sub>zt</sub> = 1 (flat ground). K<sub>d</sub> = 0.85. K<sub>e</sub> = 1.</p>
-      <p><b>Force on a freestanding wall</b> (Eq. 29.3-1): F = q · G · C<sub>f</sub> · A<sub>s</sub>, with gust factor G = 0.85 and C<sub>f</sub> = 1.3 for a long wall standing on the ground (Fig. 29.3-1, s/h = 1).</p>
-      <p><b>Fences with gaps</b>: ε is the solid share of the section. At 70% solid and up (picket, lattice top) the code still treats the fence as a wall and multiplies C<sub>f</sub> by 1 − (1 − ε)<sup>1.5</sup> (Fig. 29.3-1). Under 70% solid (split rail, aluminum, chain link) it is an open framework (Fig. 29.4-1): the force is worked out on the solid area alone, F = q · G · C<sub>f</sub> · ε · A, with C<sub>f</sub> = 1.8 for flat-sided parts at 10 to 29% solid (1.6 from 30 to 70%), and 1.3 for small round parts such as chain-link wire and pipe. <span class="mono" id="mE"></span> The solid shares are measured off the Executive App's own models, face-on, from post centre to post centre and from the ground to the top: picket about 75% (the rails behind the gaps count), split rail 20–24%, aluminum 20–22%, lattice top 91%. Chain-link fabric is thin wire, so it's worked out instead: about 15% for the fabric, plus the top rail and posts.</p>
-      <p><b>Bending at the ground</b>: on a solid fence the push acts at 0.55 h above the ground, so M = F · 0.55 h. On an open fence it acts at mid-height, 0.5 h.</p>
-      <p><b>The moving air</b> is the average flow, slowed way down so you can follow it. The open-yard wind grows with height (ASCE 7 power law, 1/7 among houses, 1/9.5 in open country). Air that gets through an open fence is worked out from the pressure loss of a perforated plate (Idelchik, <i>Handbook of Hydraulic Resistance</i>, diagram 8-1) and actuator-disc momentum. Behind a fence less than about 30% open the air rolls back toward the fence (Perera 1981; <i>Scientific Reports</i> 4:6619, 2014). In wind-tunnel work that swirl reaches about 13 fence heights back; turbulence shortens it, so it's drawn 10 heights long among houses and 12 in open country. Further back the slow air recovers as Perera's far-wake formula (as given in <i>Wind Energy Science</i> 1:101, 2016). What can't get through goes over the top, faster.</p>
-      <p><b>When the posts give</b>: the push on each post is set against two limits, and the lower one decides. The ground: Broms' method for a short post in firm ground (1,500 psf shear strength), where nothing holds in the top 1½ post widths and below that the ground pushes back with 9 times its strength times the post's width. The post: a 4×4 breaks at about 4,600 psi of bending (average No. 2 southern pine, from the NDS design value); GFS line posts are 2⅜ in SS20 fence pipe (0.095 in wall, 50,000 psi minimum yield); fences over 6 ft get 2⅞ in SS20 (0.110 in wall). The pipe starts to bend once the whole section yields (the wood box around it is not counted). A typical 4×4 in a 2 ft footing gives in the ground long before the wood breaks. The footing doesn't come out: it turns in place, about a point roughly 0.7 of the way down, shoving soil up on the downwind side and opening a gap on the other. The ground keeps pushing back about as hard as it turns, while the wind catches less of a leaning fence (cos²θ) and its own weight pulls it further over (sin θ), so it leans until those balance. For 6 ft privacy among houses that is about 30° just past 70 mph, 40° at 80 and 50° at 90. Real ground starts to give a little before its limit, so the lean comes on less suddenly than these numbers. It stays leaning after the wind drops. Once rot has taken half the wood at the soil line, the core that is left has about a third of the post's strength, so the post snaps there first, in a much lighter wind. Steel driven 4 ft is held by twice the depth, so the pipe itself is the limit. Steel does not snap: past its limit it bends just below the ground and the fence leans, with the post and its box in one piece. The same balance sets how far, except that steel gets somewhat stronger as it bends (SS20 is 50 ksi yield and at least 65 ksi tensile; we take the pipe to about 1.2 times its yield moment once it has turned 15°). For 6 ft privacy among houses: it holds straight to about 92 mph, then leans about 13° at 100 and 34° at 115, against 49° and 60° for the 4×4 in concrete at 90 and 115. These are estimates for a new fence in firm ground. Soaked ground holds less, and a wood post loses strength as it rots.</p>
-      <p><b>Which side the wind hits</b>: the push is the same from either side, and so is the load on the posts, so the posts give the other way at the same gust. What changes is what holds the boards on. With wind on the picket side the boards press onto the rails and the rails onto the posts. With wind on the rail side the boards and rails are pulled away from the posts, so their nails are loaded in pull-out. By the standard nail values (NDS) the nails of a new fence outlast its posts, so the posts are shown as the limit. We nail with ring-shank nails, two through every picket at each rail and three where a rail crosses a post's box; ring-shank nails hold far better in pull-out than smooth ones, and by those values ours hold past any gust on the slider. When rotted posts snap with the wind on the rail side, the panel is blown away from its posts, so the rails pull out of any post that holds (the two end posts in the picture). With the wind on the picket side the boards and rails are pressed onto the posts and can't pull away, so the run goes over together.</p>
-      <p><b>Ends and corners</b> see higher pressure than the middle of a long run (ASCE 7 Case C), which is why end, corner and gate posts matter most.</p>
-      <p class="src">Gust speeds are 3-second gusts. 115 mph is Ohio's ultimate design wind speed for ordinary buildings, a rare event. These are unfactored loads for comparing styles, not a stamped design. Fences in 3D are the Executive App's models: no-dig dog-ear privacy, shadowbox, lattice top, spaced picket, cedar split rail, 3-rail aluminum and galvanized chain link.</p>`)}`;
+      <p><b>Wind pressure.</b> For a 3-second gust in mph we use q = 0.00256 × Kz × 0.85 × V² <span class="mono" id="mQ"></span>. Kz is 0.57 among houses or 0.85 in open country. We assume flat ground and sea level.</p>
+      <p><b>How much fence catches the wind?</b> We multiply q by 0.85 and a force factor. For walls at least 70% solid, we use 1.3 times the factor 1 − (1 − ε)<sup>1.5</sup>, where ε is the fraction covered. Below 70% we count just the solid area and use a factor for flat or round parts. <span class="mono" id="mE"></span></p>
+      <p>Multiply that pressure by height and post spacing for the load on a line post. We use 8 ft for the wood panel styles, 6 ft for aluminum and 10 ft for the split rail and chain link examples. We apply the load at 55% of the height for walls and halfway up for open fences.</p>
+      <p><b>What moves first?</b> We compare the load that turns the footing with the load that breaks the wood or bends the pipe. We assume firm clay with a shear strength of 1,500 lb per square foot. Actual soil and moisture can change the result.</p>
+      <p>Both 4×4 examples use a 10 in footing just 2 ft deep. We assume a 3½ in square post with a bending strength of 4,600 psi. For rot we leave half the area in a square core. Our dug line post holes are 3 ft deep.</p>
+      <p>In clay we drive 2⅜ in SS20 steel 4 ft. The 7 ft example uses 2⅞ in steel. The model assumes walls of 0.095 and 0.110 in respectively and a yield strength of 50,000 psi. The pipe can start bending before it reaches the model limit.</p>
+      <p>We use the same load from either side. Wind from behind the rails can pull on the fasteners. We don’t calculate nail pullout, end loads or corner loads.</p>
+      <p class="src">Based on ASCE 7-16, chapters 26 and 29, and Broms’ short pile model for clay. The moving air and damage are illustrations. These estimates aren’t wind ratings.</p>`)}`;
   const cv = $('.wind-cv', body), { g, fit } = sizedCanvas(cv);
   let W = 0, H = 0, raf = 0, live = true, scene = null, field = null, fkey = '';
   const res = () => windLoad(st);
@@ -304,13 +302,15 @@ function wind(body) {
     const lean = fg ? leanAt({ V: st.V, Vf: fg.V, lbAtLimit: fg.lb, armFt: r.arm * st.h, h: st.h, bay: st.style.bay, style: st.style.id, mode: fg.mode }) : 0;
     $('#wPostW', body).hidden = $('#rFailW', body).hidden = !fg;
     if (fg) {
-      // each choice of post carries the gust it holds to, for this fence in this yard
-      for (const b of $$('.seg[data-name=wpost] button', body)) { const P = postFor(b.dataset.v, st.h), g = failGust(st, P); b.innerHTML = `${esc(P.name)}<small>${st.V >= g.V ? { tips: 'leans past', snaps: 'snaps at', bends: 'leans past' }[g.mode] : 'holds to'} about ${Math.round(g.V / 5) * 5} mph</small>`; b.classList.toggle('gone', st.V >= g.V); }
-      const how = { tips: 'turn their footings in the ground and the fence leans, more the harder it blows. The footings stay in the ground', snaps: st.side === 'rail' ? 'snap at the soil line, and the rails pull out of the posts that hold' : 'snap at the soil line, and the run goes over together', bends: 'bend at the ground and the fence leans. The steel gets stronger as it bends, so it leans less than wood would, and the pipe and box stay in one piece' }[fg.mode], at = Math.round(fg.V / 5) * 5;
-      $('#rFail', body).textContent = down ? { tips: `Leaning about ${Math.round(lean * 180 / Math.PI)}°: footings gave in the ground`, snaps: 'Down: rotted posts snapped', bends: `Leaning about ${Math.round(lean * 180 / Math.PI)}°, posts intact` }[fg.mode] : `Holds to about ${at} mph`;
-      $('#rFailS', body).textContent = down ? `Past about ${at} mph these posts ${how}. An estimate for firm ground, not a test.` : `Past that these posts ${how}. An estimate for firm ground; soaked ground holds less.`;
+      for (const b of $$('.seg[data-name=wpost] button', body)) {
+        const P = postFor(b.dataset.v, st.h), g = failGust(st, P);
+        b.innerHTML = `${esc(P.name)}<small>${st.V >= g.V ? 'Moves in demo' : 'Holds in demo'}</small>`;
+        b.classList.toggle('gone', st.V >= g.V);
+      }
+      const how = { tips: 'the footing turns', snaps: 'the weakened wood breaks', bends: 'the pipe bends' }[fg.mode];
+      $('#rFail', body).textContent = down ? 'Moves in demo' : 'Holds in demo';
+      $('#rFailS', body).textContent = `In this example ${how} first. Soil and post condition matter. This isn’t a wind rating.`;
       $('#rFailW', body).classList.toggle('bad', down && fg.mode !== 'bends');
-      $('#rFailS', body).textContent += st.side === 'rail' ? ' From this side the wind also pulls the boards and rails away from their nails.' : ' From this side the boards bear on the rails and the rails on the posts, so the posts take all of it.';
     }
     $('#wgN', body).textContent = fmt(r.perPost, 0);
     $('#mQ', body).textContent = `= ${fmt(r.q, 1)} psf at ${st.V} mph`;
@@ -389,66 +389,65 @@ function wind(body) {
 }
 
 // ═════════════════════════════════════════════════════════════════
-// 2. LIFESPAN — the published ranges, and where in the range a fence lands
-// ═════════════════════════════════════════════════════════════════
-// Ranges are the ones already printed in the GFS brochure (p. 9, 11, 31, 77). The
-// toggles only move the estimate inside the range; nothing here goes past it.
+// 2. LIFESPAN — planning figures, without inventing years for individual yard conditions.
+// GFS brochure pp. 9, 11, 77. PVC: Fannie Mae Form 4099 Appendix F, site improvements
+// https://multifamily.fanniemae.com/media/document/pdf/appendix-f-estimated-useful-life-tables
+// Wood moisture and decay: USDA Forest Products Laboratory, Wood Handbook, ch. 14
+// https://research.fs.usda.gov/download/treesearch/37418.pdf
 const LIFE = [
-  { id: 'pt', name: 'Pressure-treated pine', range: [10, 15], wood: true, care: 'Stain or seal every few years', first: 'Boards check, twist and turn gray. Wood posts rot where they meet the soil, where there is both air and water.', src: 'GFS brochure p. 9 (up to about 15 years). Fannie Mae useful-life tables list a 6 ft wood privacy fence at 15 years (10 to 20). HUD’s capital-needs table gives a wood board fence 20 to 25, so this range is on the cautious side.' },
-  { id: 'wrc', name: 'Western Red Cedar', range: [15, 30], wood: true, care: 'Seal every 3 to 5 years, or let it gray', first: 'Surface weathering and graying. The heartwood\'s natural oils resist decay, so boards outlast pine.', src: 'GFS brochure p. 9 and 11 (15 to 30 years). Re-seal interval from brochure p. 27.' },
-  { id: 'nwc', name: 'Northern White Cedar', range: [15, 30], wood: true, care: 'Seal every 3 to 5 years, or let it gray', first: 'Surface weathering. Very decay resistant, and it moves less as it dries than pine.', src: 'GFS brochure p. 9 and 11 (15 to 30 years).' },
-  { id: 'vinyl', name: 'Homeland vinyl', range: [20, 30], care: 'Wash it once a year', first: 'Knocks from mowers and trimmers, and stress at the gate. Thin big-box vinyl fades and cracks first; Homeland walls are thicker.', src: 'Angi: 20 to 30 years. Fannie Mae useful-life tables: PVC fencing 25 years. HUD’s capital-needs table is more cautious, 15 to 20. Homeland limited lifetime warranty (brochure p. 31).' },
-  { id: 'alu', name: 'Elite aluminum', range: [30, 45], plus: true, care: 'Nothing. Rinse if you want', first: 'Very little. Aluminum does not rust, and Elite\'s powder coat is covered for peeling and cracking.', src: 'GFS brochure p. 77 (30+ years). Elite lifetime warranty on the finish (brochure p. 52). HUD’s capital-needs table lists steel or aluminum fence at 20 to 25, which covers painted steel too.' },
-  { id: 'cl', name: 'Galvanized chain link', range: [20, 30], care: 'None', first: 'The zinc coating wears slowly, most where the fabric touches wet soil or mulch.', src: 'GFS brochure p. 77 (20 to 30 years). Fannie Mae and HUD both list chain link at 40 years, so this range is on the cautious side.' },
-  { id: 'clb', name: 'Black vinyl-coated chain link', range: [25, 35], care: 'None', first: 'Trimmer nicks in the coating along the bottom.', src: 'GFS brochure p. 77 (25 to 35 years).' },
-  { id: 'split', name: 'Cedar split rail', range: [15, 30], wood: true, care: 'None needed', first: 'Posts at the soil line. Mortised rails have no nails to work loose.', src: 'GFS brochure p. 77 (15 to 30 years).' }
+  { id: 'pt', name: 'Pressure-treated wood', range: [0, 15], upTo: true, wood: true, first: 'Look for splits in the boards and soft spots on wood posts near the ground.', src: 'GFS brochure p. 9, up to about 15 years.' },
+  { id: 'wrc', name: 'Western Red Cedar', range: [15, 30], wood: true, first: 'Our standard cedar is #2 Western Red Cedar. Turning gray by itself doesn’t mean the wood is rotten.', src: 'GFS brochure pp. 9 and 11.' },
+  { id: 'nwc', name: 'Northern White Cedar', range: [15, 30], wood: true, first: 'Our premium cedar is Northern White Cedar. Check the bottoms of the boards where they stay damp.', src: 'GFS brochure pp. 9 and 11.' },
+  { id: 'vinyl', name: 'Vinyl', range: [25, 25], first: 'Check the bottoms of the posts for trimmer damage and see if the gate still lines up.', src: 'Fannie Mae, Appendix F. The 25 years is a planning figure for a 6 ft PVC fence.' },
+  { id: 'alu', name: 'Aluminum', range: [30, 30], plus: true, first: 'Check the finish for chips and the rails for loose connections.', src: 'GFS brochure p. 77, 30 years or more.' },
+  { id: 'cl', name: 'Galvanized chain link', range: [20, 30], first: 'Look for worn coating on the bottom wires, especially under mulch.', src: 'GFS brochure p. 77.' },
+  { id: 'clb', name: 'Black vinyl-coated chain link', range: [25, 35], first: 'Check the bottom wire for cuts in the coating.', src: 'GFS brochure p. 77.' },
+  { id: 'split', name: 'Cedar split rail', range: [15, 30], wood: true, first: 'Check the cedar posts at ground level and the pockets where the rails fit.', src: 'GFS brochure p. 77.' }
 ];
 const LTOGGLES = [
-  { id: 'seal', label: 'Sealed or stained on schedule', on: m => m.wood && m.id !== 'split', w: .2 },
-  { id: 'steel', label: 'Driven galvanized steel posts (not wood in the ground)', on: m => m.wood && m.id !== 'split', w: .15 },
-  { id: 'sprink', label: 'Lawn sprinklers hit the fence', on: m => m.wood, w: -.25 },
-  { id: 'damp', label: 'Shade, mulch or leaves piled against the bottom', on: m => m.wood || m.id === 'cl', w: -.2 },
-  { id: 'trim', label: 'String trimmer used right along the bottom', on: m => ['vinyl', 'clb', 'cl'].includes(m.id), w: -.2 },
-  { id: 'clear', label: 'Kept clear of soil and mulch', on: m => !m.wood || m.id === 'split', w: .2 }
+  { id: 'seal', label: 'Wood has a finish', on: m => m.wood && m.id !== 'split', tip: 'Check the finish where rain hits the boards.' },
+  { id: 'steel', label: 'Driven galvanized steel posts', on: m => m.wood && m.id !== 'split', tip: 'Check the wood boxes around the posts.' },
+  { id: 'sprink', label: 'Sprinklers hit the fence', on: m => m.wood, tip: 'Aim sprinklers away from the boards.' },
+  { id: 'damp', label: 'Mulch or leaves against the bottom', on: () => true, tip: 'Pull mulch and leaves back so you can see the bottom.' },
+  { id: 'trim', label: 'String trimmer along the fence', on: m => !m.wood, tip: 'Look for nicks near the ground.' }
 ];
-export function lifeEstimate(m, on) {
-  const s = LTOGGLES.filter(x => x.on(m) && on.has(x.id)).reduce((a, x) => a + x.w, 0);
-  const f = clamp(.5 + s, 0, 1);
-  return { f, years: Math.round(m.range[0] + (m.range[1] - m.range[0]) * f) };
+export function lifeEstimate(m) {
+  const [low, high] = m.range;
+  const label = m.plus ? low + '+' : m.upTo ? 'Up to ' + high : low === high ? String(low) : low + '–' + high;
+  // A single figure gets a marker. An open-ended bar runs to the edge of the chart.
+  return { label, years: m.upTo ? high : low };
 }
 function life(body) {
-  let m = LIFE[1]; const on = new Set(['steel', 'seal']);
+  let m = LIFE[1]; const on = new Set(['steel']);
   const MAXY = 50;
   body.innerHTML = `
     <div class="life-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the fence in 3D…</div></div>
     <div class="lab-ctl vs-ctl life-mat"><div class="chips wrap" id="lMat">${LIFE.map(x => `<button class="chip" data-m="${x.id}">${esc(x.name)}</button>`).join('')}</div></div>
     <div class="lab-grid">
-      <div class="lab-vis life-vis"><div class="life-big"><b class="mono" id="lY"></b><span>years, about</span></div>
-        <div class="life-axis" id="lAxis"></div><p class="lab-note" id="lFirst"></p></div>
+      <div class="lab-vis life-vis"><div class="life-big" id="lY"><b class="mono"></b><div><span>years</span><br><small class="src"></small></div></div>
+        <div class="life-axis"><p class="src life-legend">Planning estimate only. Actual life varies.</p></div><p class="lab-note" id="lFirst"></p></div>
       <div class="lab-ctl">
         <div class="lab-label">This yard</div><div class="toggles" id="lTog"></div>
-        <div class="readouts one"><div><b id="lCare"></b><small>Upkeep</small></div></div>
+        <div class="readouts one"><div><b id="lCare"></b><small>What to check</small></div></div>
       </div>
     </div>
-    <div class="lab-card"><div class="lab-label">Every material, side by side</div><div class="lchart" id="lChart"></div></div>
-    ${math(`<p>Each bar is a published range. The estimate starts in the middle and the yard choices move it toward one end. It never goes past the range, because nobody has data for that. The 3D fence is the Executive App's model of each material, shown new; it isn't aged.</p><div id="lSrc"></div>
-      <p><b>Why wood posts fail at the soil line</b>: decay fungi need oxygen, water and a temperature they like. A few inches either side of grade has all three, deeper soil has little oxygen, and the air above dries out. That band is where a wood post rots first, and it is why GFS drives galvanized steel posts.</p>`)}`;
-  const tick = y => `<i style="left:${y / MAXY * 100}%"><span>${y}</span></i>`;
+    <div class="lab-card"><div class="lab-label">Published estimates in years</div><div class="lchart" id="lChart"></div></div>
+    ${math(`<p>The years are planning estimates. The switches change what to look for in your yard. We don’t have measurements that put a number of years on each condition.</p><div id="lSrc"></div>
+      <p>Wood that stays damp can decay. Check near the soil line, especially where leaves or mulch trap moisture against the wood.</p>`)}`;
+
   let scene = null, live = true;
   const update = () => {
-    const e = lifeEstimate(m, on);
-    scene?.set({ id: m.id, steel: on.has('steel') });
-    $('#lY', body).textContent = m.plus ? m.range[0] + '+' : e.years;
-    $('#lFirst', body).innerHTML = `<b>What wears out first:</b> ${esc(m.first)}`;
-    $('#lCare', body).textContent = m.care;
-    const careEvery = m.id === 'wrc' || m.id === 'nwc' ? 4 : m.id === 'pt' ? 3 : 0;
-    const ticks = careEvery && on.has('seal') ? Array.from({ length: Math.floor(e.years / careEvery) }, (_, i) => `<em style="left:${(i + 1) * careEvery / MAXY * 100}%" title="Seal"></em>`).join('') : '';
-    $('#lAxis', body).innerHTML = `<div class="la-track"><div class="la-range" style="left:${m.range[0] / MAXY * 100}%;width:${(m.range[1] - m.range[0]) / MAXY * 100}%">${m.plus ? '<span class="la-plus"></span>' : ''}</div>${ticks}<div class="la-mark" style="left:${(m.plus ? m.range[0] : e.years) / MAXY * 100}%"></div></div><div class="la-ticks">${[0, 10, 20, 30, 40, 50].map(tick).join('')}</div><p class="src life-legend">${ticks ? 'Dots: a re-seal about every ' + careEvery + ' years.' : ''}</p>`;
+    const e = lifeEstimate(m);
+    scene?.set({ id: m.id, steel: m.wood && m.id !== 'split' && on.has('steel') });
+    $('#lY b', body).textContent = m.upTo ? '≤' + e.years : e.label;
+    $('#lY small', body).textContent = m.wood && m.id !== 'split' ? (on.has('seal') ? 'Finished' : 'Bare wood') : 'Estimate';
+    $('#lFirst', body).textContent = m.first;
+    $('#lCare', body).textContent = LTOGGLES.filter(x => x.on(m) && on.has(x.id)).map(x => x.tip).join(' ') || 'Check posts and connections after storms.';
     $('#lTog', body).innerHTML = LTOGGLES.filter(x => x.on(m)).map(x => `<label class="tog"><input type="checkbox" data-k="${x.id}" ${on.has(x.id) ? 'checked' : ''}><i></i><span>${esc(x.label)}</span></label>`).join('');
     for (const b of $$('#lMat .chip', body)) { b.setAttribute('aria-pressed', String(b.dataset.m === m.id));
       if (b.dataset.m === m.id) { const box = b.parentElement; if (box.scrollWidth > box.clientWidth + 4) box.scrollLeft += b.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - b.offsetWidth) / 2; } }
-    $('#lChart', body).innerHTML = LIFE.map(x => `<button class="lrow${x === m ? ' on' : ''}" data-m="${x.id}"><span>${esc(x.name)}</span><span class="lr-t"><i style="left:${x.range[0] / MAXY * 100}%;width:${(x.range[1] - x.range[0]) / MAXY * 100}%" class="${x.plus ? 'plus' : ''}"></i></span><b class="mono">${x.plus ? x.range[0] + '+' : x.range[0] + '–' + x.range[1]}</b></button>`).join('');
-    $('#lSrc', body).innerHTML = LIFE.map(x => `<p><b>${esc(x.name)}</b>: ${esc(x.src)}</p>`).join('');
+    $('#lChart', body).innerHTML = LIFE.map(x => `<button class="lrow${x === m ? ' on' : ''}" data-m="${x.id}"><span>${esc(x.name)}</span><span class="lr-t"><i style="left:${x.range[0] / MAXY * 100}%;width:max(2px, ${((x.plus ? MAXY : x.range[1]) - x.range[0]) / MAXY * 100}%)" class="${x.plus ? 'plus' : ''}"></i></span><b class="mono">${lifeEstimate(x).label}</b></button>`).join('');
+    $('#lSrc', body).innerHTML = LIFE.map(x => `<p><b>${esc(x.name)}</b> · ${esc(x.src)}</p>`).join('');
   };
   body.addEventListener('click', e => { const b = e.target.closest('[data-m]'); if (b) { m = LIFE.find(x => x.id === b.dataset.m); update(); } });
   body.addEventListener('change', e => { const c = e.target.closest('[data-k]'); if (c) { c.checked ? on.add(c.dataset.k) : on.delete(c.dataset.k); update(); } });
@@ -464,6 +463,9 @@ function life(body) {
 // ═════════════════════════════════════════════════════════════════
 // 4. FROST & POSTS — cross-section through a winter
 // ═════════════════════════════════════════════════════════════════
+// GFS local reference depths. Ice lenses: FHWA, Geotechnical Aspects of Pavements
+// https://www.fhwa.dot.gov/engineering/geotech/pubs/05037/01.cfm
+// Lift and retention are frost-plan.mjs illustration settings, not frost records.
 function frost(body) {
   let place = PLACES[0], mi = 3, winters = 1, soil = 'clay', winter = WINTERS[0];
   body.innerHTML = `
@@ -474,20 +476,19 @@ function frost(body) {
     </div>
     <div class="lab-grid">
       <div class="lab-vis"><svg class="frost-svg" viewBox="0 0 420 330" aria-label="Soil cross-section with three posts"></svg>
-        <div class="vis-note">Post movement drawn ${DRAWN} times bigger than life so you can see it.</div></div>
+        <div class="vis-note">The drawing magnifies the model’s movement ${DRAWN}×.</div></div>
       <div class="lab-ctl">
         <div class="lab-label">Where</div>${seg('place', PLACES.map(p => [p.id, p.name]), place.id)}
-        <div class="lab-label">Winter</div>${seg('winter', WINTERS.map(w => [w.id, w.name]), winter.id)}
+        <div class="lab-label">Winter</div>${seg('winter', WINTERS.map(w => [w.id, w.id === 'typical' ? 'Shallow freeze' : 'Deep freeze']), winter.id)}
         <div class="readouts one"><div><b id="fWhy"></b><small id="fWhyS"></small></div></div>
-        <div class="vis-note f3d-note" hidden>Post movement drawn ${DRAWN} times bigger than life so you can see it.</div>
+        <div class="vis-note f3d-note" hidden>The drawing magnifies the model’s movement ${DRAWN}×.</div>
       </div>
     </div>
-    ${math(`<p><b>Frost line</b>: how deep the building code says the ground can freeze in the hardest winters, 36 in in Toledo and Lucas County and 42 in across Michigan. Most winters freeze about half that deep. A GFS driven post goes 48 in, past both.</p>
-      <p><b>Frost heave</b>: in wet ground, water is drawn up to the freezing front and freezes into seams of ice (ice lenses) that lift the ground. Frozen soil also grips whatever is in it (adfreeze). A footing whose bottom is in or near the frozen layer rides up with it. At the thaw the ground settles, but loose soil falls into the gap under the footing, so it never quite comes back down, and it creeps up a little more each winter.</p>
-      <p><b>Why depth matters</b>: the arrows show it. Frozen soil grips a post along the frozen part (up arrows). Unfrozen soil below the frost holds it along the rest (down arrows). A footing starts to give once more than half its length is frozen, and rides all the way up with the ground once it is frozen to the bottom. A post with plenty of length below the frost line is held. A flared top, where the top of a hole caved in, gives the frost even more to grab. A 2⅜ in steel pipe has about a quarter as much side per foot for frozen soil to grip as a 10 in concrete plug, and GFS hasn't seen a driven post lift.</p>
-      <p><b>The numbers here are a picture, not a measurement</b>: how far a post moves depends on how wet the soil is, how cold the winter gets and how deep the frost goes. We use the least the ground can lift: water grows about 9% as it freezes, which comes to about ½ in for each foot of wet soil that freezes (¾ in in a typical Toledo winter, 1½ in in a hard one). Ice seams can add a lot to that. About a third is left behind each spring, because a lifted post mostly stays lifted. Drawn ${DRAWN} times bigger.</p>
-      <p><b>No post is frost-proof in every yard</b>. Wet ground lifts more than well-drained ground, and a rough concrete plug gives frost far more to grip than a slim, smooth steel post. Driving 4 ft puts a foot or more of post in ground that doesn't freeze even in the hardest winter.</p>
-      <p class="src">Frost depths: ${PLACES.map(p => esc(p.src)).join('; ')}. Lift from freezing, and posts staying lifted: North Dakota Geological Survey, "Frost Heave" (2011).</p>`)}`;
+    ${math(`<p>We use 36 in for Lucas County and 42 in for Michigan, including Monroe County. These are reference depths. How far the ground actually freezes changes from winter to winter.</p>
+      <p>In wet soil, water can collect and freeze in layers of ice that lift the ground. Frozen soil can grip a post and pull it up too. It may settle only partway back when the ground thaws.</p>
+      <p>The two winters here reach half or all of the reference depth. For each foot frozen, the drawing uses ½ in of ground lift in clay and a fifth as much in sand. It leaves 35% of each post’s peak lift after the thaw.</p>
+      <p>In this example lift starts once frost reaches more than halfway down a footing. The model holds posts still if they reach at least 4 in past the reference depth. Those are drawing rules. They can’t predict how far a post will move in your yard.</p>
+      <p class="src">GFS local depths and FHWA guidance on frost heave. The 24 and 36 in solid footings are examples. We tamp dirt over the concrete in our dug holes.</p>`)}`;
   const svg = $('.frost-svg', body);
   let scene = null;
   const update = () => {
@@ -511,13 +512,12 @@ function frost(body) {
           ${p.pipe ? '' : `<path d="M${x - 20},${gx(0) - L} L${x + 20},${gx(0) - L} L${x + 17},${bot} L${x - 17},${bot} Z" fill="#9aa3ab" opacity=".9"/>`}
           <rect x="${x - w / 2}" y="${top - 52 - L}" width="${w}" height="${(p.pipe ? bot : gx(p.postBotIn) - L) - (top - 52 - L)}" fill="${p.pipe ? '#c8d2dc' : '#a68b60'}" rx="${p.pipe ? 4 : 1}" ${p.pipe ? 'stroke="#eef3f7" stroke-width=".8"' : ''}/>
           ${L > 1.5 ? `<path d="M${x},${top - 60 - L} v-14 m-6 6 l6 -6 l6 6" stroke="#ef5b5b" stroke-width="2.2" fill="none"/>` : ''}
-          <text x="${x}" y="${top - 74 - Math.min(L, 16)}" text-anchor="middle" class="svg-n">${esc(p.name)}</text>
+          <text x="${x}" y="${top - 74 - Math.min(L, 16)}" text-anchor="middle" class="svg-n">${p.pipe ? esc(p.name) : 'Concrete'}</text>
           <text x="${x}" y="${328}" text-anchor="middle" class="svg-l">${esc(p.sub)}</text>`; }).join('')}`;
     }
     const fz = frozenAt(mi, place.frost * winter.reach), up = ls.map(l => l.lift > .05);
-    $('#fWhy', body).textContent = up[0] && up[1] ? 'Both concrete footings have been lifted' : up[0] ? 'The typical 24 in footing is being lifted' : fz.depth - fz.thawed > 1 ? 'Every post is holding' : 'The ground is thawed';
-    $('#fWhyS', body).textContent = winter.id === 'typical' ? `A typical winter freezes about ${Math.round(place.frost * winter.reach)} in down. A footing with more than half its length in frozen ground starts to lift. GFS drives steel to 48 in, past the ${place.frost} in frost line.`
-      : `A hard winter freezes all the way to the ${place.frost} in frost line, so even a footing that stops right at it can be lifted. GFS drives steel to 48 in.`;
+    $('#fWhy', body).textContent = up[0] && up[1] ? 'Both footings lifted in the model' : up[0] ? 'The 24 in footing lifted' : fz.depth - fz.thawed > 1 ? 'No lift shown' : 'The ground is thawed';
+    $('#fWhyS', body).textContent = `This example freezes to ${Math.round(place.frost * winter.reach)} in at its coldest. We drive steel 48 in deep, ${48 - place.frost} in past the local reference depth.`;
   };
   bindSeg(body, (n, v) => { if (n === 'place') place = PLACES.find(p => p.id === v); if (n === 'winter') winter = WINTERS.find(w => w.id === v); update(); });
   // The winters play by themselves: one after another, with a short pause each spring, until the
@@ -557,41 +557,46 @@ function frost(body) {
 // ═════════════════════════════════════════════════════════════════
 // 5. GATE SAG — the gate's weight on its hinges, the frame, the brace, the hinge post, frost
 // ═════════════════════════════════════════════════════════════════
-// The model is in gate-plan.mjs (Eurocode 5 nail slip and creep, NDS nail factors, USDA Wood Handbook
-// shrinkage, beam formulas for the post, the Frost & posts model). In 3D the gate is the Executive
-// App's own; without 3D the same sums run on the gate's measured shape and a drawing shows it.
-const G_BRACES = GBRACES;
+// Hinge force from moment balance: OpenStax, University Physics vol. 1 §12.2
+// https://openstax.org/books/university-physics-volume-1/pages/12-2-examples-of-static-equilibrium
+// Frame slip, creep and latch thresholds are gate-plan.mjs assumptions.
+// The scenes use different internal time scales. Show progress without predicting failure dates.
+function demoProgress(body, name, value) {
+  const control = $(`[name=${name}]`, body);
+  const progress = Math.round(value / control.max * 100) + '%';
+  $(`[data-out=${name}]`, body).textContent = progress;
+  control.setAttribute('aria-valuetext', progress);
+}
+const G_BRACES = [['none', 'No brace'], ['wrong', 'Reverse diagonal'], ['right', 'Compression brace'], ['steel', 'Welded steel']];
 function gate(body) {
   const st = { w: 4, brace: 'right', post: 'steel', y: 0, playing: false };
   body.innerHTML = `
     <div class="gate-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the gate in 3D…</div></div>
     <div class="lab-ctl vs-ctl">
-      <div class="vs-years"><button class="btn primary" id="gtPlay">Play 15 years</button>${slider('y', 'Years in use', 0, 15, .05, 0)}</div>
+      <div class="vs-years"><button class="btn primary" id="gtPlay">Play demo</button>${slider('y', 'Demo', 0, 15, .05, 0)}</div>
     </div>
     <div class="lab-grid">
       <div class="lab-vis"><svg class="gate-svg" viewBox="0 0 420 300" aria-label="A wood gate on its hinges"></svg>
-        <div class="vis-note">Movement drawn 4 times bigger than life so you can see it.</div></div>
+        <div class="vis-note">Movement shown at 4× the model estimate.</div></div>
       <div class="lab-ctl">
         ${slider('gw', 'Gate width', 3, 6, .5, st.w, ' ft')}
         <div class="lab-label">Frame</div>${seg('brace', G_BRACES, st.brace)}
-        <div class="lab-label">Gate posts</div>${seg('gpost', [['wood', '4×4 wood in concrete'], ['steel', 'GFS 3 in steel, driven']], st.post)}
+        <div class="lab-label">Gate posts</div>${seg('gpost', [['wood', 'Example 4×4 in concrete'], ['steel', 'GFS 2⅞ in steel, driven']], st.post)}
         <div class="readouts">
-          <div><b class="mono" id="gWt"></b><small>lb of gate hanging on the hinges</small></div>
-          <div><b class="mono" id="gPull"></b><small>lb pulling the top hinge off the post</small></div>
-          <div><b class="mono" id="gDrop"></b><small>the latch side has dropped since it was hung</small></div>
+          <div><b class="mono" id="gWt"></b><small>lb estimated gate weight</small></div>
+          <div><b class="mono" id="gPull"></b><small>lb estimated pull at the top hinge</small></div>
+          <div><b class="mono" id="gDrop"></b><small>estimated drop at the latch</small></div>
           <div><b id="gState"></b><small id="gStateS"></small></div>
         </div>
-        <p class="vis-note g3d-note" hidden>Everything moves at true size. Tap Show the math to see how each number is worked out.</p>
+        <p class="vis-note g3d-note" hidden>These are estimates for the gate shown. Actual latch clearance varies.</p>
       </div>
     </div>
-    ${math(`<p><b>Why wide gates sag more</b>: a gate hangs from one side, so its weight works like a lever on the hinges. The top hinge is pulled off the post and the bottom one is pushed in, each with the gate's weight times how far out its middle is, divided by the distance between the hinges. A 6 ft gate weighs about 40% more than a 4 ft one and its weight sits half again as far out, so it pulls about twice as hard on the top hinge.</p>
-      <p><b>The frame</b>: with no brace, only the nails where the pickets cross the rails keep the gate square, and nails slip a little under steady load. Outdoors, wood joints creep: Eurocode 5 puts long-term movement of nailed wood joints kept outside at up to 5 times the first day's. Treated pine also goes up wet; as it dries, nails hold about 70% as well (the NDS wet-service factor).</p>
-      <p><b>Which way a brace goes</b>: a brace from the bottom hinge corner up to the top latch corner is squeezed, so it bears wood on wood and props the latch side up. Run it the other way and it is pulled, so it hangs on the nails at its ends, pulled lengthwise. The NDS gives smooth nails a quarter of their hold in wood that dries after it's built, two-thirds of that again when toe-nailed: about 37 lb for four nails, less than a 4 ft gate asks of them. So the wrong-way brace lets go.</p>
-      <p><b>Even a good brace drops a little</b>: the brace is cut to fit tight between the rails. As the rails dry they shrink across the grain (about 4½% for treated pine going from soaked to 12% moisture, from the USDA Wood Handbook), so each pocket opens about ⅛ in and the latch side settles about ⁵⁄₁₆ in before the brace bears again. That is why wood gates need an adjustment after the first year.</p>
-      <p><b>GFS welded steel frame</b>: 1½ in square steel tube, welded all the way around and corner to corner. A welded frame doesn't slip, creep or shrink, so it stays square.</p>
-      <p><b>The hinge post</b>: the pull on the top hinge bends the post. A 3 in steel post (2⅞ in SS20 pipe, 0.110 in wall) is about 1½ times stiffer than a new 4×4 and doesn't creep; a 4×4 outdoors keeps bending a little more for years (Eurocode 5 creep for wood outside). Posts set in concrete also get lifted by frost, each a little differently, so the latch post and the hinge post drift apart. That share is an estimate, not a measurement: it is the Frost & posts picture for typical Toledo winters, and a wet yard or a hard winter moves posts more. GFS drives its steel 4 ft, below the frost line.</p>
-      <p><b>What isn't counted</b>: kids swinging on the gate, slams, hinge screws working loose, rot, and a footing rocking in soft ground. Each of those only adds to the sag, so the frame and post numbers are the least a gate moves, not the most.</p>
-      <p class="src">Sources: EN 1995-1-1 (Eurocode 5) Table 7.1 nail slip modulus, Table 3.2 and 2.3.2.2 creep; NDS for Wood Construction, nail withdrawal and wet-service factors; USDA Forest Products Laboratory, Wood Handbook (loblolly pine shrinkage and density); GFS brochure p. 23 (steel frame) and p. 6 (posts).</p>`)}`;
+    ${math(`<p><b>What pulls on the hinges?</b> A wider gate puts its weight farther out. Multiply the weight by the distance from the hinges to the gate’s center of gravity, then divide by the distance between the two hinges. That gives the sideways pull at the top hinge.</p>
+      <p>We use a pressure-treated 2×4 frame with a Z-brace or a welded steel frame. The wood brace slopes up from the bottom hinge so the weight squeezes the brace against the frame. Turn it around and the fasteners have to hold it in tension.</p>
+      <p>Wood can shrink as it dries and joints can shift under load. The drawing holds the welded frame square so you can see how much the post alone can move the latch.</p>
+      <p>We use two black butterfly hinges per wood gate leaf and a black latch on the post. In clay we drive 2⅞ in steel gate posts. In sand we set 4×6 treated posts in concrete. The 4×4 in a 30 in footing is here for comparison.</p>
+      <p>The model allows for post bending, joint movement and uneven frost lift. The latch misses past ${LATCH.maxIn} in of offset in this example. Loose hardware and soil movement can change that in a real yard.</p>
+      <p class="src">Hinge forces follow the balance of moments in OpenStax University Physics, vol. 1, section 12.2. The demo shows how the latch can slip out of line. It can’t tell you when that will happen.</p>`)}`;
   const svg = $('.gate-svg', body);
   let scene = null, raf = 0, live = true;
   const frac = v => { const n = Math.round(Math.abs(v) * 16); if (!n) return '0'; const w = Math.floor(n / 16), r = n % 16; let f = ''; if (r) { let a = r, d = 16; while (a % 2 === 0) { a /= 2; d /= 2; } f = `${a}/${d}`; } return [w || '', f].filter(Boolean).join(' '); };
@@ -620,17 +625,18 @@ function gate(body) {
   };
   const draw = () => {
     const r = scene ? scene.numbers() : sag(gateGeom(st.w, st.brace), st);
-    $('[data-out=gw]', body).textContent = st.w + ' ft'; $('[data-out=y]', body).textContent = st.y < .05 ? 'Day one' : `${Math.floor(st.y)} yr${Math.floor(st.y) === 1 ? '' : 's'}`;
+    $('[data-out=gw]', body).textContent = st.w + ' ft';
+    demoProgress(body, 'y', st.y);
     $('#gWt', body).textContent = fmt(r.weightLb); $('#gPull', body).textContent = fmt(r.pullLb);
     $('#gDrop', body).textContent = r.drop < 1 / 32 ? '0 in' : frac(r.drop) + ' in';
     const off = r.offset;
-    $('#gState', body).textContent = off < 1 / 16 ? 'Still where it was hung' : off <= LATCH.cleanIn ? 'Still latches' : off <= LATCH.maxIn ? 'Latches, but needs adjusting' : 'Won’t latch';
-    $('#gStateS', body).textContent = off < 1 / 16 ? 'The rod on the gate still goes straight into the latch on the post.' : `The rod on the gate now sits ${frac(off)} in lower than the latch on the post${r.liftL > .05 ? ', partly because frost has lifted the posts unevenly' : ''}.`;
+    $('#gState', body).textContent = off < 1 / 16 ? 'Aligned in the model' : off <= LATCH.cleanIn ? 'Still latches' : off <= LATCH.maxIn ? 'Latches, but needs adjusting' : 'Won’t latch';
+    $('#gStateS', body).textContent = off < 1 / 16 ? 'The rod lines up with the latch.' : `The rod on the gate now sits ${frac(off)} in lower than the latch on the post${r.liftL > .05 ? ', partly because frost has lifted the posts unevenly' : ''}.`;
     if (!scene) drawSvg(r);
   };
   const setOpt = o => { Object.assign(st, o); if (scene) scene.set({ w: st.w, brace: st.brace, post: st.post, y: st.y }); draw(); };
   const play = () => {
-    if (st.playing) { st.playing = false; $('#gtPlay', body).textContent = 'Play 15 years'; return; }
+    if (st.playing) { st.playing = false; $('#gtPlay', body).textContent = 'Play demo'; return; }
     if (st.y >= 14.9) st.y = 0;
     if (reduced.matches) { setOpt({ y: 15 }); $('[name=y]', body).value = 15; return; }
     st.playing = true; $('#gtPlay', body).textContent = 'Pause';
@@ -641,7 +647,7 @@ function gate(body) {
     raf = requestAnimationFrame(step);
   };
   $('#gtPlay', body).onclick = play;
-  $('[name=y]', body).oninput = e => { st.playing = false; $('#gtPlay', body).textContent = 'Play 15 years'; setOpt({ y: +e.target.value }); };
+  $('[name=y]', body).oninput = e => { st.playing = false; $('#gtPlay', body).textContent = 'Play demo'; setOpt({ y: +e.target.value }); };
   $('[name=gw]', body).oninput = e => setOpt({ w: +e.target.value });
   bindSeg(body, (n, v) => { if (n === 'brace') setOpt({ brace: v }); if (n === 'gpost') setOpt({ post: v }); });
   if (webglOK()) {
@@ -656,39 +662,35 @@ function gate(body) {
 // ═════════════════════════════════════════════════════════════════
 // 0. OUR BUILD VS PREFAB — one section of each, aged year by year
 // ═════════════════════════════════════════════════════════════════
-// Every claim here is one the GFS brochure already makes (p. 5, 6, 14, 25):
-// King Plus = 8 ft galvanized Sch. 40 steel post, 2⅜ in OD, driven 4 ft, a wood
-// box around it, rails nailed across the box, and a flat 2×4 across the top (the King Plus way).
-// Prefab = thin pickets stapled to a light frame on 4×4 wood posts, gaps between
-// panels, can't follow a slope, tends to sag after a few years. The competitor's
-// post is set the two ways p. 6 describes: in tamped dirt about 2 ft deep, or in
-// concrete about 2.5 ft deep.
+// GFS field practice takes precedence over older brochure copy on fasteners
+// and pipe type. Brochure pp. 6, 14 and 31 for King Plus, prefab examples
+// and vinyl. Weathering and collapse are scripted in build-plan.mjs.
 const GFS_PARTS = [
-  { k: 'steel', n: 'Driven steel post', d: 'Galvanized SS20 steel fence pipe, 2⅜ in across, driven 4 ft into undisturbed ground. Below Toledo\'s frost line, with no concrete to heave and no wood underground to rot.' },
-  { k: 'box', n: 'Wood box around every post', d: 'Steel in the ground, wood where you see it. The box gives the rails a full nailing surface and makes the post look like a wood post.' },
-  { k: 'plus', n: 'A flat 2×4 across the top', d: 'A 2×4 laid flat on top of the boxes, behind the boards that rise above it. It ties the posts together and keeps the top line straight.' },
-  { k: 'rails', n: 'Rails nailed across the box', d: '2×4 rails run across the face of each box instead of being toe-nailed between posts, with 3 in galvanized nails.' },
-  { k: 'pickets', n: 'Pickets nailed one at a time', d: 'Cut and fit in your yard with 1¾ in galvanized coil nails. No staples.' },
-  { k: 'grade', n: 'Follows the ground', d: 'Every section follows the grade from post to post, so there is no triangle of gap under the fence on a slope.' }
+  { k: 'steel', n: 'Driven steel in clay', d: 'We use 8 ft galvanized SS20 posts, 2⅜ in outside diameter. We drive them 4 ft and space them 8 ft apart.' },
+  { k: 'box', n: 'Wood box over steel', d: 'We nail the rails to the face of the wood box around the steel post.' },
+  { k: 'plus', n: 'Extra top rail', d: 'The extra rail runs flat across the tops of the boxes behind the pickets.' },
+  { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We use 3 in Paslode galvanized ring-shank nails on the rails.' },
+  { k: 'pickets', n: 'Tight dog-ear pickets', d: 'Each board is a full ¾ in thick, 6 in wide and 6 ft long. We butt them together with the finished side out unless you ask otherwise.' },
+  { k: 'grade', n: 'Following a slope', d: 'Where the slope gets too steep to follow cleanly, we rack the section to match the grade.' }
 ];
 const PRE_PARTS = [
-  { k: 'post', n: '4×4 wood post', d: 'Set about 2 ft deep in tamped dirt, or about 2.5 ft in concrete. Either way, wood sits underground where it rots.' },
-  { k: 'staples', n: 'Thin pickets on a light frame', d: 'A factory panel: pickets about ½ in thick on 2×3 rails, stapled or nailed on.' },
-  { k: 'gap', n: 'Seams at every post', d: 'Panels come in fixed widths, so two panels meet at every post.' },
-  { k: 'slope', n: 'Can\'t follow a slope', d: 'A rectangle panel stays level, so on a slope it leaves gaps underneath or gets stepped.' },
-  { k: 'sag', n: 'Sags after a few years', d: 'The light frame racks and sags between posts.' }
+  { k: 'post', n: '4×4 wood post', d: 'Try two example depths, 2 ft in tamped dirt or 2½ ft in concrete.' },
+  { k: 'staples', n: 'Typical store panel', d: 'The pickets are nailed to the rails. The panel hangs on the posts with nails or screws.' },
+  { k: 'gap', n: 'Panel joints', d: 'Look where the ends of two panels meet on a post.' },
+  { k: 'slope', n: 'Level panel on a slope', d: 'A level section leaves a gap at the low end. How much depends on the slope.' },
+  { k: 'sag', n: 'Sag between posts', d: 'Watch the middle of the panel in this example. The drawing exaggerates the sag.' }
 ];
 const GFS_PARTS_V = [
-  { k: 'steel', n: 'Driven steel inside every post', d: 'A galvanized steel post is driven 4 ft into the ground. Steel adapters clamp onto it, and the vinyl post sleeves down over them. No concrete to lift in frost, and nothing gripping the vinyl at the ground.' },
-  { k: 'wall', n: 'Homeland .150″ post walls', d: 'Thicker walls than the big-box brand (.135″), so the post flexes less in wind and holds up longer.' },
-  { k: 'uv', n: 'ACCU-Shield UV protection', d: 'Made in the USA with UV protection built in, so it stays white instead of yellowing.' },
-  { k: 'grade', n: 'Slopes with the ground', d: 'Rails pass through the posts, so each section follows the grade with no stair-step gaps.' }
+  { k: 'steel', n: 'Vinyl over steel in clay', d: 'We drive galvanized steel 4 ft and use adapters inside the vinyl post.' },
+  { k: 'wall', n: 'Post wall', d: 'The privacy fence drawing calls for a 5 in square post with a 0.150 in wall.' },
+  { k: 'uv', n: 'Vinyl finish', d: 'We leave this side white to compare the two sections. The animation doesn’t test the finish.' },
+  { k: 'grade', n: 'Nominal 8 ft sections', d: 'We rack the section to follow the grade on a steep slope.' }
 ];
 const PRE_PARTS_V = [
-  { k: 'footing', n: 'Post set in a concrete footing', d: 'The usual way: a vinyl post sunk in a concrete plug about 2.5 ft deep.' },
-  { k: 'heave', n: 'Footings lift in frost', d: 'Water gets in, freezes, and pushes the footing a little further out of line each year. Posts lift by different amounts, so the panels rack.' },
-  { k: 'crack', n: 'Cracks at the ground', d: 'Concrete grips the vinyl at the top of the footing, so that is where the post takes the strain. Thinner .135″ walls crack sooner.' },
-  { k: 'yellow', n: 'Yellows in the sun', d: 'Cheaper vinyl yellows faster in the sun.' },
+  { k: 'footing', n: 'Concrete footing', d: 'The example shows a 2½ ft footing. Our dug holes are 3 ft deep.' },
+  { k: 'heave', n: 'Uneven lift', d: 'If frost lifts one post more than the other, the panel can twist out of square.' },
+  { k: 'crack', n: 'Post at ground level', d: 'This example shows a crack near the top of the footing. The model doesn’t predict cracking.' },
+  { k: 'yellow', n: 'Color change', d: 'Yellowing is drawn for comparison. We haven’t measured which finish changes color first.' },
   { k: 'slope', n: 'Stepped on a slope', d: 'Level panels on sloped ground leave a gap underneath.' }
 ];
 // Shared scenery for the side-by-side drawings: sky, tree line, soil with stones, grass, frost.
@@ -719,11 +721,11 @@ function build(body) {
   body.innerHTML = `
     <div class="build-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the two yards in 3D…</div></div>
     <div class="vs-grid">
-      <figure class="vs-card pre"><figcaption><span class="vs-tag bad" id="vsPreT">Big-box prefab</span><b id="vsPreB">Panel on 4×4 wood posts</b><small id="vsPreC"></small></figcaption><svg class="vs-svg" id="vsPre" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsPreS"></p></figure>
-      <figure class="vs-card gfs"><figcaption><span class="vs-tag good" id="vsGfsT">GFS King Plus</span><b id="vsGfsB">Driven steel, built board by board</b><small>Steel driven 4 ft, no concrete</small></figcaption><svg class="vs-svg" id="vsGfs" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsGfsS"></p></figure>
+      <figure class="vs-card pre"><figcaption><span class="vs-tag bad" id="vsPreT">Prefab example</span><b id="vsPreB">Panel on 4×4 wood posts</b><small id="vsPreC"></small></figcaption><svg class="vs-svg" id="vsPre" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsPreS"></p></figure>
+      <figure class="vs-card gfs"><figcaption><span class="vs-tag good" id="vsGfsT">GFS wood</span><b id="vsGfsB">Driven steel, built board by board</b><small>Steel driven 4 ft, no concrete</small></figcaption><svg class="vs-svg" id="vsGfs" viewBox="0 64 380 396"></svg><p class="vs-status" id="vsGfsS"></p></figure>
     </div>
     <div class="lab-ctl vs-ctl">
-      <div class="vs-years"><button class="btn sm primary" id="vsPlay">Play ${BUILD_YEARS} years</button>${slider('yr', 'Years', 0, BUILD_YEARS, .05, 0)}</div>
+      <div class="vs-years"><button class="btn sm primary" id="vsPlay">Play demo</button>${slider('yr', 'Demo', 0, BUILD_YEARS, .05, 0)}</div>
     </div>
     <div class="lab-ctl">
       <div class="vs-opts">
@@ -731,18 +733,16 @@ function build(body) {
         <div id="vsSet"><div class="lab-label">Prefab posts</div>${seg('set', [['dirt', 'In dirt, ~2 ft'], ['concrete', 'In concrete, ~2½ ft']], st.set)}</div>
         <div><div class="lab-label">Yard</div>${seg('slope', [['0', 'Flat'], ['1', 'Sloped']], '0')}</div>
       </div>
-      <p class="vis-note-inline" id="vsNote">Both drawn from the back, so you can see how each is built. Movement and rot are drawn bigger than life so you can see them. Winters show as frost in the ground.</p>
+      <p class="vis-note-inline" id="vsNote">View from the rail side. The drawing exaggerates wear and holds one side still for comparison. The demo can’t tell you when damage will happen.</p>
     </div>
     <div class="vs-parts">
-      <div class="lab-card"><div class="lab-label">What makes ours different (tap one)</div><div class="vs-list" id="vsG"></div></div>
-      <div class="lab-card"><div class="lab-label" id="vsPL">What you get with prefab (tap one)</div><div class="vs-list" id="vsP"></div></div>
+      <div class="lab-card"><div class="lab-label">Our build (tap one)</div><div class="vs-list" id="vsG"></div></div>
+      <div class="lab-card"><div class="lab-label" id="vsPL">Prefab example (tap one)</div><div class="vs-list" id="vsP"></div></div>
     </div>
-    ${math(`<p><b>Why the wood post fails first</b>: decay needs air and water together. On a buried wood post that band is right at the soil line, or where the wood meets the top of the concrete, and that is where it breaks. A steel post has no wood underground.</p>
-      <p><b>Why posts lift</b>: wet ground freezes onto a post and lifts it as the ground heaves. A post that stops inside the frozen layer (about 3 ft in Toledo) rides up a little each winter. A post in concrete can lift the whole footing. A post driven 4 ft is held below the frost line by soil that never freezes.</p>
-      <p><b>Why a prefab panel sags</b>: the panel hangs between two posts on a light stapled frame, so its weight keeps working at the staples and joints. Ours spreads the load across rails nailed to a wood box on a steel post, with a flat 2×4 across the top holding the line.</p>
-      <p><b>Vinyl in concrete</b>: a vinyl post sunk in a concrete plug has the same frost problem as any footing, and the concrete holds the vinyl rigid right at the ground, which is where a pushed post cracks. GFS drives a galvanized steel post, clamps steel adapters to it, and sleeves the vinyl post over the adapters, so there is no footing to lift.</p>
-      <p><b>How long a store fence lasts</b>: Fannie Mae's useful-life table gives a 6 ft wood privacy fence 15 years, 10 to 20 at the outside. We give the store fence longer than that. Its posts lean as they rot at the soil line, then break there at 19 years set in dirt and 21 set in concrete. By then our wood is gray and a picket or two may need replacing, but the posts are steel, so the fence is still standing straight.</p>
-      <p class="src">The specs and comparisons here are the ones printed in the GFS brochure (pages 5, 6, 14, 25 and 31). How fast any one fence goes varies from yard to yard; this is a typical case, not a measurement.</p>`)}`;
+    ${math(`<p><b>Our wood privacy fence.</b> We use cedar or pressure-treated wood. We fasten the pickets with 1¾ in galvanized ring-shank coil nails, two per picket at each rail and three where a rail crosses a post box.</p>
+      <p>In clay we drive steel. In sand we set treated 4×4 line posts and 4×6 gate posts in concrete. Steel set in concrete is an upgrade. We also set vinyl posts in concrete in sand. We rake the dirt from the holes across the yard. Driven posts leave no dirt to spread.</p>
+      <p><b>What can go wrong?</b> If wood stays wet near the ground, it can decay. Frost can lift a footing unevenly. A level panel can leave a gap on a slope.</p>
+      <p class="src">GFS installation details and brochure, pages 6, 14 and 31. The slider shows one possible sequence of damage. It doesn’t measure how long either fence lasts.</p>`)}`;
   const pre = $('#vsPre', body), gfs = $('#vsGfs', body);
   const S = 34, G = 300; // px per ft, ground line
   const groundY = (x) => st.slope ? G - (x - 40) * 0.16 : G; // slope rises to the right
@@ -793,7 +793,7 @@ function build(body) {
       if (sag > 3) s += `<g class="part${hl('sag')}"><path d="M190,${ptop - 12} v${sag + 6}" stroke="#ef5b5b" stroke-width="2"/><text x="198" y="${ptop - 2}" class="svg-l red">SAG</text></g>`;
       $('#vsPreC', body).textContent = dirt ? 'Posts about 2 ft deep in dirt' : 'Posts about 2.5 ft deep in concrete';
       pre.innerHTML = s;
-      $('#vsPreS', body).innerHTML = y < .5 ? 'Looks fine the day it goes in.' : [rot > .6 ? 'Posts rotting at the ' + (dirt ? 'soil line' : 'top of the concrete') : '', heave > 4 ? 'posts pushed up and leaning' : '', sag > 3 ? 'panel sagging' : '', st.slope ? 'gap under the panel' : '', fade > .5 ? 'stapled pickets cupping' : ''].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()) || 'Starting to move.';
+      $('#vsPreS', body).innerHTML = y < .5 ? 'Looks fine the day it goes in.' : [rot > .6 ? 'Posts rotting at the ' + (dirt ? 'soil line' : 'top of the concrete') : '', heave > 4 ? 'posts pushed up and leaning' : '', sag > 3 ? 'panel sagging' : '', st.slope ? 'gap under the panel' : '', fade > .5 ? 'pickets cupping' : ''].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()) || 'Starting to move.';
     }
     // ── GFS ──
     {
@@ -803,7 +803,7 @@ function build(body) {
       const railOffs = [6 * S - 30, 3.1 * S, .7 * S];
       // pickets, seen from the back, nailed one at a time and following the ground
       s += `<g class="part${hl('pickets')}${hl('grade')}">`;
-      const pw = 5.5 / 12 * S, n = Math.round((x1 - x0) / pw), w = (x1 - x0) / n, ear = S / 12; // 5½ in dog-ear pickets, 1 in clips
+      const pw = 6 / 12 * S, n = Math.round((x1 - x0) / pw), w = (x1 - x0) / n, ear = S / 12; // 6 in dog-ear pickets, 1 in clips
       for (let i = 0; i < n; i++) { const xl = x0 + i * w, xr = xl + w, bl = lineAt(xl, 3), br = lineAt(xr, 3), tl = lineAt(xl, 6 * S - 4), tr = lineAt(xr, 6 * S - 4);
         const d = `M${xl},${bl} L${xr},${br} L${xr},${tr + ear} L${xr - ear},${tr} L${xl + ear},${tl} L${xl},${tl + ear} Z`;
         s += `<path d="${d}" fill="${mixHex('#d4bf8f', '#a8a39a', fade)}" stroke="#6f5d3b" stroke-width=".6"/><path d="${d}" fill="url(#gsg)"/><path d="${d}" fill="url(#gss)"/>`; }
@@ -817,16 +817,16 @@ function build(body) {
       // rails run across the face of the boxes, nailed with 3 in galvanized nails
       s += `<g class="part${hl('rails')}">${railOffs.map(o => `<line x1="${x0}" y1="${lineAt(x0, o)}" x2="${x1}" y2="${lineAt(x1, o)}" stroke="#a48a5c" stroke-width="10"/>${px.map(x => `<circle cx="${x - 6}" cy="${lineAt(x, o)}" r="1.8" fill="#d7dde3"/><circle cx="${x + 6}" cy="${lineAt(x, o)}" r="1.8" fill="#d7dde3"/>`).join('')}`).join('')}</g>`;
       // the flat 2x4 that lies across the tops of the boxes
-      s += `<g class="part plus${hl('plus')}"><line x1="${x0 - 14}" y1="${lineAt(x0, 6 * S - 30) - 12}" x2="${x1 + 14}" y2="${lineAt(x1, 6 * S - 30) - 12}" stroke="#d9823f" stroke-width="7"/><text x="190" y="${lineAt(190, 6 * S) - 18}" text-anchor="middle" class="svg-plus">flat 2×4 on top</text></g>`;
+      s += `<g class="part plus${hl('plus')}"><line x1="${x0 - 14}" y1="${lineAt(x0, 6 * S - 30) - 12}" x2="${x1 + 14}" y2="${lineAt(x1, 6 * S - 30) - 12}" stroke="#d9823f" stroke-width="7"/><text x="190" y="${lineAt(190, 6 * S) - 18}" text-anchor="middle" class="svg-plus">Extra top rail</text></g>`;
       gfs.innerHTML = s;
-      $('#vsGfsS', body).textContent = y < .5 ? 'Straight on day one.' : fade > .5 ? 'Still straight and tight. The wood has weathered to gray.' : 'Still straight and tight.';
+      $('#vsGfsS', body).textContent = y < .5 ? 'Straight on day one.' : fade > .5 ? 'Wood shown weathering to gray.' : 'Posts held straight for comparison.';
     }
-    $('[data-out=yr]', body).textContent = y < .05 ? 'Day one' : `${Math.floor(y)} yr${Math.floor(y) === 1 ? '' : 's'}${season > .62 && season < .98 && y > .5 ? ' · winter' : ''}`;
+    demoProgress(body, 'yr', st.years);
     for (const b of $$('.vs-item', body)) b.classList.toggle('on', b.dataset.k === st.focus);
   };
   let raf = 0, live = true;
   const play = () => {
-    if (st.playing) { st.playing = false; $('#vsPlay', body).textContent = `Play ${BUILD_YEARS} years`; return; }
+    if (st.playing) { st.playing = false; $('#vsPlay', body).textContent = 'Play demo'; return; }
     if (st.years >= BUILD_YEARS - .1) st.years = 0;
     st.playing = true; $('#vsPlay', body).textContent = 'Pause';
     let last = performance.now();
@@ -836,7 +836,7 @@ function build(body) {
     raf = requestAnimationFrame(step);
   };
   $('#vsPlay', body).onclick = play;
-  $('[name=yr]', body).oninput = e => { st.playing = false; $('#vsPlay', body).textContent = `Play ${BUILD_YEARS} years`; st.years = +e.target.value; draw(); };
+  $('[name=yr]', body).oninput = e => { st.playing = false; $('#vsPlay', body).textContent = 'Play demo'; st.years = +e.target.value; draw(); };
   bindSeg(body, (n, v) => { if (n === 'set') st.set = v; if (n === 'slope') st.slope = v === '1'; if (n === 'mat') { st.mat = v; lists(); } draw(); });
   lists();
   body.addEventListener('click', e => { const b = e.target.closest('.vs-item'); if (!b) return; st.focus = st.focus === b.dataset.k ? null : b.dataset.k; draw(); });
@@ -844,12 +844,12 @@ function build(body) {
     const v = st.mat === 'vinyl', G1 = v ? GFS_PARTS_V : GFS_PARTS, P1 = v ? PRE_PARTS_V : PRE_PARTS;
     $('#vsG', body).innerHTML = G1.map((p, i) => `<button class="vs-item" data-k="${p.k}"><i>${i + 1}</i><span><b>${esc(p.n)}</b><small>${esc(p.d)}</small></span></button>`).join('');
     $('#vsP', body).innerHTML = P1.map((p, i) => `<button class="vs-item bad" data-k="${p.k}"><i>${String.fromCharCode(65 + i)}</i><span><b>${esc(p.n)}</b><small>${esc(p.d)}</small></span></button>`).join('');
-    $('#vsPL', body).textContent = v ? 'What you get with vinyl in concrete (tap one)' : 'What you get with prefab (tap one)';
-    $('#vsPreT', body).textContent = v ? 'Typical vinyl install' : 'Big-box prefab'; $('#vsPreB', body).textContent = v ? 'Vinyl post in concrete' : 'Panel on 4×4 wood posts';
-    $('#vsGfsT', body).textContent = v ? 'GFS vinyl' : 'GFS King Plus'; $('#vsGfsB', body).textContent = v ? 'Homeland over driven steel' : 'Driven steel, built board by board';
+    $('#vsPL', body).textContent = v ? 'Concrete example (tap one)' : 'Prefab example (tap one)';
+    $('#vsPreT', body).textContent = v ? 'Vinyl example' : 'Prefab example'; $('#vsPreB', body).textContent = v ? 'Vinyl post in concrete' : 'Panel on 4×4 wood posts';
+    $('#vsGfsT', body).textContent = v ? 'GFS vinyl' : 'GFS wood'; $('#vsGfsB', body).textContent = v ? 'Vinyl over driven steel' : 'Driven steel, built board by board';
     $('#vsSet', body).hidden = v; st.focus = null;
   }
-  // Vinyl: big-box vinyl set in concrete vs Homeland over a driven steel post.
+  // Vinyl: example set in concrete vs vinyl over a driven steel post.
   function drawVinyl(y, yi, fr, hl, fade) {
     const soil = id => scene(id, groundY, fr, G, S), top = G - 6 * S, px = [56, 324], depth = 2.5 * S;
     // competitor: each footing lifts a different amount every winter; posts tip; the panel racks
@@ -878,9 +878,9 @@ function build(body) {
     if (st.slope) s += `<g class="part${hl('slope')}"><path d="M${xa},${lvlA} L${xb},${lvlB} L${xb},${groundY(xb)} L${xa},${groundY(xa)} Z" fill="#ef5b5b" opacity=".25"/><text x="190" y="${(lvlA + groundY(xa)) / 2 + 24}" text-anchor="middle" class="svg-l red">GAP UNDER THE PANEL</text></g>`;
     else if (y > .5) { const ga = groundY(xa) - lvlA, gb = groundY(xb) - lvlB; if (Math.max(ga, gb) > 3) s += `<path d="M${xa},${lvlA} L${xb},${lvlB} L${xb},${groundY(xb)} L${xa},${groundY(xa)} Z" fill="#ef5b5b" opacity=".22"/>`; }
     pre.innerHTML = s;
-    $('#vsPreC', body).textContent = 'Big-box vinyl, posts about 2.5 ft in concrete';
+    $('#vsPreC', body).textContent = 'Example with 2½ ft footings';
     $('#vsPreS', body).textContent = y < .5 ? 'Looks fine the day it goes in.' : [h1 > 4 ? 'Footings lifting by different amounts, panel racking' : '', crack > .4 ? 'post cracking at the concrete' : '', yellow > .5 ? 'vinyl yellowing' : '', st.slope ? 'gap under the panel' : ''].filter(Boolean).join(' · ').replace(/^./, c => c.toUpperCase()) || 'Starting to move.';
-    // GFS: Homeland vinyl over a driven steel post, following the ground
+    // GFS: vinyl over a driven steel post, following the ground
     let g2 = soil('gv');
     const x0 = 56 + pw / 2, x1 = 324 - pw / 2, b0 = groundY(x0) - 6, b1 = groundY(x1) - 6, tt0 = b0 - (6 * S - 26), tt1 = b1 - (6 * S - 26);
     g2 += `<g class="part${hl('grade')}${hl('uv')}"><path d="M${x0},${tt0} L${x1},${tt1} L${x1},${b1} L${x0},${b0} Z" fill="#fdfdfb"/>`;
@@ -896,8 +896,8 @@ function build(body) {
     }
     g2 += `<text x="190" y="${G - 6 * S - 22}" text-anchor="middle" class="svg-l">CUTAWAY: STEEL POST AND ADAPTERS INSIDE</text>`;
     gfs.innerHTML = g2;
-    $('#vsGfsS', body).textContent = y < .5 ? 'Straight on day one.' : 'Still straight, square and white.';
-    $('[data-out=yr]', body).textContent = y < .05 ? 'Day one' : `${Math.floor(y)} yr${Math.floor(y) === 1 ? '' : 's'}${(y - yi) > .62 && (y - yi) < .98 && y > .5 ? ' · winter' : ''}`;
+    $('#vsGfsS', body).textContent = y < .5 ? 'Straight on day one.' : 'Finish held white for comparison.';
+    demoProgress(body, 'yr', st.years);
     for (const b of $$('.vs-item', body)) b.classList.toggle('on', b.dataset.k === st.focus);
   }
   // The yards in 3D, with the Executive App's own models; the drawings stay for devices without 3D.
@@ -906,13 +906,12 @@ function build(body) {
   draw = () => {
     if (!yard3d) return draw2();
     yard3d.set({ y: st.years, mat: st.mat, set: st.set, slope: st.slope }); yard3d.focus(st.focus);
-    const y = st.years, season = y - Math.floor(y);
-    $('[data-out=yr]', body).textContent = y < .05 ? 'Day one' : `${Math.floor(y)} yr${Math.floor(y) === 1 ? '' : 's'}${season > .62 && season < .98 && y > .5 ? ' · winter' : ''}`;
+    demoProgress(body, 'yr', st.years);
     for (const b of $$('.vs-item', body)) b.classList.toggle('on', b.dataset.k === st.focus);
   };
   if (webglOK()) {
     const host = $('.build-3d', body); host.hidden = false; $('.vs-grid', body).hidden = true;
-    $('#vsNote', body).textContent = 'Both seen from the rail side, with the ground cut open at the posts. How far store posts move varies from yard to yard; this is a typical case, drawn at true size. Winters show as frost in the ground and snow on the lawn.';
+    $('#vsNote', body).textContent = 'View from the rail side. The animation holds our posts still and shows possible damage on the other side. The demo can’t tell you when damage will happen.';
     import('./build3d.mjs').then(m => { if (!live) return; $('.l3d-wait', host).remove(); yard3d = m.createBuildScene(host, { specs: app.live?.specs }); body.__build = yard3d; draw();
       // the years start rolling by themselves; touching the slider or the button takes over
       setTimeout(() => { if (live && !st.playing && st.years === 0 && !reduced.matches) play(); }, 1400); })
@@ -929,10 +928,12 @@ function mixHex(a, b, t) {
 // ═════════════════════════════════════════════════════════════════
 // 6. VINYL WALLS — section properties of a 5×5 post, .150 vs .135 wall
 // ═════════════════════════════════════════════════════════════════
-// Wall thicknesses are the ones printed in the brochure (p. 31, 36). The big-box
-// post is drawn at the same 5 in size so only the wall changes. Square hollow
-// section: A = b² − (b − 2t)², I = (b⁴ − (b − 2t)⁴) / 12. Same wind and same
-// material means bending (deflection) goes as 1/I.
+// The Lab scenes use Kingston. Rafab Kingston Privacy Fence CAD, 4/13/2020,
+// https://rafabinc.com/wp-content/uploads/2023/04/kingston.pdf
+// POST 5 × 5 × .150 wall. Nominal 8 × 6 ft section, finishes 90.5 × 70 in.
+// The .135 comparison is illustrative (GFS brochure p. 31). Cantilever bending:
+// MIT 2.002 lecture 2, https://ocw.mit.edu/courses/2-002-mechanics-and-materials-ii-spring-2004/bc25a56b5a91ad29ca5c7419616686f7_lec2.pdf
+// vinyl-plan.mjs assumes fixed bases and full coupling over the steel height.
 export function tube(b, t) { const i = b - 2 * t; return { A: b * b - i * i, I: (b ** 4 - i ** 4) / 12 }; }
 // Runs an animation only while its picture is on screen (saves the iPad's battery when you scroll down to read).
 function onScreen(el, resume) {
@@ -940,35 +941,35 @@ function onScreen(el, resume) {
   s.stop = () => io.disconnect(); return s;
 }
 function vinyl(body) {
-  const B = 5, HOME = .150, BIG = .135;
+  const B = BOX_IN, reinforcedWall = VINYL_POSTS.gfs.wall, exampleWall = VINYL_POSTS.big.wall;
   let V = 58, wob = 0, raf = 0, live = true, scene = null;
-  const h = tube(B, HOME), g = tube(B, BIG), stiff = h.I / g.I, more = h.A / g.A;
+  const h = tube(B, reinforcedWall), g = tube(B, exampleWall), stiff = h.I / g.I, more = h.A / g.A;
   body.innerHTML = `
     <div class="vinyl-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the posts in 3D…</div></div>
     <div class="lab-ctl vs-ctl">${slider('V', 'Gust speed', 20, 90, 1, V, ' mph')}</div>
     <div class="lab-grid">
       <div class="lab-vis"><svg class="vinyl-svg" viewBox="0 0 420 330" aria-label="Two vinyl posts bending in the wind"></svg>
-        <div class="vis-note">Walls drawn thicker so you can see the difference. Bend drawn twice as big as life.</div></div>
+        <div class="vis-note">Walls drawn thicker so you can see the difference. Bend shown at twice the calculated size.</div></div>
       <div class="lab-ctl">
         <div class="readouts">
-          <div><b class="mono" id="vBig"></b><small>big-box post bends at the top</small></div>
-          <div><b class="mono" id="vGfs"></b><small>GFS post bends at the top</small></div>
-          <div><b class="mono">${fmt((stiff - 1) * 100, 0)}%</b><small>stiffer vinyl, from a wall just .015 in thicker</small></div>
-          <div><b class="mono" id="vLoad"></b><small>lb of wind on each 6 ft × 8 ft section right now</small></div>
+          <div><b class="mono" id="vBig"></b><small>estimated bend at top, vinyl alone</small></div>
+          <div><b class="mono" id="vGfs"></b><small>estimated bend at top, vinyl over steel</small></div>
+          <div><b class="mono">${fmt((stiff - 1) * 100, 0)}%</b><small>more bending stiffness from the thicker wall alone</small></div>
+          <div><b class="mono" id="vLoad"></b><small>lb estimated push on a 6 ft × 8 ft section</small></div>
         </div>
         <svg class="vinyl-sec" viewBox="0 0 320 150" aria-label="The two posts cut across at the ground"></svg>
-        <p class="lab-note">The wall is the part you can't see in the store, and it's where cheaper vinyl saves money. Homeland prints it on the spec sheet: 5 in × 5 in posts at .150 in. Ours also sleeves over a steel post driven 4 ft, and the steel does most of the work.</p>
+        <p class="lab-note">The privacy fence drawing shows a 5 in square post with a 0.150 in wall. The 0.135 in wall on the other 5 in post is a typical example. The percentage compares the walls alone. The bend includes the steel.</p>
       </div>
     </div>
-    ${math(`<p><b>Section properties of a square tube</b> (outside size b, wall t): area A = b² − (b − 2t)², moment of inertia I = [b⁴ − (b − 2t)⁴] / 12. Homeland 5 in at .150 in: A = ${fmt(h.A, 3)} in², I = ${fmt(h.I, 2)} in⁴. Big-box .135 in at the same 5 in: A = ${fmt(g.A, 3)} in², I = ${fmt(g.I, 2)} in⁴. For the same load a post bends in proportion to 1/I, so the thicker wall alone bends ${fmt((1 - 1 / stiff) * 100, 1)}% less.</p>
-      <p><b>The wind</b> on each 8 ft section uses the ASCE 7 numbers from the Wind tool (solid 6 ft fence, houses and trees around). It reaches each post through the bottom and top rails, split so the push centres at 0.55 of the height, as ASCE 7 does for walls.</p>
-      <p><b>The bend</b> is worked out up the post from the ground, curvature = moment ÷ (E × I). Rigid PVC: E about 392,000 psi (2,700 MPa). The big-box post is vinyl alone. Ours is vinyl over a 2⅜ in SS20 steel post (0.095 in wall; E 29,000,000 psi, I = 0.443 in⁴) that stands 4 ft above the ground; to there the two bend together, and the steel takes about three-quarters of it.</p>
-      <p><b>Not counted</b>: the footing or the ground giving a little, which adds about the same to both. This shows how far each post bends; it isn't a rating of how much wind either fence can stand.</p>
-      <p class="src">Wall thicknesses from the GFS brochure, p. 31 (big-box .135 in vs Homeland .150 in) and p. 36 (Homeland 5 in × 5 in at .150 in); steel from the brochure spec sheets. The big-box post is drawn at the same 5 in size so only the wall and the steel change. Vinyl in 3D is the app's Kingston section.</p>`)}`;
+    ${math(`<p><b>Wall thickness.</b> For the same vinyl, bending stiffness depends on the shape of the cross section. For a square tube with outside width b and wall t, I = [b⁴ − (b − 2t)⁴] ÷ 12. At 0.135 in we get ${fmt(g.I, 2)} in⁴. At 0.150 in we get ${fmt(h.I, 2)} in⁴, with about ${fmt((more - 1) * 100)}% more vinyl per foot.</p>
+      <p><b>Wind.</b> The drawing lists a finished panel 90½ in wide and 70 in tall. For the wind estimate we use the full nominal 8 ft by 6 ft section among houses. The rails share the push so it acts 55% of the way up.</p>
+      <p><b>Support.</b> Both bases stay fixed. One post bends on its own. On the other we assume the vinyl and a 2⅜ in steel post with an assumed 0.095 in wall bend together for the first 4 ft above ground. Above that only the vinyl bends.</p>
+      <p>We calculate curvature as bending moment divided by stiffness (E × I). We use about 392,000 psi for vinyl and 29 million psi for steel. Real soil, connections and materials vary.</p>
+      <p class="src">Post dimensions from the privacy fence drawing dated April 13, 2020. The thinner wall is an example. The calculation compares two setups. It doesn’t rate either fence for wind.</p>`)}`;
   const svg = $('.vinyl-svg', body), sec = $('.vinyl-sec', body);
   // the two posts cut across at the ground, walls drawn 4 times thicker so the difference shows
-  sec.innerHTML = [[80, BIG, false, 'BIG-BOX .135 IN'], [240, HOME, true, 'GFS .150 IN + STEEL']].map(([cx, t, steel, lab]) => {
-    const s = 5 * 15, w = t * 15 * 4, y = 12;
+  sec.innerHTML = [[80, exampleWall, false, 'EXAMPLE .135 IN'], [240, reinforcedWall, true, '.150 IN + STEEL']].map(([cx, t, steel, lab]) => {
+    const s = B * 15, w = t * 15 * 4, y = 12;
     return `<rect x="${cx - s / 2}" y="${y}" width="${s}" height="${s}" fill="#eef0f1"/><rect x="${cx - s / 2 + w}" y="${y + w}" width="${s - 2 * w}" height="${s - 2 * w}" fill="#0f2034"/>
       ${steel ? `<circle cx="${cx}" cy="${y + s / 2}" r="${2.375 / 2 * 15}" fill="#9fb0bd"/><circle cx="${cx}" cy="${y + s / 2}" r="${(2.375 / 2 - .095 * 2) * 15}" fill="#0f2034"/>` : ''}
       <text x="${cx}" y="${y + s + 18}" text-anchor="middle" class="svg-l">${lab}</text>`;
@@ -986,7 +987,7 @@ function vinyl(body) {
     $('#vBig', body).textContent = fmt(r.big.top, 1) + ' in'; $('#vGfs', body).textContent = fmt(r.gfs.top, 1) + ' in';
     const post = (x, bend, t, label, good) => {
       const top = 70, gy = 250, tipX = x + bend;
-      const sec = (cx, cy) => { const s = 5 * 8, w = t * 8 * 6; return `<rect x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" fill="${good ? '#f4f6f8' : '#e6e8ea'}"/><rect x="${cx - s / 2 + w}" y="${cy - s / 2 + w}" width="${s - 2 * w}" height="${s - 2 * w}" fill="#0f2034"/>${good ? `<circle cx="${cx}" cy="${cy}" r="9.5" fill="none" stroke="#9fb0bd" stroke-width="2.4"/>` : ''}`; };
+      const sec = (cx, cy) => { const s = B * 8, w = t * 8 * 6; return `<rect x="${cx - s / 2}" y="${cy - s / 2}" width="${s}" height="${s}" fill="${good ? '#f4f6f8' : '#e6e8ea'}"/><rect x="${cx - s / 2 + w}" y="${cy - s / 2 + w}" width="${s - 2 * w}" height="${s - 2 * w}" fill="#0f2034"/>${good ? `<circle cx="${cx}" cy="${cy}" r="9.5" fill="none" stroke="#9fb0bd" stroke-width="2.4"/>` : ''}`; };
       return `<path d="M${x - 11},${gy} Q${x - 11},${(gy + top) / 2} ${tipX - 11},${top} L${tipX + 11},${top} Q${x + 11},${(gy + top) / 2} ${x + 11},${gy} Z" fill="${good ? '#f4f6f8' : '#e6e8ea'}" stroke="#9aa8b6"/>
         <rect x="${tipX - 13}" y="${top - 8}" width="26" height="8" rx="2" fill="${good ? '#f4f6f8' : '#e6e8ea'}" stroke="#9aa8b6"/>
         ${bend > 1 ? `<path d="M${x},${top - 18} h${bend}" stroke="${good ? '#3ecf8e' : '#ef5b5b'}" stroke-width="2"/><path d="M${x + bend},${top - 22} v8" stroke="${good ? '#3ecf8e' : '#ef5b5b'}" stroke-width="2"/>` : ''}
@@ -995,7 +996,7 @@ function vinyl(body) {
         <text x="${x}" y="${gy + 94}" text-anchor="middle" class="svg-l">${t.toFixed(3).replace(/^0/, '')}″ WALL</text>`;
     };
     svg.innerHTML = `<rect width="420" height="250" fill="#0f2034"/><rect y="250" width="420" height="80" fill="#1b2c1e"/>
-      ${post(120, r.big.top * k, BIG, 'Big-box vinyl', false)}${post(300, r.gfs.top * k, HOME, 'GFS over steel', true)}
+      ${post(120, r.big.top * k, exampleWall, 'Vinyl alone', false)}${post(300, r.gfs.top * k, reinforcedWall, 'GFS over steel', true)}
       <text x="210" y="34" text-anchor="middle" class="svg-big">${V} mph →</text>`;
   };
   const tick = () => { wob += .08; draw(); if (live && !scene && vis.on && !reduced.matches) raf = requestAnimationFrame(tick); };
@@ -1013,19 +1014,39 @@ function vinyl(body) {
 // Grade Lab lives in its own file; it loads the first time it's opened.
 function gradeTool(body) {
   let stopFn = null, gone = false;
-  body.innerHTML = '<div class="lab-vis" style="min-height:320px;display:grid;place-items:center;color:var(--dim)">Loading Grade Lab…</div>';
-  import('./gradelab.mjs').then(m => { if (gone || current !== 'grade') return; body.innerHTML = ''; stopFn = m.grade(body, { seg, bindSeg, math, fmt, specs: app.live?.specs }); liveWrap(body); });
+  body.innerHTML = '<div class="lab-loading" role="status">Loading Grade Lab…</div>';
+  import('./gradelab.mjs').then(m => {
+    if (gone || current !== 'grade') return;
+    body.replaceChildren();
+    stopFn = m.grade(body, { seg, bindSeg, math, fmt, specs: app.live?.specs });
+    liveWrap(body);
+  }).catch(() => {
+    if (!gone) body.innerHTML = '<p role="status">Grade Lab could not load. Tap All tools and try again.</p>';
+  });
   return () => { gone = true; stopFn?.(); };
 }
 
 // ── No-dig vs dug ────────────────────────────────────────────────
-// The numbers behind "no leftover dirt": what comes out of a dug post hole and what goes back in.
+// Crew bag counts are per post, not the volume-to-bag conversion used by
+// ui.mjs for the separate 3D scene. The spoil model still assumes ¾ fill.
+// Regular Sakrete High-Strength Concrete Mix, 60 lb bag, 0.45 ft³ mixed.
+// https://sakrete.com/product/high-strength-concrete-mix
+// Cold-weather protection: ACI 306R-10 https://concrete.org/portals/0/files/pdf/previews/306r-10web.pdf
+const LINE_BAGS = 2, GATE_BAGS = 3, BAG_LB = 60, BAG_FT3 = .45;
+export function concreteMix(linePosts, gatePosts = 0) {
+  const bags = linePosts * LINE_BAGS + gatePosts * GATE_BAGS;
+  return { bags, concLb: bags * BAG_LB, mixFt3: bags * BAG_FT3 };
+}
+export function linePostEstimate(lengthFt) {
+  const estimate = digNumbers(lengthFt);
+  return { ...estimate, concFt3: LINE_BAGS * BAG_FT3, ...concreteMix(estimate.posts) };
+}
 function dig(body) {
   const st = { len: preset.len ? clamp(Math.round(preset.len / 10) * 10, 40, 2000) : 150, p: 0, playing: false };
   body.innerHTML = `
     <div class="dig-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the two yards in 3D…</div></div>
     <div class="vs-grid">
-      <figure class="vs-card pre"><figcaption><span class="vs-tag bad">Dug &amp; concrete</span><b>Holes dug, posts set in concrete</b><small>How most fences go in</small></figcaption>
+      <figure class="vs-card pre"><figcaption><span class="vs-tag bad">Dug &amp; concrete</span><b>Holes dug, posts set in concrete</b><small>Our usual choice in sand</small></figcaption>
         <svg class="vs-svg dig-a" viewBox="0 36 380 214" role="img" aria-label="A crew digging post holes and setting posts in concrete"></svg><p class="vs-status" id="dgA"></p></figure>
       <figure class="vs-card gfs"><figcaption><span class="vs-tag good">GFS no-dig</span><b>Steel posts driven 4 ft</b><small>No holes, no concrete</small></figcaption>
         <svg class="vs-svg dig-b" viewBox="0 36 380 214" role="img" aria-label="Steel posts driven into the ground with no digging"></svg><p class="vs-status" id="dgB"></p></figure>
@@ -1035,28 +1056,28 @@ function dig(body) {
       ${slider('len', 'Your fence', 40, Math.max(400, st.len), 10, st.len, ' ft')}
     </div>
     <div class="lab-card dig-sum">
-      <div class="lab-label">A <span id="dgLen"></span> fence, side by side</div>
+      <div class="lab-label">A <span id="dgLen"></span> straight run without gates</div>
       <div class="dig-t" role="table">
-        <div class="dig-h" role="row"><span></span><span class="bad">Dug &amp; concrete</span><span class="good">GFS no-dig</span></div>
-        <div role="row"><span>Dirt left in the yard</span><b id="dgDirt"></b><b class="g">None</b></div>
-        <div role="row"><span>Concrete hauled in</span><b id="dgConc"></b><b class="g">None</b></div>
+        <div class="dig-h" role="row"><span></span><span class="bad">Dug in sand</span><span class="good">GFS no-dig</span></div>
+        <div role="row"><span>Dirt to rake out</span><b id="dgDirt"></b><b class="g">None</b></div>
+        <div role="row"><span>Regular mix in ${BAG_LB} lb bags</span><b id="dgConc"></b><b class="g">None</b></div>
         <div role="row"><span>Holes dug in the lawn</span><b id="dgHoles"></b><b class="g">0</b></div>
-        <div role="row"><span>In winter</span><b>Frozen ground to dig, concrete to keep from freezing</b><b class="g">We drive posts all winter</b></div>
+        <div role="row"><span>In winter</span><b>Protect fresh concrete from freezing</b><b class="g">We drive even in frozen ground</b></div>
       </div>
     </div>
     <div class="lab-card">
-      <div class="lab-label">All of that dirt in one pile</div>
+      <div class="lab-label">How much dirt we rake out</div>
       <svg class="dig-pile" viewBox="0 0 380 170" role="img" aria-label="The dirt from every post hole in one pile, next to a 6 foot person"></svg>
       <p class="lab-note" id="dgPileT"></p>
       <div class="dig-barrows" id="dgBar" aria-hidden="true"></div>
-      <p class="lab-note">It's subsoil, not topsoil, so it either gets spread on the lawn or hauled away. With driven posts there's nothing to spread and nothing to haul.</p>
+      <p class="lab-note">We show one pile for scale. Whenever we dig post holes, we rake the extra dirt out across the yard. No-dig leaves no dirt behind. We only grade the yard if you ask for it and pay for it separately.</p>
     </div>
-    ${math(`<p><b>One dug hole</b>: 10 in across and 36 in deep, the size we dig ourselves when a yard calls for concrete. Volume = π × (5 in)² × 36 in = <span class="mono" id="mH"></span> cu ft of dirt in the ground.</p>
-      <p><b>Dirt once it's dug</b>: loose dirt takes up about 30% more room than it did in the ground, and the heavy subsoil around here weighs about 110 lb per cu ft in the ground. A contractor wheelbarrow holds 6 cu ft.</p>
-      <p><b>Concrete</b>: we fill the hole three-quarters of the way with concrete around the 4×4, 27 in of the 36, then tamp dirt over it up to the lawn. An 80 lb bag makes about 0.6 cu ft (manufacturer yield for 80 lb bags), so about 2 bags a post.</p>
-      <p><b>Dirt left over</b>: what came out of the hole, less what gets tamped back in over the concrete.</p>
-      <p><b>Posts</b>: one every 8 ft plus one at the end. Gate posts would add more.</p>
-      <p class="src">Driven posts suit most yards around Toledo. Where the ground calls for it we set posts in concrete instead, and we check before we quote.</p>`)}`;
+    ${math(`<p><b>One line post.</b> In sand we dig a hole 10 in across and 36 in deep. Before the post goes in, that’s π × 5² × 36 ÷ 1,728 = <span class="mono" id="mH"></span> cu ft.</p>
+      <p>We use regular 60 lb concrete mix. We don’t use fast-setting mix. Each bag makes about ${fmt(BAG_FT3, 2)} cu ft. We use two bags around a treated 4×4 line post (about ${fmt(concreteMix(1).mixFt3, 2)} cu ft).</p>
+      <p>At a gate we dig 12 in across and 36 in deep for a treated 4×6. Three bags make about ${fmt(concreteMix(0, 1).mixFt3, 2)} cu ft. We tamp dirt over the concrete. Galvanized steel in concrete is an upgrade.</p>
+      <p><b>Bag count.</b> We count one post every 8 ft or less plus the other end post. This straight run uses the line post count throughout. That’s about <span id="dgMix"></span> cu ft of concrete. Actual fill varies with the hole and the mix.</p>
+      <p><b>Dirt to rake out.</b> We figure the concrete comes about three quarters of the way up. We subtract the dirt tamped back around the post. For this estimate we allow 30% more volume once dug, 110 lb per cubic foot before digging and 6 cubic feet per wheelbarrow. Soil and loads vary.</p>
+      <p class="src">In clay we drive an 8 ft galvanized steel post 4 ft deep. There’s no hole to backfill. The animation shows the steps, not how long the job takes.</p>`)}`;
   const A = $('.dig-a', body), B = $('.dig-b', body), pile = $('.dig-pile', body);
   const G = 168, S = 12, PX = [46, 142, 238, 334];
   const cl = (v, a = 0, b = 1) => clamp(v, a, b);
@@ -1073,9 +1094,9 @@ function dig(body) {
   const mound = (x, f) => { if (f <= 0) return ''; const w = 26 * Math.sqrt(f), h = 11 * Math.sqrt(f); return `<path d="M${x},${G + 1} Q${x + w * .2},${G - h * 1.05} ${x + w * .5},${G - h} Q${x + w * .8},${G - h * .95} ${x + w},${G + 1} Z" fill="#6a4a2e" stroke="#3d2a19" stroke-width=".8"/><circle cx="${x + w * .35}" cy="${G - h * .55}" r="1.6" fill="#8a6440"/><circle cx="${x + w * .62}" cy="${G - h * .7}" r="1.3" fill="#4a3220"/>`; };
   const clock = (x, y, txt, o) => `<g opacity="${o}"><rect x="${x - 112}" y="${y - 17}" width="224" height="32" rx="16" fill="rgba(10,20,34,.9)" stroke="rgba(140,199,255,.45)"/><circle cx="${x - 94}" cy="${y - 1}" r="8" fill="none" stroke="#8cc7ff" stroke-width="1.6"/><path d="M${x - 94},${y - 6} v5 l4,3" stroke="#8cc7ff" stroke-width="1.6" fill="none"/><text x="${x - 80}" y="${y + 4}" class="svg-l" style="font-size:12px">${txt}</text></g>`;
   const drawA = p => {
-    let s = sky('da'), bags = 0, dirtShown = 0;
+    let s = sky('da'), bags = 0;
     // bags of concrete delivered, used as each post is set
-    const perPost = Math.ceil(digNumbers(8).concFt3 / .6 * 10) / 10;
+    const perPost = LINE_BAGS;
     let used = 0;
     PX.forEach((x, i) => {
       const t0 = .02 + i * .1, dg = cl((p - t0) / .08), pour = cl((p - (.46 + i * .035)) / .03);
@@ -1084,23 +1105,23 @@ function dig(body) {
         const depth = 3 * S * dg;
         s += `<rect x="${x - 5}" y="${G}" width="10" height="${depth}" fill="${pour > 0 ? '#9aa3ab' : '#1b130c'}"/>`;
         if (pour > 0 && pour < 1) s += `<rect x="${x - 5}" y="${G}" width="10" height="${depth * (1 - pour)}" fill="#1b130c"/>`;
-        s += mound(x + 8, dg); dirtShown += dg;
+        s += mound(x + 8, dg * cl((.98 - p) / .16));
         if (dg < 1) s += `<g><rect x="${x - 2}" y="${G - 70}" width="4" height="${70 + depth}" fill="#5c6670"/><path d="M${x - 6},${G + depth - 4} l12,-6 m-12,0 l12,-6 m-12,0 l12,-6" stroke="#9aa3ab" stroke-width="2"/><rect x="${x - 10}" y="${G - 84}" width="20" height="14" rx="3" fill="#d6823f"/></g>`;
       }
       if (pour > 0) s += `<rect x="${x - 2.5}" y="${G - 72}" width="5" height="${72 + 3 * S - 1}" fill="#a68b60" stroke="#6e5638" stroke-width=".5"/>`;
     });
-    const total = Math.ceil(perPost * 4); bags = Math.max(0, Math.round(total - used));
+    const total = perPost * PX.length; bags = Math.max(0, Math.round(total - used));
     for (let b = 0; b < bags; b++) { const bx = 6 + (b % 3) * 11, by = G - 7 - Math.floor(b / 3) * 7; s += `<rect x="${bx}" y="${by}" width="10" height="7" rx="1.5" fill="#cfc7b6" stroke="#8d8576" stroke-width=".6"/>`; }
     const fenceOn = cl((p - .82) / .12);
     if (fenceOn > 0) {
       for (const y of [G - 12, G - 38, G - 64]) s += `<rect x="${PX[0]}" y="${y}" width="${PX[3] - PX[0]}" height="4" fill="#b98757" opacity="${fenceOn}"/>`;
       s += pickets(fenceOn, PX[0] - 3, PX[3] + 3);
-      PX.forEach((x, i) => { s += mound(x + 8, 1); });
+      s += `<path d="M10,${G} H370" stroke="#8a6440" stroke-width="2" opacity="${fenceOn}"/>`;
     }
-    if (p >= .99) s += `<text x="190" y="${G + 72}" text-anchor="middle" class="svg-l halo" fill="#ffd2b0">DIRT PILES LEFT ON THE LAWN</text>`;
+    if (p >= .99) s += `<text x="190" y="${G + 72}" text-anchor="middle" class="svg-l halo" fill="#ffd2b0">DIRT RAKED ACROSS THE YARD</text>`;
     A.innerHTML = s;
     const holes = PX.filter((x, i) => p > .02 + i * .1).length;
-    $('#dgA', body).textContent = p <= 0 ? 'A clean yard, before anyone digs.' : p < .45 ? `Digging hole ${Math.min(4, holes)} of 4. Every hole leaves a pile of dirt on the lawn.` : p < .82 ? 'Setting each post in concrete and tamping dirt over it.' : 'Fence up, plus 4 dirt piles to spread or haul away.';
+    $('#dgA', body).textContent = p <= 0 ? 'A clean yard, before anyone digs.' : p < .45 ? `Digging hole ${Math.min(4, holes)} of 4. Each line post takes two 60 lb bags.` : p < .82 ? 'Setting each post in concrete and tamping dirt over it.' : 'We rake the dirt from the holes out across the yard.';
   };
   const drawB = p => {
     let s = sky('db');
@@ -1118,9 +1139,9 @@ function dig(body) {
       s += `<rect x="${PX[0] - 4}" y="${G - 73}" width="${PX[3] - PX[0] + 8}" height="3" fill="#a8774b" opacity="${fence}"/>`;
       s += pickets(fence, PX[0] - 3, PX[3] + 3);
     }
-    if (p >= .99 || p === 0) s += `<text x="190" y="${G + 72}" text-anchor="middle" class="svg-l halo" fill="#b5f3d4">${p === 0 ? 'SAME YARD' : 'NO DIRT. NO CONCRETE. LAWN LEFT AS IT WAS.'}</text>`;
+    if (p >= .99 || p === 0) s += `<text x="190" y="${G + 72}" text-anchor="middle" class="svg-l halo" fill="#b5f3d4">${p === 0 ? 'SAME YARD' : 'NO DIRT LEFT OVER'}</text>`;
     B.innerHTML = s;
-    $('#dgB', body).textContent = p <= 0 ? 'The same yard.' : p < .32 ? 'Driving each steel post 4 ft into the ground. Nothing comes out of it.' : p < .6 ? 'Building the fence on the posts right away.' : 'Done, with nothing to clean up but scraps.';
+    $('#dgB', body).textContent = p <= 0 ? 'The same yard.' : p < .32 ? 'Driving each steel post 4 ft into the ground. No hole to backfill.' : p < .6 ? 'Building the fence on the posts right away.' : 'Fence up, no dirt left over.';
   };
   const drawPile = n => {
     const ft = 18, Gp = 150, R = Math.cbrt(n.looseFt3 / .733), H = R * .7; // loose clay at about 35°
@@ -1133,10 +1154,11 @@ function dig(body) {
       <text x="${cx}" y="${Gp + 16}" text-anchor="middle" class="svg-l">${fmt(R * 2, 1)} FT ACROSS · ${fmt(H, 1)} FT TALL</text>`;
   };
   const update = () => {
-    const n = digNumbers(st.len);
+    const n = linePostEstimate(st.len);
     $('[data-out=len]', body).textContent = st.len + ' ft'; $('#dgLen', body).textContent = st.len + ' ft';
     $('#dgDirt', body).textContent = `${fmt(n.looseYd3, 1)} cu yd · about ${fmt(Math.ceil(n.barrows))} wheelbarrow loads · ${fmt(Math.round(n.lb / 100) * 100)} lb`;
     $('#dgConc', body).textContent = `${n.bags} bags · ${fmt(n.concLb)} lb`;
+    $('#dgMix', body).textContent = fmt(n.mixFt3, 2);
     $('#dgHoles', body).textContent = n.posts;
     $('#dgPileT', body).textContent = `${n.posts} holes for a ${st.len} ft fence. About ${fmt(n.lb / 2000, 1)} tons of dirt, ${fmt(Math.ceil(n.barrows))} wheelbarrow loads.`;
     $('#dgBar', body).innerHTML = Array.from({ length: Math.min(40, Math.ceil(n.barrows)) }, () => `<svg viewBox="0 0 32 20"><path d="M3,6 h20 l-3,7 h-14 z" fill="#5d6b78"/><path d="M5,6 q9,-7 18,0 z" fill="#6a4a2e"/><circle cx="22" cy="16" r="3" fill="none" stroke="#9fb4c8" stroke-width="1.6"/><path d="M20,13 l2,3 M3,6 l-2,-3" stroke="#9fb4c8" stroke-width="1.6"/></svg>`).join('') + (n.barrows > 40 ? `<span class="mono">+${Math.ceil(n.barrows) - 40}</span>` : '');
