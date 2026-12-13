@@ -1,5 +1,6 @@
 // Anonymous visual catalog only. Never read staff settings or copy a price list.
-const fields=['styleNames','styleSpecs','publishedAt','catalogRevision','schemaVersion'];
+import {catalogLabels} from '../../showroom/style-labels.mjs';
+const fields=['styleNames','styleDisplayNames','styleSpecs','publishedAt','catalogRevision','schemaVersion'];
 export const PUBLIC_CATALOG_URL='https://firestore.googleapis.com/v1/projects/ghareeb-fencing/databases/(default)/documents/settings/public?'+fields.map(field=>'mask.fieldPaths='+field).join('&');
 const own=(object,key)=>Object.prototype.hasOwnProperty.call(object,key);
 const safeKey=key=>/^[a-zA-Z][a-zA-Z0-9_]{0,60}$/.test(key)&&!['constructor','prototype','__proto__'].includes(key);
@@ -36,7 +37,9 @@ export function decodePublicCatalog(document){
   }
   const stamp=document.fields.publishedAt?.timestampValue||document.updateTime;
   const updatedAt=typeof stamp==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(stamp)&&Number.isFinite(Date.parse(stamp))?stamp.slice(0,10):undefined;
-  return {names:unique,styleSpecs,updatedAt};
+  const labels=document.fields.styleDisplayNames?.mapValue?.fields||{};
+  const styleDisplayNames=catalogLabels(unique,Object.fromEntries(unique.map(key=>[key,labels[key]?.stringValue])));
+  return {names:unique,styleSpecs,updatedAt,...(Object.keys(styleDisplayNames).length?{styleDisplayNames}:{})};
 }
 export async function readPublicCatalog(fetcher=fetch){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6000);

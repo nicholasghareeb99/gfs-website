@@ -1,3 +1,4 @@
+import {displayStyle,useStyleDisplayNames} from '../../showroom/style-labels.mjs';
 import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectionSize, isChainLink, isOfferedStyle, positiveRate, priceBand, pricingRows, roundPrice } from './ballpark-pricing-rules.mjs';
 
 // Nov 1 pixel audit. Display selection only; stored originals are retained.
@@ -1620,7 +1621,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
 
     // Update summary
     const sumStyle = el('bp-summary-style');
-    if (sumStyle) sumStyle.textContent = fence.name;
+    if (sumStyle) sumStyle.textContent = displayStyle(fence.name);
 
     markComplete('bp-step-2');
     markActive('bp-step-3');
@@ -1719,13 +1720,13 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     const photos=fence?stylePhotoChoices(fence):[];
     const signature=JSON.stringify([id,fence?.name,fence?.detail,photos]);
     if(summary.dataset.signature===signature){syncStylePickerPhoto();return;} summary.dataset.signature=signature;
-    el('bp-style-selected-name').textContent=fence?fence.name:'Find the fence that fits your yard';
+    el('bp-style-selected-name').textContent=fence?displayStyle(fence.name):'Find the fence that fits your yard';
     el('bp-style-selected-detail').textContent=fence?fence.detail:'Browse by material or search a style name. Your measurements stay in place.';
     el('bp-style-browse').textContent=fence?'Change fence style':'Browse fence styles';
     const gallery=el('bp-style-selected-gallery');gallery.replaceChildren();gallery.hidden=!photos.length;
     photos.forEach((photo,i)=>{
       const figure=document.createElement('figure'),img=document.createElement('img'),caption=document.createElement('figcaption');
-      img.src=thumbOf(photo.url,800);img.dataset.full=photo.url;img.alt=photo.kind==='material example'?'Fence example; not the exact selected style':fence.name+(photo.kind==='product rendering'?' — product rendering':' — style reference '+(i+1));img.loading='lazy';img.decoding='async';
+      img.src=thumbOf(photo.url,800);img.dataset.full=photo.url;img.alt=photo.kind==='material example'?'Fence example; not the exact selected style':displayStyle(fence.name)+(photo.kind==='product rendering'?' — product rendering':' — style reference '+(i+1));img.loading='lazy';img.decoding='async';
       if(i===0){img.setAttribute('data-editable-img','bp.fence.'+id+'.photo');img.addEventListener('click',event=>{if(!document.body.classList.contains('editing')||img.hasAttribute('data-editable-img'))return;const card=$$('#bp-fence-options .ballpark-photo-opt').find(card=>card.dataset.id===state.fenceId),target=card?.querySelector('img');if(target){event.preventDefault();event.stopImmediatePropagation();target.click();}});}
       caption.textContent=photo.kind==='material example'?'Similar style shown':photo.kind==='product rendering'?'Product rendering':'Style reference';
       figure.append(img,caption);gallery.append(figure);
@@ -1739,7 +1740,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     const card=$$('#bp-fence-options .ballpark-photo-opt').find(card=>card.dataset.id===state.fenceId),source=card?.querySelector('img');
     // Keep exactly one editor target for the existing persisted image key.
     if(!source){image.setAttribute('data-editable-img','bp.fence.'+state.fenceId+'.photo');return;}
-    image.removeAttribute('data-editable-img');image.src=source.src;image.alt=source.alt||FENCE_PRICING[state.fenceId].name;
+    image.removeAttribute('data-editable-img');image.src=source.src;image.alt=source.alt||displayStyle(FENCE_PRICING[state.fenceId].name);
     image.style.objectFit=source.style.objectFit||'contain';image.style.objectPosition=source.style.objectPosition||'50% 50%';
   }
   // ---- BACK CLOSES OVERLAYS ----
@@ -1905,7 +1906,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   function visibleStyleIds() {
     const ids = Object.keys(FENCE_PRICING);
     const words=styleSearch.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    return ids.filter(id=>(!activeFamily||familyOf(id)===activeFamily)&&words.every(word=>(FENCE_PRICING[id].name+' '+FENCE_PRICING[id].detail+' '+(FAMILY_LABELS[familyOf(id)]||familyOf(id))).toLowerCase().includes(word)));
+    return ids.filter(id=>(!activeFamily||familyOf(id)===activeFamily)&&words.every(word=>(displayStyle(FENCE_PRICING[id].name)+' '+FENCE_PRICING[id].name+' '+FENCE_PRICING[id].detail+' '+(FAMILY_LABELS[familyOf(id)]||familyOf(id))).toLowerCase().includes(word)));
   }
 
   function renderStyleGrid() {
@@ -1930,11 +1931,11 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         <label class="ballpark-photo-opt" data-id="${esc(id)}" style="position:relative;cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid var(--gray-300);transition:all 0.2s ease;display:flex;flex-direction:column;background:var(--white);">
           <input type="radio" name="fenceStyle" value="${esc(id)}" style="position:absolute;opacity:0;pointer-events:none;">
           <div style="aspect-ratio:4/3;background:#e5e7eb;overflow:hidden;display:block;">
-            <img src="${esc(thumbOf(fence.photoThumb || fence.photo, 480))}" data-full="${esc(fence.photoThumb || fence.photo)}" alt="${!fence.imageKind||fence.imageKind==='material example'?'Fence example; not the exact selected style':esc(fence.name)+(fence.imageKind==='product rendering'?' — product rendering':'')}" data-editable-img="bp.fence.${esc(id)}.photo" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:contain;display:block;">
+            <img src="${esc(thumbOf(fence.photoThumb || fence.photo, 480))}" data-full="${esc(fence.photoThumb || fence.photo)}" alt="${!fence.imageKind||fence.imageKind==='material example'?'Fence example; not the exact selected style':esc(displayStyle(fence.name))+(fence.imageKind==='product rendering'?' — product rendering':'')}" data-editable-img="bp.fence.${esc(id)}.photo" loading="lazy" decoding="async" style="width:100%;height:100%;object-fit:contain;display:block;">
           </div>
           <div style="padding:14px 16px;">
             ${fence.photoCaption?'<p style="margin:0 0 8px;font-size:12px;line-height:1.4;color:var(--navy);">'+esc(fence.photoCaption)+'</p>':!fence.imageKind||fence.imageKind==='material example'?'<p style="margin:0 0 8px;font-size:12px;line-height:1.4;color:var(--navy);">'+(fence.photo.endsWith('photo-needed.svg')?'Reference photo needed for this style':'Similar style shown')+'</p>':''}
-            <div style="font-family:var(--serif);font-size:16px;font-weight:600;color:var(--navy);margin-bottom:4px;line-height:1.2;"${grouped?'':' data-editable="bp.fence.'+esc(id)+'.name"'}>${esc(card.title)}</div>
+            <div style="font-family:var(--serif);font-size:16px;font-weight:600;color:var(--navy);margin-bottom:4px;line-height:1.2;"${grouped?'':' data-editable="bp.fence.'+esc(id)+'.name"'}>${esc(displayStyle(card.title))}</div>
             <div style="font-size:12px;color:var(--gray-700);line-height:1.4;"${grouped?'':' data-editable="bp.fence.'+esc(id)+'.detail"'}>${esc(fence.detail)}</div>
             ${card.options?'<div style="margin-top:6px;font-family:var(--mono);font-size:12px;color:var(--cedar-dk,#174a90);line-height:1.4;">'+esc(card.options)+'</div>':''}
           </div>
@@ -2022,7 +2023,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
           // pricing structure to competitors, and a bare $/ft figure also
           // misleads customers — it ignores gates, height factors, removal
           // and panel rounding, so it never matches the real quote.
-          html += `<option value="${esc(id)}">${esc(f.name)}</option>`;
+          html += `<option value="${esc(id)}">${esc(displayStyle(f.name))}</option>`;
         });
         html += '</optgroup>';
       });
@@ -2381,7 +2382,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         <button type="button" data-id="${esc(r.id)}" class="bp-compare-row" style="display:grid;grid-template-columns:64px 1fr auto;gap:14px;padding:14px;border:2px solid ${isSelected ? 'var(--gold)' : 'var(--gray-100)'};border-radius:6px;background:${isSelected ? 'rgba(184,148,90,0.05)' : 'var(--white)'};cursor:pointer;width:100%;text-align:left;transition:all 0.15s ease;align-items:center;">
           <img src="${esc(r.fence.photo)}" alt="" width="64" height="48" loading="lazy" decoding="async" style="width:64px;height:48px;border-radius:4px;object-fit:cover;background:#e5e7eb;">
           <div>
-            <div style="font-family:var(--serif);font-size:15px;font-weight:600;color:var(--navy);">${esc(r.fence.name)}${isSelected ? '  <span style="color:var(--gold-deep);font-size:11px;letter-spacing:0.1em;">YOUR PICK</span>' : ''}</div>
+            <div style="font-family:var(--serif);font-size:15px;font-weight:600;color:var(--navy);">${esc(displayStyle(r.fence.name))}${isSelected ? '  <span style="color:var(--gold-deep);font-size:11px;letter-spacing:0.1em;">YOUR PICK</span>' : ''}</div>
             <div style="font-size:12px;color:var(--gray-700);">${esc(r.fence.detail)}</div>
           </div>
           <div style="font-family:var(--serif);font-size:17px;font-weight:600;color:var(--navy);white-space:nowrap;">
@@ -2523,7 +2524,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
           photoUrl: thumbOf(fence.photoThumb || fence.photo, 900),
           // Say what the picture is: many styles only have a material example.
           photoCaption: !fence.imageKind || fence.imageKind === 'material example' ? 'Example photo. Not the exact style.'
-            : fence.imageKind === 'product rendering' ? 'Product rendering of ' + fence.name + '.' : fence.name + '.',
+            : fence.imageKind === 'product rendering' ? 'Product rendering of ' + displayStyle(fence.name) + '.' : displayStyle(fence.name) + '.',
         };
         let previewTab;
         // iOS needs the preview tab opened during the tap, before the script loads.
@@ -4159,7 +4160,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     for (let i = 0; i < state.sections.length; i++) {
       const section = state.sections[i], fence = FENCE_PRICING[section.fenceId];
       if (!fence) return 'Choose a style for fence style ' + (i + 2) + ', or remove it.';
-      if (!(section.feet > 0)) return 'Enter how many feet of ' + fence.name + ' you need, or remove it.';
+      if (!(section.feet > 0)) return 'Enter how many feet of ' + displayStyle(fence.name) + ' you need, or remove it.';
     }
     const used = sectionTotals().feet;
     if (Number(state.linearFeet) > 0 && used >= state.linearFeet) return overAllocatedText(used, state.linearFeet);
@@ -4167,7 +4168,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   }
   function overAllocatedText(used, total) {
     const main = FENCE_PRICING[state.fenceId];
-    return 'Your added styles add up to ' + used + ' ft and the whole fence is ' + total + ' ft, so nothing is left for ' + (main ? main.name : 'the main style') + '. Lower the added feet or raise the total length in step 1.';
+    return 'Your added styles add up to ' + used + ' ft and the whole fence is ' + total + ' ft, so nothing is left for ' + (main ? displayStyle(main.name) : 'the main style') + '. Lower the added feet or raise the total length in step 1.';
   }
   function projectParts(primaryId) {
     const totals = sectionTotals();
@@ -4208,7 +4209,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     });
   }
   function sectionLines() {
-    return describeParts().map(part => part.feet + ' ft of ' + part.name + (part.heightInName ? '' : ', ' + part.height + ' ft tall') + (part.gates ? ', ' + part.gates : ''));
+    return describeParts().map(part => part.feet + ' ft of ' + displayStyle(part.name) + (part.heightInName ? '' : ', ' + part.height + ' ft tall') + (part.gates ? ', ' + part.gates : ''));
   }
   // Feet of each run drawn on the map, for one-tap fill of an added style.
   function mapRunFeet() {
@@ -4293,7 +4294,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         if (total > 0) rows.forEach(section => {
           const row = document.createElement('div'), labelId = 'bp-assign-' + kind + '-' + section.uid;
           row.className = 'bp-gate-assign__row'; row.dataset.uid = section.uid;
-          row.innerHTML = '<span class="bp-gate-assign__label" id="' + labelId + '">How many ' + noun + ' gates go in the ' + esc(FENCE_PRICING[section.fenceId].name) + '?</span>' + stepperHtml(kind, labelId);
+          row.innerHTML = '<span class="bp-gate-assign__label" id="' + labelId + '">How many ' + noun + ' gates go in the ' + esc(displayStyle(FENCE_PRICING[section.fenceId].name)) + '?</span>' + stepperHtml(kind, labelId);
           row.querySelector('.bp-stepper').addEventListener('click', event => {
             const button = event.target.closest('button[data-step]');
             if (!button || button.disabled) return;
@@ -4328,7 +4329,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       card.innerHTML =
         '<div class="bp-sec__head"><strong>Fence style ' + (index + 2) + '</strong><button type="button" class="bp-sec__remove">Remove</button></div>' +
         '<button type="button" class="bp-sec__style" aria-haspopup="dialog" aria-controls="bp-style-dialog">' +
-          (fence ? '<img alt="" src="' + esc(thumbOf(fence.photoThumb || fence.photo, 200)) + '" data-full="' + esc(fence.photoThumb || fence.photo) + '" loading="lazy" decoding="async"><span><b>' + esc(fence.name) + '</b><small>Change style</small></span>'
+          (fence ? '<img alt="" src="' + esc(thumbOf(fence.photoThumb || fence.photo, 200)) + '" data-full="' + esc(fence.photoThumb || fence.photo) + '" loading="lazy" decoding="async"><span><b>' + esc(displayStyle(fence.name)) + '</b><small>Change style</small></span>'
                  : '<span><b>Choose the style for this part</b><small>Browse fence styles</small></span>') +
         '</button>' +
         '<div class="bp-variants" data-role="variants"></div>' +
@@ -4400,7 +4401,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       else if (used >= total) split.textContent = overAllocatedText(used, total);
       else {
         const lead = document.createElement('b'); lead.textContent = total + ' ft total';
-        split.append(lead, ' = ' + [(Math.round((total - used) * 100) / 100) + ' ft ' + (main ? main.name : 'main style')].concat(state.sections.filter(section => section.feet > 0).map(section => section.feet + ' ft ' + (FENCE_PRICING[section.fenceId] ? FENCE_PRICING[section.fenceId].name : 'added style'))).join(' + '));
+        split.append(lead, ' = ' + [(Math.round((total - used) * 100) / 100) + ' ft ' + (main ? displayStyle(main.name) : 'main style')].concat(state.sections.filter(section => section.feet > 0).map(section => section.feet + ' ft ' + (FENCE_PRICING[section.fenceId] ? displayStyle(FENCE_PRICING[section.fenceId].name) : 'added style'))).join(' + '));
       }
     }
   }
@@ -4448,14 +4449,14 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   function renderSummaryParts() {
     const fence = FENCE_PRICING[state.fenceId], style = el('bp-summary-style');
     const parts = describeParts(), extra = parts.filter(part => !part.primary);
-    if (style && fence) style.textContent = extra.length ? fence.name + ' + ' + extra.length + ' more' : fence.name;
+    if (style && fence) style.textContent = displayStyle(fence.name) + (extra.length ? ' + ' + extra.length + ' more' : '');
     const list = ensureSummaryParts();
     if (!list) return;
     list.hidden = !extra.length;
     if (!extra.length) { list.replaceChildren(); return; }
     list.replaceChildren(...parts.map(part => {
       const item = document.createElement('li'), name = document.createElement('b');
-      name.textContent = part.name;
+      name.textContent = displayStyle(part.name);
       item.append(name, part.feet + ' ft' + (part.gates ? ' · ' + part.gates : ''));
       return item;
     }));
@@ -4535,7 +4536,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       node.scrollIntoView({ block: 'start', behavior: 'smooth' });
       if (focusId) setTimeout(() => el(focusId)?.focus({ preventScroll: true }), 500);
     };
-    const name = fence ? fence.name + (state.sections.length ? ' + ' + state.sections.length + ' more' : '') : '';
+    const name = fence ? displayStyle(fence.name) + (state.sections.length ? ' + ' + state.sections.length + ' more' : '') : '';
     let view;
     if (state.priceUnlocked) {
       const price = heightNeedsReview() ? null : displayPrice();
@@ -4583,7 +4584,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     if (!words.length) return '';
     const ids = Object.keys(FENCE_PRICING);
     const plain = text => String(text).toLowerCase().replace(/[‘’]/g, "'").replace(/\s+/g, ' ').trim();
-    const exact = ids.find(id => plain(FENCE_PRICING[id].name) === plain(wanted));
+    const exact = ids.find(id => plain(FENCE_PRICING[id].name) === plain(wanted) || plain(displayStyle(FENCE_PRICING[id].name)) === plain(wanted));
     if (exact) return exact;
     const hits = ids.filter(id => { const name = ' ' + FENCE_PRICING[id].name.toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9.']+/g, ' ') + ' '; return words.every(word => name.includes(' ' + word + ' ') || name.includes(' ' + word)); });
     if (!hits.length) return '';
@@ -4634,7 +4635,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     if (host.dataset.offer === id) return;
     host.dataset.offer = id;
     const text = document.createElement('p'), button = document.createElement('button');
-    text.textContent = 'You were looking at ' + FENCE_PRICING[id].name + ' in the 3D Studio.';
+    text.textContent = 'You were looking at ' + displayStyle(FENCE_PRICING[id].name) + ' in the 3D Studio.';
     button.type = 'button'; button.className = 'btn btn-primary'; button.textContent = 'Price this style';
     button.addEventListener('click', () => { selectFenceStyle(id); host.hidden = true; host.replaceChildren(); track('style-studio'); });
     host.replaceChildren(text, button);
@@ -4770,6 +4771,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
           if (!Object.values(FENCE_PRICING).some(fence => fence.category === 'pool')) {
             FENCE_PRICING['pool-fence'] = POOL_FENCE;
           }
+          useStyleDisplayNames(Object.values(FENCE_PRICING).map(fence=>fence.name),data.styleDisplayNames);
           window.GFS_BALLPARK_MODEL_OVERRIDES = data.styleSpecs && typeof data.styleSpecs === "object" ? data.styleSpecs : undefined;
           // Settled before any redraw so the wording is right on first paint.
           styleCatalogSettled = true;
@@ -5229,7 +5231,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
           pricingProject: hasRange ? pricingProject() : '',
           estimateEmailOptIn: hasRange,
           notes: [removalScopeNote(), (fd && fd.get('notes')) || '', (hasRange ? 'EMAILED ESTIMATE REQUEST — ' : 'EMAILED PROJECT REQUEST (no price shown) — ') +
-                 'Style: ' + fence.name + ' · Length: ' + state.linearFeet + ' ft · ' +
+                 'Style: ' + displayStyle(fence.name) + ' · Length: ' + state.linearFeet + ' ft · ' +
                  'Height: ' + state.height + ' ft · Gates: ' + (gates.join(' + ') || 'none')].filter(Boolean).join(' · '),
         };
 

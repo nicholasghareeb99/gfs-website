@@ -2,6 +2,7 @@
 // node:vm with small stand-ins. The page is one browser script with no
 // exports, so this is how tests reach its pricing rules and the server-price
 // hooks without a browser. A moved marker fails loudly.
+import {displayStyle,useStyleDisplayNames} from '../public/showroom/style-labels.mjs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import { read } from './helpers.mjs';
@@ -55,7 +56,7 @@ export function fakeTimers() {
 
 /** Runs `code` plus `exposeCode` in a context with the given globals; returns the context. */
 export function run(globals, code) {
-  const context = vm.createContext({ console: { log() {}, warn() {}, error() {} }, Object, JSON, Array, Set, Map, Math, Number, String, RegExp, Error, Promise, URL, Date, ...pricingRules, ...globals });
+  const context = vm.createContext({ displayStyle, useStyleDisplayNames, console: { log() {}, warn() {}, error() {} }, Object, JSON, Array, Set, Map, Math, Number, String, RegExp, Error, Promise, URL, Date, ...pricingRules, ...globals });
   vm.runInContext(code, context);
   return context;
 }

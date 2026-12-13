@@ -1,3 +1,4 @@
+import {displayStyle} from './style-labels.mjs';
 // One customer visit: the styles and pages you heart, the address and the fence you
 // drew on the permit map, and the customer's details. The recap screen sends it all
 // to the customer as a link and saves the customer as a lead in the Executive App
@@ -81,7 +82,7 @@ export function openRecap(x = null) {
         ${data.pages.length ? `<div class="pages">${data.pages.map(n => `<button data-page="${n}"><span class="th" style="background-image:url('${pageImg(n)}')"></span><small>P.${n} · ${esc(D.page(n).title)}</small></button>`).join('')}</div>`
           : `<p class="muted">${ro ? 'No pages picked.' : 'Tap the heart under the brochure to save a page.'}</p>`}</section>
       ${(data.lab || []).length ? `<section><h3>From the Fence Lab <span class="mono">${data.lab.length}</span></h3><div class="lab-list">${data.lab.map(id => `<button class="lab-li" data-lab="${id}">${icons.spark}<span><b>${esc(LAB_NAME[id])}</b><small>${esc(LAB_LINE[id])}</small></span>${icons.next}</button>`).join('')}</div></section>` : ''}
-      ${data.fence ? `<section><h3>Your fence</h3><p>${data.fence.ft ? `<b class="mono">${Math.round(data.fence.ft)} ft</b> of fence` : 'Fence layout'}${(data.fence.geometry.gates || []).length ? ` · ${data.fence.geometry.gates.length} gate${data.fence.geometry.gates.length > 1 ? 's' : ''}` : ''}${data.fence.model ? ` · ${esc(data.fence.model)}` : ''}</p>
+      ${data.fence ? `<section><h3>Your fence</h3><p>${data.fence.ft ? `<b class="mono">${Math.round(data.fence.ft)} ft</b> of fence` : 'Fence layout'}${(data.fence.geometry.gates || []).length ? ` · ${data.fence.geometry.gates.length} gate${data.fence.geometry.gates.length > 1 ? 's' : ''}` : ''}${data.fence.model ? ` · ${esc(displayStyle(data.fence.model))}` : ''}</p>
         <div class="rs-acts"><button class="btn sm blue" data-fence3d>${icons.cube} See it in 3D</button>${ro ? '' : `<button class="btn sm" data-fencemap>${icons.map} Edit on the map</button>`}</div></section>` : ''}
       ${ro ? `<section class="recap-call"><h3>Questions?</h3><p>Call or text Ghareeb Fencing Solutions at <b class="mono">${OFFICE}</b>.</p>
         <div class="rs-acts"><a class="btn primary" href="tel:${OFFICE_TEL}">Call</a><a class="btn" href="sms:${OFFICE_TEL}">Text</a><a class="btn ghost" href="/">ghareebfence.com</a></div></section>`
