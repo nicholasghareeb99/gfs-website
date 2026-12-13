@@ -19,7 +19,7 @@ const XP = -20, XG = 20, HALF = 4, VINYL = 'Kingston - White 6ft';
 const FRAME = { cy: 1.6, w: 12.6, h: 12 };
 
 export function createBuildScene(host, { specs } = {}) {
-  const st = createStage(host, { views: [{ id: 'pre', label: 'Prefab example', tone: 'bad' }, { id: 'gfs', label: 'GFS wood', tone: 'good' }] });
+  const st = createStage(host, { views: [{ id: 'pre', label: 'Prefab example', tone: 'bad' }, { id: 'gfs', label: 'GFS', tone: 'good' }] });
   const R = st.root;
   const tag = (o, what, unit) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; c.userData.unit = unit; } }); return o; };
   const conc = surfaceMaterial(THREE, 'concrete', 0xaaa8a2), slump = surfaceMaterial(THREE, 'soil', 0x5a4636), fillSoil = surfaceMaterial(THREE, 'soil', 0x5f4a37);
@@ -39,6 +39,7 @@ export function createBuildScene(host, { specs } = {}) {
     const gy = x => st.grade(x);
     const vinyl = state.mat === 'vinyl', set = vinyl ? VINYL_SET : SETS[state.set];
     st.views[0].tag.querySelector('.l3d-tag').textContent = vinyl ? 'Vinyl example' : 'Prefab example';
+    st.views[1].tag.querySelector('.l3d-tag').textContent = vinyl ? 'GFS vinyl' : 'GFS wood';
     // GFS: the app's model, following the ground
     const gName = vinyl ? VINYL : STYLE_ND;
     const gfsB = fence(gName, XG - HALF, XG + HALF, { noDig: !vinyl, z: vinyl ? 0 : -2.5 * IN, specs, grade: gy });
