@@ -2,10 +2,23 @@
    Shell: network first so updates arrive, cache as fallback for no-signal yards.
    Brochure pages, photos and fonts: cache first (they are versioned by file name).
    "Save for offline" in the app fills gfs-showroom-media-v1 ahead of time. */
-const SHELL = 'gfs-showroom-shell-v54', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
+const SHELL = 'gfs-showroom-shell-v55', VIEWER = 'gfs-showroom-x3d-v2', MEDIA = 'gfs-showroom-media-v1';
 const CORE = ['./', 'viewer-frame.html', 'viewer-files.mjs', 'index.html', 'app.css?v=27', 'app.js?v=13', 'ui.mjs', 'style-labels.mjs', 'photos.mjs', 'brochure.mjs', 'styles.mjs', 'book-layout.mjs', 'book.mjs', 'ar.mjs', 'model-variants.mjs', './style-finishes.mjs', '/gfs/owner-model-corrections.mjs', 'ar-export.mjs', 'permits.mjs', 'blueprint.mjs', 'visit.mjs', 'reviews.mjs', 'siteplan.mjs', 'lab.mjs', 'lab3d-ok.mjs', 'frost-plan.mjs', 'build-plan.mjs', 'gate-plan.mjs', 'vinyl-plan.mjs', 'wind-plan.mjs', 'gradelab.mjs', 'help.mjs', '/assets/js/studio-quote-context.mjs', 'data.json', 'logo-white.png', 'icon-192.png', 'manifest.webmanifest',
   '/assets/fonts/archivo-latin-wght-normal.woff2', '/assets/fonts/source-sans-3-latin-wght-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-500-normal.woff2', '/assets/fonts/ibm-plex-mono-latin-400-normal.woff2'];
-self.addEventListener('install', e => { e.waitUntil(caches.open(SHELL).then(c => c.addAll(CORE)).then(() => self.skipWaiting())); });
+self.addEventListener('install', e => {
+  e.waitUntil((async () => {
+    const shell = await caches.open(SHELL);
+    await shell.addAll(CORE);
+    // Preserve offline downloads. Only fetch revisions of pages already saved.
+    const media = await caches.open(MEDIA);
+    const saved = new Set((await media.keys()).map(request => request.url));
+    const revised = [...saved].map(href => new URL(href)).filter(url =>
+      url.origin === location.origin && !url.search && !saved.has(url.href + '?v=20261213') &&
+      /^\/assets\/brochure\/(pages|hires)\/p(02|13|14|31|52|77|84|88|89)\.webp$/.test(url.pathname));
+    if (revised.length) await media.addAll(revised.map(url => url.pathname + '?v=20261213'));
+    await self.skipWaiting();
+  })());
+});
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {

@@ -9,7 +9,9 @@ export const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 // Same-origin asset URL from a data path such as "assets/img/x.webp".
 export const asset = p => (!p ? '' : /^https:\/\//.test(p) ? String(p) : '/' + String(p).replace(/^\/+/, ''));
 export const cssUrl = p => `url('${asset(p).replace(/'/g, '%27')}')`;
-export const pageImg = (n, hi = false) => `/assets/brochure/${hi ? 'hires' : 'pages'}/p${String(n).padStart(2, '0')}.webp`;
+// The offline reader caches page images by URL. Refresh only the revised pages.
+const warrantyPages = new Set([2, 13, 14, 31, 52, 77, 84, 88, 89]);
+export const pageImg = (n, hi = false) => `/assets/brochure/${hi ? 'hires' : 'pages'}/p${String(n).padStart(2, '0')}.webp${warrantyPages.has(Number(n)) ? '?v=20261213' : ''}`;
 export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
 export const icons = {
