@@ -110,3 +110,29 @@ test('Leaflet map: the same close-a-loop and Edit lines handles', async ({ page,
   expect(await feet(page)).toBe(loop);
   expect(errors).toEqual([]);
 });
+
+test('fullscreen map instructions fit, fade and return on a mode change', async ({page, context}) => {
+  await mockSite(context);
+  await context.addInitScript(stub);
+  await page.goto('/quote/ballpark/');
+  const consent = page.getByRole('button', {name: 'Only necessary'});
+  if (await consent.isVisible()) await consent.click();
+  await page.locator('#bp-open-map').click();
+  await page.waitForFunction(() => !!window.__gmap);
+  if (!await page.locator('#bp-map-tools.bp-map-full').count()) await page.locator('#bp-map-fullscreen').click();
+  const hint = page.locator('#bp-draw-hint');
+  await expect(hint).toContainText('Move map');
+  await expect(hint).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await hint.evaluate(el => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await expect(hint).toHaveCSS('opacity', '0', {timeout: 12000});
+  await page.locator('#bp-draw-toolbar [data-mode=fence]').click();
+  await expect(hint).toHaveCSS('opacity', '1');
+  await expect(hint).toHaveCSS('opacity', '0', {timeout: 12000});
+  await page.locator('#bp-draw-toolbar summary').filter({hasText: 'More'}).click();
+  const snap = page.locator('#bp-draw-toolbar [data-mode=snap]');
+  await snap.click();
+  await expect(snap).toHaveAttribute('aria-pressed', 'true');
+  await expect(hint.locator('#bp-snap-on')).toBeVisible();
+  await expect(hint).toHaveCSS('opacity', '1');
+});

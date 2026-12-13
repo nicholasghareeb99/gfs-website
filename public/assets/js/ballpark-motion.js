@@ -104,6 +104,24 @@
     if (stepper) requestAnimationFrame(() => bump(stepper.parentElement.querySelector('output')));
   });
 
+  // Full-screen map: rest the floating instructions after 7 s; show them again whenever they change.
+  const hint = document.getElementById('bp-draw-hint');
+  const tools = document.getElementById('bp-map-tools');
+  if (hint && tools) {
+    let restTimer;
+    const wake = () => {
+      clearTimeout(restTimer);
+      hint.classList.remove('bp-hint-rest');
+      if (tools.classList.contains('bp-map-full')) {
+        restTimer = setTimeout(() => hint.classList.add('bp-hint-rest'), 7000);
+      }
+    };
+    const observer = new MutationObserver(wake);
+    observer.observe(hint, { childList: true, characterData: true, subtree: true, attributeFilter: ['style'] });
+    observer.observe(tools, { attributes: true, attributeFilter: ['class'] });
+    wake();
+  }
+
   let queued = false;
   function sync() {
     queued = false;

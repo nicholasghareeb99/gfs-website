@@ -21,6 +21,17 @@ const LAYOUTS = [
   { id: 'yard', name: 'Your yard', yard: true }
 ];
 const GATES = [['none', 'No gate'], ['walk', 'Walk gate'], ['drive', 'Drive gate'], ['both', 'Walk + drive']];
+// Several catalog styles can share a model. Preserve the choice only while it still fits.
+function selectModel(model, height, preferredId) {
+  state.model = model;
+  state.height = height;
+  state.styleId = D.styleById[preferredId]?.models.includes(model)
+    ? preferredId : D.styles.find(style => style.models.includes(model))?.id ?? null;
+}
+
+// The quote chooser and detailed form read the style from studio-style, the same way Fence Studio sends it.
+const arLabel = () => niceModel(state.model);
+const quoteLink = style => import('/assets/js/studio-quote-context.mjs').then(m => m.withStudioStyle('/quote/?from=ar', location.href, style)).catch(() => '/quote/?from=ar');
 export const canAR = (() => { const a = document.createElement('a'); return !!a.relList?.supports?.('ar'); })();
 
 export function familyOfModel(n) {
@@ -86,7 +97,7 @@ export async function init(a, el) {
     if (s) { state.swing = s.dataset.s; save(); render(); moveGates(); resetAR(); setTimeout(prepareAR, 600); }
     if (z) { state.size = z.dataset.z; save(); render(); }
   };
-  $('#arVariants', root).onclick = e => { const b = e.target.closest('[data-m]'); if (b) { state.model = b.dataset.m; state.height = Number(b.dataset.h); load(); } };
+  $('#arVariants', root).onclick = e => { const b = e.target.closest('[data-m]'); if (b) { selectModel(b.dataset.m, Number(b.dataset.h), state.styleId); load(); } };
   $('#arBp', root).onclick = () => import('./blueprint.mjs').then(m => m.openBlueprint(app, state.model, state.styleId ? D.styleById[state.styleId] : null));
   $('#arStyle', root).onclick = () => state.styleId && app.go('styles', { style: state.styleId, detail: true });
   $('#arGo', root).addEventListener('click', goAR);
@@ -137,8 +148,9 @@ export async function init(a, el) {
 const yardGeometry = () => state.geometry || visit.get().fence?.geometry || null;
 export function show(opts = {}) {
   if (opts.geometry) { state.geometry = opts.geometry; state.layout = 'yard'; if (!opts.model && visit.get().fence?.model) opts.model = visit.get().fence.model; }
-  if (opts.model) { state.model = opts.model; state.height = opts.height ?? null; state.styleId = opts.styleId || D.styles.find(s => s.models.includes(opts.model))?.id || null; }
-  if (!state.model) { state.model = D.styles[0].models[0]; state.styleId = D.styles[0].id; }
+  if (opts.model) selectModel(opts.model, opts.height ?? null, opts.styleId);
+  else if (state.model) selectModel(state.model, state.height, state.styleId);
+  else selectModel(D.styles[0].models[0], null, D.styles[0].id);
   const fresh = frame.dataset.key !== key();
   if (fresh) load(); else render();
   if (opts.ar) setTimeout(() => toast(canAR ? 'Getting the AR model ready…' : 'AR opens on iPhone and iPad in Safari'), 300);
@@ -294,7 +306,8 @@ function openQuickLook() {
     const p = new URLSearchParams({ allowsContentScaling: state.size === 'free' ? '1' : '0', checkoutTitle: niceModel(state.model), checkoutSubtitle: 'Ghareeb Fencing Solutions · (419) 214-2107', callToAction: 'Get a free quote' });
     a.href = ar.url + '#' + p.toString().replace(/\+/g, '%20');
     const img = document.createElement('img'); img.alt = ''; img.src = 'icon-192.png'; a.append(img);
-    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') location.href = '/quote/?from=ar&style=' + encodeURIComponent(state.model); });
+    const quote = quoteLink(arLabel());
+    a.addEventListener('message', e => { if (e.data === '_apple_ar_quicklook_button_tapped') quote.then(url => { location.href = url; }); });
   } else { a.href = ar.url; a.download = niceModel(state.model).replace(/[<>:"/\\|?*]/g, '-').slice(0, 90) + '.usdz'; }
   a.style.display = 'none'; document.body.append(a); a.click(); qlLink = a;
 }
@@ -351,7 +364,7 @@ function picker() {
   el.onclick = e => {
     if (e.target === el || e.target.closest('[data-x]')) return close();
     const c = e.target.closest('[data-f]'); if (c) { f = c.dataset.f; $$('[data-f]', el).forEach(b => b.setAttribute('aria-pressed', String(b === c))); draw(); }
-    const it = e.target.closest('[data-n]'); if (it) { state.model = it.dataset.n; state.height = null; state.styleId = D.styles.find(s => s.models.includes(state.model))?.id || null; close(); load(); }
+    const it = e.target.closest('[data-n]'); if (it) { selectModel(it.dataset.n, null, state.styleId); close(); load(); }
   };
   input.oninput = draw;
 }
