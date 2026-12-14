@@ -1,7 +1,7 @@
 // Lifespan in 3D: the chosen material as the Executive App's own model, three sections long, with a
 // label on the spot that wears out first. Nothing is aged or animated here: the years come from the
 // published ranges in the tool, and there's no honest way to draw year 23 of a fence.
-import { THREE, IN, createStage, fence, reveal, solids, overlaps } from './lab3d.mjs';
+import { THREE, IN, createStage, postPipe, fence, reveal, solids, overlaps } from './lab3d.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
 const CEDAR = 'Full Cedar Privacy 6ft', CEDAR_ND = "6' No-dig Cedar dog ear privacy";
@@ -32,9 +32,9 @@ export function createLifeScene(host, { specs } = {}) {
     const half = m.bay * 1.5;
     const F = fence(m.name(nd), 0, 0, { h: m.h, specs, noDig: nd ? true : undefined, extra: m.extra, pts: [-half, -half + m.bay, half - m.bay, half].map(x => [x, 0, ZR]) });
     // the no-dig steel is inside each box above the ground, and under the lawn below it
-    if (nd) reveal(F.parts.filter(p => p.geo === 'CylinderGeometry' && p.kind === 'post'), () => 0);
+    if (nd) reveal(F.parts.filter(postPipe), () => 0);
     const g = new THREE.Group(); g.add(F.group); R.add(g);
-    const posts = F.parts.filter(p => POSTISH.test(p.kind || '') && p.geo !== 'CylinderGeometry').sort((a, b) => a.cx - b.cx);
+    const posts = F.parts.filter(p => POSTISH.test(p.kind || '') && !postPipe(p)).sort((a, b) => a.cx - b.cx);
     const front = Math.max(...F.parts.map(p => p.box.max.z)), top = Math.max(...F.parts.map(p => p.box.max.y));
     built = { k, g, F, id };
     const [text, where] = m.wood ? (nd ? ['Galvanized steel posts: no wood in the ground', 'post'] : ['Wood posts rot first, here at the soil line', 'post']) : m.pin;

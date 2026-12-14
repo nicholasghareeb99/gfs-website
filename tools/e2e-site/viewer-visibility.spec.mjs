@@ -56,6 +56,50 @@ test('Styles opens a visible 3D model and a rendered blueprint', async ({page}, 
   await expectVisibleCanvas(frame, {viewer:true});
 });
 
+test('a direct Lab link waits for the Brochure tab before fetching the book and photo viewer', async ({page}) => {
+  const fetched = new Set();
+  page.on('request', request => {
+    const file = new URL(request.url()).pathname.split('/').pop();
+    if (file === 'brochure.mjs' || file === 'photos.mjs') fetched.add(file);
+  });
+  await openShowroom(page);
+  expect(fetched.size).toBe(0);
+  const tab = page.locator('.dock button[data-mode="brochure"]');
+  await press(tab);
+  await expect(tab).toHaveAttribute('aria-current', 'page');
+  await expect.poll(() => fetched.size).toBe(2);
+});
+
+// Check the painted text, including wrapped pins. The pin anchor itself
+// has no width, and the other view's pins remain in the DOM in solo mode.
+async function vinylHeaderClear(body, sides) {
+  await expect.poll(() => body.evaluate(root => {
+    const visible = el => el.offsetWidth && getComputedStyle(el).opacity !== '0';
+    const controls = [...root.querySelectorAll('.l3d-tag, .l3d-solo')].filter(visible);
+    const bends = [...root.querySelectorAll('.l3d-pin > span')].filter(el =>
+      /^Bends /.test(el.textContent) && visible(el) && getComputedStyle(el.parentElement).opacity === '1');
+    const rowBottom = Math.max(...controls.map(el => el.getBoundingClientRect().bottom));
+    return {
+      count: bends.length,
+      tags: controls.filter(el => el.matches('.l3d-tag')).length,
+      clear: bends.every(el => el.getBoundingClientRect().top >= rowBottom + 3),
+    };
+  })).toEqual({count:sides, tags:sides, clear:true});
+}
+
+const supplier = /\b(?:Paslode|Homeland|Sakrete|Quikrete|Rafab|Kingston|Andon|Elite|Barrette|PostMaster|Master Halco|King Plus)\b/i;
+async function checkLabWords(body) {
+  const words = await body.evaluate(root => {
+    // Include closed explanations, dynamically built parts lists, pins and accessible names.
+    const lab = root.closest('.lab');
+    const text = [...lab.querySelectorAll('*:not(style,script)')].flatMap(el =>
+      [el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('alt'),
+        ...[...el.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.data)]);
+    return text.filter(Boolean).join(' ');
+  });
+  expect(words).not.toMatch(supplier);
+}
+
 for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', 'wind']) {
   test('Fence Lab ' + tool + ' shows a visible 3D canvas', async ({page}) => {
     test.setTimeout(150_000);
@@ -66,9 +110,37 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
     await expect(canvas).toBeAttached({timeout:65_000});
     await canvas.evaluate(element => element.scrollIntoView({block:'center', behavior:'instant'}));
     await expectVisibleCanvas(canvas, {timeout:45_000});
+    const body = page.locator('#v-lab .lab-body');
+    expect(await body.evaluate((el, tool) => el['__' + tool].check(), tool)).toEqual([]);
+    if (tool === 'grade') {
+      const label = body.locator('.l3d-view').last().locator('.l3d-tag');
+      await expect(label).toBeVisible();
+      await expect(label).toContainText(await body.locator('#glGap').innerText());
+      await press(body.locator('[data-pre="dip"]'));
+      await expect(label).toContainText(await body.locator('#glGap').innerText());
+    }
     const comparison = page.locator('#v-lab .l3d-view').first();
-    if (tool === 'vinyl') await expect(comparison.locator('.l3d-tag')).toHaveText('Vinyl example');
+    await checkLabWords(body);
+    if (tool === 'vinyl') {
+      await expect(comparison.locator('.l3d-tag')).toHaveText('Vinyl example');
+      const speed = body.locator('input[name=V]');
+      await expect(speed).toHaveValue('58');
+      await vinylHeaderClear(body, 2);
+      if (page.viewportSize().width === 390) {
+        const buttons = body.locator('.l3d-solo');
+        await expect(buttons.first()).toBeVisible();
+        await expect(buttons.last()).toBeVisible();
+        for (const i of [0, 1]) {
+          await press(buttons.nth(i));
+          await vinylHeaderClear(body, 1);
+          await press(buttons.nth(i));
+          await vinylHeaderClear(body, 2);
+        }
+      }
+    }
     if (tool === 'build') {
+      await expect(body.locator('#vsG [data-k=rails] small')).toHaveText(
+        'We fasten the rails with 3 in galvanized ring-shank nails.');
       await expect(comparison.locator('.l3d-tag')).toHaveText('Prefab example');
       await expect(page.locator('.build-3d .l3d-pin').filter({hasText:'½ in pickets'})).toContainText('Example');
       await page.locator('.vs-years input').press('End');
@@ -78,6 +150,7 @@ for (const tool of ['dig', 'build', 'frost', 'grade', 'gate', 'life', 'vinyl', '
       await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
       await press(page.locator('#v-lab [data-name=mat] [data-v=vinyl]'));
       await expect(tags).toHaveText(['Vinyl example', 'GFS vinyl']);
+      await checkLabWords(body);
       await press(page.locator('#v-lab [data-name=mat] [data-v=wood]'));
       await expect(tags).toHaveText(['Prefab example', 'GFS wood']);
     }

@@ -36,6 +36,7 @@ export function grade(body, kit) {
       .gl-tools #glSay,.gl-tools .gl-hint {font:normal 15px/1.35 var(--font);color:inherit;margin:0}
       .gl-tools .gl-hint {font-size:14px;color:var(--dim)}
       .grade-3d .l3d-pin:not(.gl-handle) {visibility:hidden}
+      .lab-live .grade-3d .l3d-view+.l3d-view .l3d-tag {background:#081929;color:#fff;border-left:4px solid var(--copper-lt);padding:6px 9px;font-weight:700;font-variant-numeric:tabular-nums}
       .grade-3d .gl-handle>span {min-height:44px;min-width:44px;display:grid;place-content:center}
       .lab-live .grade-3d .l3d-tag {font:600 13px/1.2 var(--font);text-transform:none;letter-spacing:0;background:#0c1b2bde;color:white}
       .lab-live .grade-3d .l3d-status {font-size:14px;text-align:center;background:#0c1b2bde}
@@ -289,7 +290,7 @@ export function grade(body, kit) {
       const top = m.kink < 1 ? 'Smooth top' : m.kink < 2.5 ? 'Top bends slightly' : 'Uneven top';
       run.tag.querySelector('.l3d-status').textContent = 'Biggest gap ' + gap + ' · ' + top;
       const gx = m.maxGap > .3 * IN ? m.maxAt : L / 2;
-      close.tag.querySelector('.l3d-tag').textContent = (st.kick ? 'Kickboard' : 'Close-up') + ' · ' + fmt(gx, Number.isInteger(gx) ? 0 : 2) + ' ft from left';
+      close.tag.querySelector('.l3d-tag').textContent = (st.kick ? 'Under kickboard' : 'Gap') + ' · ' + gap + ' · ' + fmt(gx, Number.isInteger(gx) ? 0 : 2) + ' ft from left';
     }
   }
   // 4× close-up of the bottom of the fence where the gap is biggest (or the middle of the run).

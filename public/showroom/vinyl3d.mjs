@@ -66,6 +66,12 @@ export function createVinylScene(host, { specs } = {}) {
     F[id] = { f, g, u, botY: ys[0], topY: ys[ys.length - 1], postTop, zc };
     U[id] = u;
   }
+  // Leave one row for the tags and expand buttons and another for the
+  // measured bend. Keep the pointer near the post even on a short screen.
+  for (const view of st.views) {
+    view.inset.top = 86;
+    view.reserveHeader = true;
+  }
   for (const id of ['big', 'gfs']) st.frameView(id, { cx: XS[id] + .3, cy: 1.7, w: 7.5, h: 11.5 });
 
   // wind: arrows across the yard, drifting left to right

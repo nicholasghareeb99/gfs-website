@@ -7,7 +7,7 @@
 // rest going over the top). The same amount of air flows between neighbouring lines, so they crowd
 // where it's fast. Dashes move along them at the local speed, slowed way down.
 // Red arrows on the face show the push from ASCE 7; their length goes with lb per sq ft.
-import { THREE, IN, createStage, fence, reveal, solids, overlaps } from './lab3d.mjs';
+import { THREE, IN, createStage, postPipe, fence, reveal, solids, overlaps } from './lab3d.mjs';
 import { flowField, streamlines, PIVOT, PANEL_KG } from './wind-plan.mjs';
 import { STYLE, STYLE_ND } from './dig-plan.mjs';
 
@@ -153,7 +153,7 @@ export function createWindScene(host, { specs } = {}) {
     const M = windModel(style, h, post), pts = Array.from({ length: BAYS + 1 }, (_, i) => [0, 0, Z0 - i * bay]);
     const F = fence(M.name, 0, 0, { h, specs, pts, noDig: M.noDig, extra: M.extra });
     // the no-dig steel runs up inside each box; under the ground it's hidden (the yard isn't cut here)
-    if (M.noDig) { const pipes = F.parts.filter(p => p.geo === 'CylinderGeometry' && p.kind === 'post'); reveal(pipes, () => 0); for (const p of pipes) p.unseen = true; }
+    if (M.noDig) { const pipes = F.parts.filter(postPipe); reveal(pipes, () => 0); for (const p of pipes) p.unseen = true; }
     clearPosts(F);
     const g = new THREE.Group(), turn = new THREE.Group(); turn.add(F.group); g.add(turn); R.add(g);
     // which face the model has toward the wind as built, from where its boards sit against its posts

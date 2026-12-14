@@ -1,9 +1,9 @@
 // Fence Lab. Installation details come from GFS field practice (Dec 2026).
 // Brochure references below are to /assets/brochure/gfs-fence-brochure.pdf.
 // The animations use illustrative inputs. They are not field tests or ratings.
-import { $, $$, esc, clamp, icons, reduced, gesture, digNumbers } from './ui.mjs';
+import { $, $$, esc, clamp, icons, reduced, gesture, digNumbers, DIG, MIX, concreteMix } from './ui.mjs';
 import { webglOK } from './lab3d-ok.mjs';
-import { PLACES, MONTHS, WINTERS, POSTS, DRAWN, frozenAt, lift } from './frost-plan.mjs';
+import { PLACES, MONTHS, WINTERS, POSTS, frozenAt, lift } from './frost-plan.mjs';
 import { sag, gateGeom, LATCH } from './gate-plan.mjs';
 import { YEARS as BUILD_YEARS } from './build-plan.mjs';
 import { flowField, streamlines, leanAt } from './wind-plan.mjs';
@@ -25,18 +25,18 @@ import { HELP } from './help.mjs';
 let app, root, D, current = null, stop = null;
 
 const TOOLS = [
-  { id: 'dig', name: 'No-dig vs dug', line: 'Compare driven posts in clay with posts set in concrete in sand',
+  { id: 'dig', name: 'No-dig vs dug', line: 'See how much dirt and concrete a run of fence takes',
     how: [['tap', 'Tap <b>Pause</b>, or slide <b>Install day</b> to any moment.'], ['slide', 'Slide <b>Your fence</b> to the length of your fence.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.'], ['look', 'Check the table for the bags and dirt on your length of fence.']],
-    take: 'In clay we drive steel 4 ft. No holes means no dirt left over. In sand we set posts in concrete and rake the dirt from the holes out across the yard.' },
+    take: 'We can put the fence up the same day either way. Driven posts leave no dirt to rake out.' },
   { id: 'build', name: 'Our build vs prefab', line: 'Compare two 8 ft sections and see where trouble can start',
     how: [['slide', 'Tap <b>Pause</b>, or move the <b>Demo</b> slider to look at the damage.'], ['tap', 'Switch <b>Wood</b> or <b>Vinyl</b>, how the prefab posts are set, and a flat or sloped yard.'], ['tap', 'Tap a part in the lists below to point it out.'], ['drag', 'Drag sideways on a yard to turn it. Pinch to zoom, double-tap to reset.']],
     take: 'After storms we often see wood posts snap where they’ve started to rot. Sometimes the rails pull out of the next post over.' },
   { id: 'frost', name: 'Frost & posts', line: 'Compare three post depths as the ground freezes and thaws',
-    how: [['tap', 'Pick <b>Toledo</b> or <b>Michigan</b>, and a <b>shallow</b> or <b>deep</b> freeze.'], ['look', 'Compare the bottoms of the footings with the frozen layer.'], ['slide', 'Tap <b>Pause</b>, or slide to any <b>month</b> and <b>winter</b>.'], ['drag', 'Drag sideways on the yard to turn it. Pinch to zoom, double-tap to reset.']],
+    how: [['tap', 'Pick <b>Toledo</b> or <b>Michigan</b>, and a <b>shallow</b> or <b>deep</b> freeze.'], ['look', 'Watch the top of the shallow footing rise above the orange line in the close-up.'], ['slide', 'Tap <b>Pause</b>, or slide to any <b>month</b> and <b>winter</b>.'], ['drag', 'Drag sideways on the yard to turn it. Pinch to zoom, double-tap to reset.']],
     take: 'We drive steel 48 in deep in clay. That’s 12 in past the frost depth we use in Lucas County and 6 in past it in Monroe County, Michigan.' },
   { id: 'grade', name: 'Grade Lab', line: 'Shape the yard and see where gaps can open under the fence',
     how: [['tap', 'Pick a yard with a <b>low spot</b>, a <b>hump</b> or a <b>slope</b>.'], ['tap', 'Tap <b>Smooth the top</b> to see how the fence follows the yard.'], ['drag', 'Drag <b>up or down</b> on the yard to change its shape.'], ['look', "Check the gap that's left in the close-up."]],
-    take: 'Whenever we dig post holes, we rake the dirt out across the yard. No-dig leaves no dirt to spread. A kickboard sits at ground level or above it.' },
+    take: 'We follow the grade and never step the fence. A pressure-treated 2×6 kickboard sits at ground level or just above it. Grading is separate and only done if you ask and pay for it.' },
   { id: 'gate', name: 'Gate sag', line: 'See how the gate width and brace affect the latch',
     how: [['slide', 'Move the <b>Demo</b> slider or tap <b>Play demo</b>.'], ['tap', 'Try each <b>frame</b> and both kinds of <b>gate posts</b>, and slide the <b>gate width</b>.'], ['look', 'Watch the close-up of the latch: when the rod on the gate sits too low for the latch on the post, the gate won\'t latch.'], ['drag', 'Drag sideways on a view to turn it. Pinch to zoom, double-tap to reset.']],
     take: 'On a wood gate the compression brace runs from the bottom hinge up toward the latch. We also offer a welded steel frame.' },
@@ -250,11 +250,19 @@ export function windLoad({ V, h, exposure, style }) {
   return { q, eps, red, open, cfOpen, net, arm, p, perFt, perPost, moment, Kz, Kd, G, Cf };
 }
 
+export function windAdvice(load, moving) {
+  if (moving) return 'This post moves in the example. Ask about post size and depth for an exposed yard.';
+  if (load.open) return 'The openings let wind through, so these posts take less push than a solid fence of the same height.';
+  return load.eps === 1
+    ? 'Solid fencing catches the most wind, so post size and depth matter in an open yard.'
+    : 'Small gaps let some wind through. The posts still take nearly as much push as on a solid fence.';
+}
 function wind(body) {
   const st = { style: WSTYLES[0], h: 6, V: 58, exposure: 'B', post: 'gfs', side: 'picket' };
   body.innerHTML = `
     <div class="wind-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the fence in 3D…</div></div>
     <div class="lab-ctl vs-ctl">${slider('V', 'Gust speed', 10, 120, 1, st.V, ' mph')}
+      <p class="wind-advice" id="wAdvice" aria-live="polite"></p>
       <div id="wPostW" class="wpost">${seg('wpost', Object.values(WPOSTS).map(p => [p.id, p.name]), st.post)}
         <div class="seg" data-name="wside"><button data-v="picket" aria-pressed="true">Wind on the picket side<small>boards press onto the rails</small></button><button data-v="rail" aria-pressed="false">Wind on the rail side<small>wind pulls on the nails</small></button></div></div></div>
     <div class="lab-grid">
@@ -298,6 +306,7 @@ function wind(body) {
     $('[data-out=V]', body).textContent = st.V + ' mph';
     $('#rP', body).textContent = fmt(r.p, 1); $('#rF', body).textContent = fmt(r.perFt, 0); $('#rM', body).textContent = fmt(r.moment, 0);
     const fg = st.style.posts ? failGust(st, postFor(st.post, st.h)) : null, down = !!fg && st.V >= fg.V;
+    $('#wAdvice', body).textContent = windAdvice(r, down);
     // how far it leans once the posts have given (radians): wind, weight and what holds it, balanced
     const lean = fg ? leanAt({ V: st.V, Vf: fg.V, lbAtLimit: fg.lb, armFt: r.arm * st.h, h: st.h, bay: st.style.bay, style: st.style.id, mode: fg.mode }) : 0;
     $('#wPostW', body).hidden = $('#rFailW', body).hidden = !fg;
@@ -476,19 +485,19 @@ function frost(body) {
     </div>
     <div class="lab-grid">
       <div class="lab-vis"><svg class="frost-svg" viewBox="0 0 420 330" aria-label="Soil cross-section with three posts"></svg>
-        <div class="vis-note">The drawing magnifies the model’s movement ${DRAWN}×.</div></div>
+        <div class="vis-note">The footing moves to scale.</div></div>
       <div class="lab-ctl">
         <div class="lab-label">Where</div>${seg('place', PLACES.map(p => [p.id, p.name]), place.id)}
         <div class="lab-label">Winter</div>${seg('winter', WINTERS.map(w => [w.id, w.id === 'typical' ? 'Shallow freeze' : 'Deep freeze']), winter.id)}
         <div class="readouts one"><div><b id="fWhy"></b><small id="fWhyS"></small></div></div>
-        <div class="vis-note f3d-note" hidden>The drawing magnifies the model’s movement ${DRAWN}×.</div>
+        <div class="vis-note f3d-note" hidden>The orange mark stays at ground level. The white mark follows the concrete. Only the camera zooms in.</div>
       </div>
     </div>
     ${math(`<p>We use 36 in for Lucas County and 42 in for Michigan, including Monroe County. These are reference depths. How far the ground actually freezes changes from winter to winter.</p>
       <p>In wet soil, water can collect and freeze in layers of ice that lift the ground. Frozen soil can grip a post and pull it up too. It may settle only partway back when the ground thaws.</p>
-      <p>The two winters here reach half or all of the reference depth. For each foot frozen, the drawing uses ½ in of ground lift in clay and a fifth as much in sand. It leaves 35% of each post’s peak lift after the thaw.</p>
+      <p>The two winters here reach half or all of the reference depth. For each foot frozen, the drawing uses ½ in of ground lift in this example. It leaves 35% of each post’s peak lift after the thaw.</p>
       <p>In this example lift starts once frost reaches more than halfway down a footing. The model holds posts still if they reach at least 4 in past the reference depth. Those are drawing rules. They can’t predict how far a post will move in your yard.</p>
-      <p class="src">GFS local depths and FHWA guidance on frost heave. The 24 and 36 in solid footings are examples. We tamp dirt over the concrete in our dug holes.</p>`)}`;
+      <p class="src">GFS local depths, Michigan rule R 408.30522 and North Dakota Geological Survey, Frost Heave (2011). Freeze depth, grip and the share left after thaw are illustration assumptions. The 24 and 36 in solid footings are examples. We tamp dirt over the concrete in our dug holes.</p>`)}`;
   const svg = $('.frost-svg', body);
   let scene = null;
   const update = () => {
@@ -508,16 +517,16 @@ function frost(body) {
         <line x1="0" x2="420" y1="${gx(place.frost)}" y2="${gx(place.frost)}" stroke="#8cc7ff" stroke-dasharray="6 6" stroke-width="1.5"/>
         <text x="414" y="${gx(place.frost) - 6}" text-anchor="end" class="svg-l blue halo">FROST LINE ${place.frost}″</text>
         ${fz.depth > fz.thawed ? `<text x="6" y="${gx(fz.depth) - 6}" class="svg-l halo">FROZEN TO ${Math.round(fz.depth)}″ · ${esc(mName.toUpperCase())}</text>` : `<text x="6" y="${top + 16}" class="svg-l">${esc(mName.toUpperCase())} · GROUND THAWED</text>`}
-        ${POSTS.map((p, i) => { const L = ls[i].lift * DRAWN * ppi, x = xs[i], bot = gx(p.depthIn) - L, w = p.pipe ? 9 : 16; return `
+        ${POSTS.map((p, i) => { const L = ls[i].lift * ppi, x = xs[i], bot = gx(p.depthIn) - L, w = p.pipe ? 9 : 16; return `
           ${p.pipe ? '' : `<path d="M${x - 20},${gx(0) - L} L${x + 20},${gx(0) - L} L${x + 17},${bot} L${x - 17},${bot} Z" fill="#9aa3ab" opacity=".9"/>`}
           <rect x="${x - w / 2}" y="${top - 52 - L}" width="${w}" height="${(p.pipe ? bot : gx(p.postBotIn) - L) - (top - 52 - L)}" fill="${p.pipe ? '#c8d2dc' : '#a68b60'}" rx="${p.pipe ? 4 : 1}" ${p.pipe ? 'stroke="#eef3f7" stroke-width=".8"' : ''}/>
           ${L > 1.5 ? `<path d="M${x},${top - 60 - L} v-14 m-6 6 l6 -6 l6 6" stroke="#ef5b5b" stroke-width="2.2" fill="none"/>` : ''}
           <text x="${x}" y="${top - 74 - Math.min(L, 16)}" text-anchor="middle" class="svg-n">${p.pipe ? esc(p.name) : 'Concrete'}</text>
           <text x="${x}" y="${328}" text-anchor="middle" class="svg-l">${esc(p.sub)}</text>`; }).join('')}`;
     }
-    const fz = frozenAt(mi, place.frost * winter.reach), up = ls.map(l => l.lift > .05);
+    const fz = frozenAt(mi, place.frost * winter.reach), up = ls.map(l => l.lift > 0);
     $('#fWhy', body).textContent = up[0] && up[1] ? 'Both footings lifted in the model' : up[0] ? 'The 24 in footing lifted' : fz.depth - fz.thawed > 1 ? 'No lift shown' : 'The ground is thawed';
-    $('#fWhyS', body).textContent = `This example freezes to ${Math.round(place.frost * winter.reach)} in at its coldest. We drive steel 48 in deep, ${48 - place.frost} in past the local reference depth.`;
+    $('#fWhyS', body).textContent = `The shallow footing is up ${+ls[0].lift.toFixed(2)} in. The deeper one is up ${+ls[1].lift.toFixed(2)} in. The steel post stays put in this example.`;
   };
   bindSeg(body, (n, v) => { if (n === 'place') place = PLACES.find(p => p.id === v); if (n === 'winter') winter = WINTERS.find(w => w.id === v); update(); });
   // The winters play by themselves: one after another, with a short pause each spring, until the
@@ -595,7 +604,7 @@ function gate(body) {
       <p>We use a pressure-treated 2×4 frame with a Z-brace or a welded steel frame. The wood brace slopes up from the bottom hinge so the weight squeezes the brace against the frame. Turn it around and the fasteners have to hold it in tension.</p>
       <p>Wood can shrink as it dries and joints can shift under load. The drawing holds the welded frame square so you can see how much the post alone can move the latch.</p>
       <p>We use two black butterfly hinges per wood gate leaf and a black latch on the post. In clay we drive 2⅞ in steel gate posts. In sand we set 4×6 treated posts in concrete. The 4×4 in a 30 in footing is here for comparison.</p>
-      <p>The model allows for post bending, joint movement and uneven frost lift. The latch misses past ${LATCH.maxIn} in of offset in this example. Loose hardware and soil movement can change that in a real yard.</p>
+      <p>The model allows for post bending, joint movement and uneven frost lift. GFS adjusts a gate that sags ¼ in. The latch misses past ${LATCH.maxIn} in of offset in this example. Loose hardware and soil movement can change that in a real yard.</p>
       <p class="src">Hinge forces follow the balance of moments in OpenStax University Physics, vol. 1, section 12.2. The demo shows how the latch can slip out of line. It can’t tell you when that will happen.</p>`)}`;
   const svg = $('.gate-svg', body);
   let scene = null, raf = 0, live = true;
@@ -669,7 +678,7 @@ const GFS_PARTS = [
   { k: 'steel', n: 'Driven steel in clay', d: 'We use 8 ft galvanized SS20 posts, 2⅜ in outside diameter. We drive them 4 ft and space them 8 ft apart.' },
   { k: 'box', n: 'Wood box over steel', d: 'We nail the rails to the face of the wood box around the steel post.' },
   { k: 'plus', n: 'Extra top rail', d: 'The extra rail runs flat across the tops of the boxes behind the pickets.' },
-  { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We use 3 in Paslode galvanized ring-shank nails on the rails.' },
+  { k: 'rails', n: 'Three rails on 6 ft privacy', d: 'We fasten the rails with 3 in galvanized ring-shank nails.' },
   { k: 'pickets', n: 'Tight dog-ear pickets', d: 'Each board is a full ¾ in thick, 6 in wide and 6 ft long. We butt them together with the finished side out unless you ask otherwise.' },
   { k: 'grade', n: 'Following a slope', d: 'Where the slope gets too steep to follow cleanly, we rack the section to match the grade.' }
 ];
@@ -1027,26 +1036,23 @@ function gradeTool(body) {
 }
 
 // ── No-dig vs dug ────────────────────────────────────────────────
-// Crew bag counts are per post, not the volume-to-bag conversion used by
-// ui.mjs for the separate 3D scene. The spoil model still assumes ¾ fill.
-// Regular Sakrete High-Strength Concrete Mix, 60 lb bag, 0.45 ft³ mixed.
-// https://sakrete.com/product/high-strength-concrete-mix
-// Cold-weather protection: ACI 306R-10 https://concrete.org/portals/0/files/pdf/previews/306r-10web.pdf
-const LINE_BAGS = 2, GATE_BAGS = 3, BAG_LB = 60, BAG_FT3 = .45;
-export function concreteMix(linePosts, gatePosts = 0) {
-  const bags = linePosts * LINE_BAGS + gatePosts * GATE_BAGS;
-  return { bags, concLb: bags * BAG_LB, mixFt3: bags * BAG_FT3 };
-}
+const { line: LINE_BAGS, lb: BAG_LB, ft3: BAG_FT3 } = MIX;
+export { concreteMix };
 export function linePostEstimate(lengthFt) {
   const estimate = digNumbers(lengthFt);
-  return { ...estimate, concFt3: LINE_BAGS * BAG_FT3, ...concreteMix(estimate.posts) };
+  return { ...estimate, concFt3: LINE_BAGS * BAG_FT3 };
+}
+// Cone volume = π r² h / 3. A slope of 0.7 is approximately 35 degrees.
+export function spoilPile(looseFt3) {
+  const radius = Math.cbrt(3 * looseFt3 / (Math.PI * .7));
+  return { radius, height: radius * .7 };
 }
 function dig(body) {
   const st = { len: preset.len ? clamp(Math.round(preset.len / 10) * 10, 40, 2000) : 150, p: 0, playing: false };
   body.innerHTML = `
     <div class="dig-3d l3d-host" hidden><div class="l3d-wait"><span></span>Loading the two yards in 3D…</div></div>
     <div class="vs-grid">
-      <figure class="vs-card pre"><figcaption><span class="vs-tag bad">Dug &amp; concrete</span><b>Holes dug, posts set in concrete</b><small>Our usual choice in sand</small></figcaption>
+      <figure class="vs-card pre"><figcaption><span class="vs-tag bad">Dug &amp; concrete</span><b>Holes dug, posts set in concrete</b><small>Dirt tamped on top</small></figcaption>
         <svg class="vs-svg dig-a" viewBox="0 36 380 214" role="img" aria-label="A crew digging post holes and setting posts in concrete"></svg><p class="vs-status" id="dgA"></p></figure>
       <figure class="vs-card gfs"><figcaption><span class="vs-tag good">GFS no-dig</span><b>Steel posts driven 4 ft</b><small>No holes, no concrete</small></figcaption>
         <svg class="vs-svg dig-b" viewBox="0 36 380 214" role="img" aria-label="Steel posts driven into the ground with no digging"></svg><p class="vs-status" id="dgB"></p></figure>
@@ -1058,7 +1064,7 @@ function dig(body) {
     <div class="lab-card dig-sum">
       <div class="lab-label">A <span id="dgLen"></span> straight run without gates</div>
       <div class="dig-t" role="table">
-        <div class="dig-h" role="row"><span></span><span class="bad">Dug in sand</span><span class="good">GFS no-dig</span></div>
+        <div class="dig-h" role="row"><span></span><span class="bad">Dug</span><span class="good">GFS no-dig</span></div>
         <div role="row"><span>Dirt to rake out</span><b id="dgDirt"></b><b class="g">None</b></div>
         <div role="row"><span>Regular mix in ${BAG_LB} lb bags</span><b id="dgConc"></b><b class="g">None</b></div>
         <div role="row"><span>Holes dug in the lawn</span><b id="dgHoles"></b><b class="g">0</b></div>
@@ -1072,12 +1078,12 @@ function dig(body) {
       <div class="dig-barrows" id="dgBar" aria-hidden="true"></div>
       <p class="lab-note">We show one pile for scale. Whenever we dig post holes, we rake the extra dirt out across the yard. No-dig leaves no dirt behind. We only grade the yard if you ask for it and pay for it separately.</p>
     </div>
-    ${math(`<p><b>One line post.</b> In sand we dig a hole 10 in across and 36 in deep. Before the post goes in, that’s π × 5² × 36 ÷ 1,728 = <span class="mono" id="mH"></span> cu ft.</p>
-      <p>We use regular 60 lb concrete mix. We don’t use fast-setting mix. Each bag makes about ${fmt(BAG_FT3, 2)} cu ft. We use two bags around a treated 4×4 line post (about ${fmt(concreteMix(1).mixFt3, 2)} cu ft).</p>
+    ${math(`<p><b>One line post.</b> We dig a hole 10 in across and 36 in deep. Before the post goes in, that’s π × 5² × 36 ÷ 1,728 = <span class="mono" id="mH"></span> cu ft.</p>
+      <p>We use regular 60 lb concrete mix. The bag lists a yield of about ${fmt(BAG_FT3, 2)} cu ft. We use two bags around a treated 4×4 line post (about ${fmt(concreteMix(1).mixFt3, 2)} cu ft).</p>
       <p>At a gate we dig 12 in across and 36 in deep for a treated 4×6. Three bags make about ${fmt(concreteMix(0, 1).mixFt3, 2)} cu ft. We tamp dirt over the concrete. Galvanized steel in concrete is an upgrade.</p>
-      <p><b>Bag count.</b> We count one post every 8 ft or less plus the other end post. This straight run uses the line post count throughout. That’s about <span id="dgMix"></span> cu ft of concrete. Actual fill varies with the hole and the mix.</p>
-      <p><b>Dirt to rake out.</b> We figure the concrete comes about three quarters of the way up. We subtract the dirt tamped back around the post. For this estimate we allow 30% more volume once dug, 110 lb per cubic foot before digging and 6 cubic feet per wheelbarrow. Soil and loads vary.</p>
-      <p class="src">In clay we drive an 8 ft galvanized steel post 4 ft deep. There’s no hole to backfill. The animation shows the steps, not how long the job takes.</p>`)}`;
+      <p><b>Bag count.</b> We count one post every 8 ft or less plus the other end post. This straight run uses the line post count throughout. That’s about <span id="dgMix"></span> cu ft of concrete. GFS crews count bags by post. The drawing uses an approximate fill height. Actual holes vary.</p>
+      <p><b>Dirt to rake out.</b> We figure the concrete comes about three quarters of the way up. That leaves about 9 in for dirt around a post 3½ in square. <span id="dgSpoil"></span> For this estimate we allow 30% more volume once dug, 110 lb per cubic foot before digging and 6 cubic feet per wheelbarrow. Soil and loads vary.</p>
+      <p class="src">Hole sizes and bag counts come from GFS crews. The dirt allowance is an estimate. The pile shows a cone about 35° from level beside a 6 ft person for scale. The dotted line marks the 36 in Lucas County frost depth. We drive galvanized steel 4 ft deep, 8 ft apart except for shorter end sections. The pipe is 2⅜ in across on the line and 2⅞ in at gates. Driven posts suit most yards around Toledo. Where the ground calls for it, we set posts in concrete. We check before quoting. The animation shows the steps. Both methods allow same-day construction.</p>`)}`;
   const A = $('.dig-a', body), B = $('.dig-b', body), pile = $('.dig-pile', body);
   const G = 168, S = 12, PX = [46, 142, 238, 334];
   const cl = (v, a = 0, b = 1) => clamp(v, a, b);
@@ -1092,7 +1098,6 @@ function dig(body) {
   const ear = (x, top, bot, w) => `M${x},${bot} L${x},${top + 2.5} L${x + 2.5},${top} L${x + w - 2.5},${top} L${x + w},${top + 2.5} L${x + w},${bot} Z`;
   const pickets = (o, x0, x1) => { let s = ''; for (let x = x0; x < x1 - 1; x += 6) s += `<path d="${ear(x, G - 72, G - 3, 5.6)}" fill="#c98a5b" stroke="#7a4f2f" stroke-width=".5" opacity="${o}"/>`; return s; };
   const mound = (x, f) => { if (f <= 0) return ''; const w = 26 * Math.sqrt(f), h = 11 * Math.sqrt(f); return `<path d="M${x},${G + 1} Q${x + w * .2},${G - h * 1.05} ${x + w * .5},${G - h} Q${x + w * .8},${G - h * .95} ${x + w},${G + 1} Z" fill="#6a4a2e" stroke="#3d2a19" stroke-width=".8"/><circle cx="${x + w * .35}" cy="${G - h * .55}" r="1.6" fill="#8a6440"/><circle cx="${x + w * .62}" cy="${G - h * .7}" r="1.3" fill="#4a3220"/>`; };
-  const clock = (x, y, txt, o) => `<g opacity="${o}"><rect x="${x - 112}" y="${y - 17}" width="224" height="32" rx="16" fill="rgba(10,20,34,.9)" stroke="rgba(140,199,255,.45)"/><circle cx="${x - 94}" cy="${y - 1}" r="8" fill="none" stroke="#8cc7ff" stroke-width="1.6"/><path d="M${x - 94},${y - 6} v5 l4,3" stroke="#8cc7ff" stroke-width="1.6" fill="none"/><text x="${x - 80}" y="${y + 4}" class="svg-l" style="font-size:12px">${txt}</text></g>`;
   const drawA = p => {
     let s = sky('da'), bags = 0;
     // bags of concrete delivered, used as each post is set
@@ -1104,11 +1109,11 @@ function dig(body) {
       if (dg > 0) {
         const depth = 3 * S * dg;
         s += `<rect x="${x - 5}" y="${G}" width="10" height="${depth}" fill="${pour > 0 ? '#9aa3ab' : '#1b130c'}"/>`;
-        if (pour > 0 && pour < 1) s += `<rect x="${x - 5}" y="${G}" width="10" height="${depth * (1 - pour)}" fill="#1b130c"/>`;
+        if (pour > 0) s += `<rect x="${x - 5}" y="${G}" width="10" height="${depth * (1 - DIG.concShare * pour)}" fill="${pour < 1 ? '#1b130c' : '#644a34'}"/>`;
         s += mound(x + 8, dg * cl((.98 - p) / .16));
         if (dg < 1) s += `<g><rect x="${x - 2}" y="${G - 70}" width="4" height="${70 + depth}" fill="#5c6670"/><path d="M${x - 6},${G + depth - 4} l12,-6 m-12,0 l12,-6 m-12,0 l12,-6" stroke="#9aa3ab" stroke-width="2"/><rect x="${x - 10}" y="${G - 84}" width="20" height="14" rx="3" fill="#d6823f"/></g>`;
       }
-      if (pour > 0) s += `<rect x="${x - 2.5}" y="${G - 72}" width="5" height="${72 + 3 * S - 1}" fill="#a68b60" stroke="#6e5638" stroke-width=".5"/>`;
+      if (pour > 0) s += `<rect x="${x - DIG.postIn / 2}" y="${G - 72}" width="${DIG.postIn}" height="${72 + DIG.postDepthIn}" fill="#a68b60" stroke="#6e5638" stroke-width=".5"/>`;
     });
     const total = perPost * PX.length; bags = Math.max(0, Math.round(total - used));
     for (let b = 0; b < bags; b++) { const bx = 6 + (b % 3) * 11, by = G - 7 - Math.floor(b / 3) * 7; s += `<rect x="${bx}" y="${by}" width="10" height="7" rx="1.5" fill="#cfc7b6" stroke="#8d8576" stroke-width=".6"/>`; }
@@ -1129,13 +1134,13 @@ function dig(body) {
       const t0 = .02 + i * .07, dv = cl((p - t0) / .06);
       if (p < t0) return;
       const sink = 4 * S * dv, topY = G - 4 * S - (4 * S - sink), shake = dv > 0 && dv < 1 ? ((Math.floor(p * 900) % 2) ? 1 : -1) : 0;
-      s += `<rect x="${x - 2 + shake}" y="${topY}" width="4" height="${8 * S}" rx="1" fill="url(#dbt)"/>`;
+      s += `<rect x="${x - DIG.pipeOdIn / 2 + shake}" y="${topY}" width="${DIG.pipeOdIn}" height="${8 * S}" rx="1" fill="url(#dbt)"/>`;
       if (dv < 1) s += `<rect x="${x - 8 + shake}" y="${topY - 22}" width="16" height="22" rx="3" fill="#2a3644" stroke="#8cc7ff" stroke-width=".8"/><rect x="${x - 3 + shake}" y="${topY - 30}" width="6" height="9" fill="#d6823f"/>`;
     });
     const box = cl((p - .32) / .1), fence = cl((p - .44) / .14);
     if (box > 0) PX.forEach(x => { s += `<rect x="${x - 3.5}" y="${G - 69.5}" width="7" height="67" fill="#b98757" stroke="#7a4f2f" stroke-width=".6" opacity="${box}"/>`; });
     if (fence > 0) {
-      for (const y of [G - 14, G - 40]) s += `<rect x="${PX[0]}" y="${y}" width="${PX[3] - PX[0]}" height="4" fill="#b98757" opacity="${fence}"/>`;
+      for (const y of [G - 14, G - 40, G - 64]) s += `<rect x="${PX[0]}" y="${y}" width="${PX[3] - PX[0]}" height="4" fill="#b98757" opacity="${fence}"/>`;
       s += `<rect x="${PX[0] - 4}" y="${G - 73}" width="${PX[3] - PX[0] + 8}" height="3" fill="#a8774b" opacity="${fence}"/>`;
       s += pickets(fence, PX[0] - 3, PX[3] + 3);
     }
@@ -1144,10 +1149,23 @@ function dig(body) {
     $('#dgB', body).textContent = p <= 0 ? 'The same yard.' : p < .32 ? 'Driving each steel post 4 ft into the ground. No hole to backfill.' : p < .6 ? 'Building the fence on the posts right away.' : 'Fence up, no dirt left over.';
   };
   const drawPile = n => {
-    const ft = 18, Gp = 150, R = Math.cbrt(n.looseFt3 / .733), H = R * .7; // loose clay at about 35°
+    const Gp = 150, { radius: R, height: H } = spoilPile(n.looseFt3), ft = Math.min(18, 109 / R);
     const cx = 150 + R * ft, w = R * ft, h = H * ft;
     pile.innerHTML = `<rect width="380" height="170" fill="#0f2034"/><path d="M0,${Gp} H380" stroke="#3f6b33" stroke-width="4"/>
-      <g fill="#9fb4c8"><circle cx="64" cy="${Gp - 6 * ft + 9}" r="8"/><path d="M56,${Gp - 6 * ft + 20} h16 l3,46 h-5 l-2,-30 l-1,30 h-6 l-1,-30 l-2,30 h-5 z"/><rect x="58" y="${Gp - 6 * ft + 64}" width="5" height="${6 * ft - 64}"/><rect x="65" y="${Gp - 6 * ft + 64}" width="5" height="${6 * ft - 64}"/></g>
+      <g transform="translate(64 ${Gp}) scale(${ft / 18})" stroke-linejoin="round">
+        <ellipse cx="2" cy="-1" rx="23" ry="2" fill="#071120"/>
+        <path d="M-10-52L-13-5H-5L1-40L7-5H15L11-52Z" fill="#557994"/>
+        <path d="M-14-9H-5L-3 0H-16ZM7-9H15Q23-5 21 0H6Z" fill="#966136"/>
+        <path d="M-11-81Q-23-77-22-58L-17-46M9-79L19-61L32-65" fill="none" stroke="#728da6" stroke-width="8" stroke-linecap="round"/>
+        <path d="M-13-80Q0-89 13-80L12-48H-12Z" fill="#db792a"/>
+        <path d="M-8-82L-5-53M7-82L5-53M-12-57H12" stroke="#ffea98" stroke-width="3"/>
+        <path d="M-7-97H8L10-89L6-84H-5Z" fill="#c18b60"/>
+        <path d="M-9-97Q-9-108 0-108Q9-108 10-99L14-96H-9Z" fill="#fdbb39"/>
+        <path d="M29-80L40-9" stroke="#bf9461" stroke-width="3"/>
+        <path d="M28-80Q27-89 33-87L35-81Z" fill="none" stroke="#eaa647" stroke-width="3"/>
+        <path d="M32-22L46-24Q49-4 42 0Q35-1 32-22" fill="#98acbc"/>
+        <path d="M30-65L34-65M-17-47L-16-44" stroke="#dfac63" stroke-width="7" stroke-linecap="round"/>
+      </g>
       <path d="M40,${Gp - 6 * ft} h48 M44,${Gp} V${Gp - 6 * ft}" stroke="rgba(140,199,255,.5)" stroke-dasharray="3 3"/><text x="30" y="${Gp - 6 * ft / 2}" class="svg-l blue" text-anchor="middle" transform="rotate(-90 30 ${Gp - 6 * ft / 2})">6 FT</text>
       <path d="M${cx - w},${Gp + 1} C${cx - w * .55},${Gp - h * .75} ${cx - w * .2},${Gp - h} ${cx},${Gp - h} C${cx + w * .2},${Gp - h} ${cx + w * .55},${Gp - h * .75} ${cx + w},${Gp + 1} Z" fill="#6a4a2e" stroke="#3d2a19"/>
       ${Array.from({ length: 26 }, (_, i) => { const a = (i * 37) % 100 / 100, b = (i * 61) % 100 / 100, x = cx - w * .8 + a * w * 1.6, yTop = Gp - h * (1 - Math.abs(x - cx) / w) ** 1.1; return `<circle cx="${x}" cy="${Gp - (Gp - yTop) * b * .9}" r="${1.2 + (i % 3) * .6}" fill="${i % 2 ? '#8a6440' : '#4a3220'}"/>`; }).join('')}
@@ -1156,8 +1174,9 @@ function dig(body) {
   const update = () => {
     const n = linePostEstimate(st.len);
     $('[data-out=len]', body).textContent = st.len + ' ft'; $('#dgLen', body).textContent = st.len + ' ft';
-    $('#dgDirt', body).textContent = `${fmt(n.looseYd3, 1)} cu yd · about ${fmt(Math.ceil(n.barrows))} wheelbarrow loads · ${fmt(Math.round(n.lb / 100) * 100)} lb`;
+    $('#dgDirt', body).textContent = `${fmt(n.looseYd3, 2)} cu yd · about ${fmt(Math.ceil(n.barrows))} wheelbarrow loads · ${fmt(Math.round(n.lb / 100) * 100)} lb`;
     $('#dgConc', body).textContent = `${n.bags} bags · ${fmt(n.concLb)} lb`;
+    $('#dgSpoil', body).textContent = `For ${n.posts} holes, we dig out about ${fmt(n.hole * n.posts, 1)} cu ft and put back ${fmt(n.backFt3 * n.posts, 1)} cu ft. That leaves ${fmt(n.dirtFt3, 1)} cu ft before the dirt loosens up.`;
     $('#dgMix', body).textContent = fmt(n.mixFt3, 2);
     $('#dgHoles', body).textContent = n.posts;
     $('#dgPileT', body).textContent = `${n.posts} holes for a ${st.len} ft fence. About ${fmt(n.lb / 2000, 1)} tons of dirt, ${fmt(Math.ceil(n.barrows))} wheelbarrow loads.`;
@@ -1170,13 +1189,13 @@ function dig(body) {
   let raf = 0, live = true, last = 0;
   // The Executive App's own fence models in 3D; the line drawings stay for devices that can't draw 3D.
   if (webglOK()) {
-    const host = $('.dig-3d', body); host.hidden = false; $('.vs-grid', body).hidden = true; pile.hidden = true;
+    const host = $('.dig-3d', body); host.hidden = false; $('.vs-grid', body).hidden = true;
     import('./dig3d.mjs').then(m => {
       if (!live) return;
       $('.l3d-wait', host).remove();
       scene = m.createDigScene(host, { len: st.len, specs: app.live?.specs }); body.__dig = scene; dur = m.DUR; paint();
       setTimeout(() => { if (live && !st.playing && st.p === 0 && !reduced.matches) play(); }, 1400);   // the install day plays by itself
-    }).catch(() => { if (!live) return; showUnavailable(host); $('.vs-grid', body).hidden = false; pile.hidden = false; scene = null; paint(); });
+    }).catch(() => { if (!live) return; showUnavailable(host); $('.vs-grid', body).hidden = false; scene = null; paint(); });
   }
   let dur = 9000;
   const play = () => {

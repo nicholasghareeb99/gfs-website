@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 globalThis.matchMedia ||= () => ({ matches: false });
-const { windLoad, lifeEstimate, digNumbers, postLimit, failGust, WPOSTS } = await import('../public/showroom/lab.mjs');
+const { windLoad, windAdvice, spoilPile, lifeEstimate, digNumbers, postLimit, failGust, WPOSTS } = await import('../public/showroom/lab.mjs');
 const solid = { eps: () => 1, bay: 8 }, chain = { eps: () => .15, bay: 10 };
 const near = (a, b, tol) => assert.ok(Math.abs(a - b) <= tol, `${a} not within ${tol} of ${b}`);
 
@@ -84,8 +84,18 @@ test('no-dig: dirt and concrete from a dug 150 ft fence (10 in × 36 in holes, p
   near(n.looseYd3, 25.82 * 1.3 / 27, 0.01);                   // 1.24 cu yd once dug
   near(n.lb, 25.82 * 110, 2);                                 // about 2,840 lb
   near(n.concFt3, Math.PI * (5 / 12) ** 2 * 2.25 - (3.5 / 12) ** 2 * (23 / 12), 1e-9);   // 1.064 cu ft: 27 in of hole less 23 in of post
-  assert.equal(n.bags, 36);                                   // 1.064 × 20 / 0.6 → 35.5 → 36 bags
-  assert.equal(n.concLb, 36 * 80);
+  // GFS crew count is independent of the ideal cylinder above. The last
+  // 6 ft bay still needs its end post. No gates or corners in this example.
+  assert.equal(n.bags, 20 * 2);
+  assert.equal(n.concLb, 40 * 60);
+  assert.equal(n.mixFt3, 18);
+  assert.equal((n.hole * n.posts).toFixed(1), '32.7');
+  assert.equal((n.backFt3 * n.posts).toFixed(1), '6.9');
+  assert.equal(n.looseYd3.toFixed(2), '1.24');
+  assert.equal(Math.ceil(n.barrows), 6);
+  const {radius, height} = spoilPile(n.looseFt3);
+  near(Math.PI * radius ** 2 * height / 3, n.looseFt3, 1e-9);
+  near(Math.atan(height / radius) * 180 / Math.PI, 35, .02);
 });
 
 test('our build vs prefab: the store fence leans as its posts rot and goes down; nothing here moves the GFS fence', async () => {
@@ -290,4 +300,35 @@ test('wind: fences over 6 ft get 2⅞ in SS20 posts', async () => {
   near(L.GFS_BIG.breakLbFt, 50000 * (2.875 ** 3 - 2.655 ** 3) / 6 / 12, 1e-9);
   const g8 = L.failGust({ h: 8, exposure: 'B', style }, L.postFor('gfs', 8)).V, s8 = L.failGust({ h: 8, exposure: 'B', style }, L.WPOSTS.store).V;
   assert.ok(g8 > 86 && g8 < 96, String(g8)); assert.ok(s8 < 60, String(s8));
+});
+
+test('wind advice follows the actual solidity and post outcome', () => {
+  const load = eps => windLoad({ V: 58, h: 6, exposure: 'B', style: { eps: () => eps, bay: 8 } });
+  assert.match(windAdvice(load(1), false), /post size and depth/);
+  assert.match(windAdvice(load(.91), false), /Small gaps/);
+  assert.match(windAdvice(load(.2), false), /openings/);
+  assert.match(windAdvice(load(1), true), /post moves/);
+});
+
+test('local frost depths and the first February close-up follow the same lift rule', async () => {
+  const {PLACES, POSTS, lift, KEEP, LIFT_PER_FT} = await import('../public/showroom/frost-plan.mjs');
+  assert.deepEqual(PLACES.map(p => p.frost), [36,42]);
+  assert.deepEqual(POSTS.map(p => p.depthIn), [24,36,48]);
+  assert.deepEqual([LIFT_PER_FT, KEEP], [.5,.35]);
+  assert.equal(lift(POSTS[0],3,1,36,'clay',.5).lift, .375);
+  assert.equal(lift(POSTS[1],3,1,42,'clay',1).lift, 1.75);
+});
+
+test('crew dimensions in the explanations agree with the install and gate examples', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const copy = await readFile(new URL('../public/showroom/lab.mjs', import.meta.url), 'utf8');
+  const {DIG} = await import('../public/showroom/ui.mjs');
+  const {LATCH} = await import('../public/showroom/gate-plan.mjs');
+  assert.deepEqual([DIG.holeIn, DIG.depthIn, DIG.postIn, DIG.concShare], [10,36,3.5,.75]);
+  assert.deepEqual([DIG.pipeOdIn, DIG.drivenIn, DIG.spacingFt], [2.375,48,8]);
+  assert.match(copy, /12 in across and 36 in deep/);
+  assert.match(copy, /2⅜ in across on the line and 2⅞ in at gates/);
+  assert.match(copy, /pressure-treated 2×6 kickboard/);
+  assert.match(copy, /adjusts a gate that sags ¼ in/);
+  assert.ok(.25 > LATCH.cleanIn && .25 <= LATCH.maxIn);
 });

@@ -17,7 +17,7 @@ Any agent working on the Lab (Claude, Codex, Antigravity) should read this first
 5. **Say what isn't drawn.** If something is left out (cupping, rust), the tool says so.
 6. **No colliding parts.** Every 3D scene has a `check()` that must return no overlaps.
 7. **GFS's real build.** Parts, sizes and hardware match what GFS installs. When the
-   Executive App's model is wrong, fix the Lab's copy and list it for the app.
+   Executive App's model is wrong, report it to the app team and keep the shared model.
 8. Customer copy is plain-spoken. No supplier names. Per-foot prices never reach the browser.
 9. **Don't dwell on soil type** (Nick, 2026-11-28). The Lab no longer names clay or sand. One
    line, in No-dig vs dug's math, says driven posts suit most yards around Toledo and that where
@@ -27,14 +27,14 @@ Any agent working on the Lab (Claude, Codex, Antigravity) should read this first
 
 | Tool | The point | Honest basis | Still to do |
 |---|---|---|---|
-| No-dig vs dug | Driven steel is in the same day with no holes, spoil or concrete to cure | Install steps and volumes from the dig plan | Check spoil volume and bag count against a real 150 ft job; crew figures and tools look blocky |
-| Frost & posts | A post set short of the frost line gets lifted; steel driven 4 ft doesn't | Frost depth by county; lift of ½ in per frozen foot (the least, from freezing alone) in `frost-plan.mjs` | Lift is drawn bigger than life and the screen says so. Better: draw it true size with a close-up at the ground, like the gate latch view |
+| No-dig vs dug | Driven steel is in the same day with no holes, spoil or concrete to cure | Install steps and volumes from the dig plan | Compare the estimate below with anonymous field totals for a matching job. The replay now has a two-person auger crew. |
+| Frost & posts | A shallow footing can lift more than a deep post | Frost depth by county; lift of ½ in per frozen foot (the least, from freezing alone) in `frost-plan.mjs` | The overview and ground close-up now show the same true-size movement |
 | Our build vs prefab | More wood and steel in the same 8 ft, and it stays straight | Part counts and sizes from the models; ageing model | Ageing (grey, rot band, lean) needs a year-by-year source check; rot timing is the weakest claim |
 | Gate sag | A gate drops at the latch because joints creep and posts lean; steel posts and a steel frame hold | Eurocode 5 joint creep, NDS nail values, beam bending | Hinges and post latch redrawn from the maker's drawing and photos; latch limits now come from the latch's own slot. Open: Nick to confirm the ¼ in and ⅝ in limits |
-| Grade Lab | We follow the ground, keep the top line clean and close the gaps | Geometry only | Real grass now hides small gaps a little, like a real yard: make sure the gap label still reads |
+| Grade Lab | We follow the ground, keep the top line clean and close the gaps | Geometry only | The close-up now puts the gap on a dark label clear of the grass |
 | Vinyl walls | Same-size post, thicker wall, steel inside: it bends far less | Beam math, ASCE 7 wind, PVC and steel properties | The big-box post is modelled as bare vinyl in concrete. Confirm that is what the common store kit is; if store kits use an insert, the comparison must change |
-| Wind | Solid fences take the most push; that is why posts and depth matter | ASCE 7; flow from published wind-tunnel work | Smoke lines are an average flow: says so. Add a one-line "what this means for your fence" result |
-| Wood movement | Boards shrink as they dry; board-on-board never opens up | Wood Handbook shrinkage | Wood grain texture looks drawn. Needs real board textures |
+| Wind | Solid fences take the most push; that is why posts and depth matter | ASCE 7; flow from published wind-tunnel work | The result now explains the effect of openings and post support in one line |
+| Wood movement | Retired by request (see below) | Remaining wood scenes use shared board finishes | Keep old links pointing to the Lab home |
 | Lifespan | What wears out first on each material, and what steel posts change | Published ranges | Nothing is aged, on purpose. Keep it that way unless there is data |
 
 ## Realism work (shared by every tool)
@@ -83,7 +83,7 @@ Done in the third definition round (2026-11-28):
 - **Auger, post driver and concrete bags** in No-dig vs dug are modelled as the real tools:
   a spiral flight with a worn bright edge, fishtail tip, gearbox, engine, fuel tank and a
   handle frame with rubber grips; a gas post driver with its barrel, engine and two handles;
-  kraft paper bags printed "CONCRETE MIX, 80 LB" with sewn ends. No brand names.
+  kraft paper bags printed "CONCRETE MIX, 60 LB" with sewn ends. No brand names.
 - **Contact shade** (`contactShade()`): a soft darkening where two surfaces meet within about
   3½ in, such as pickets on rails, rails on posts, and posts at the ground. It is drawn only
   on the fine resting picture, never while something moves. Grass, trees and labels are
@@ -104,7 +104,7 @@ Next, in order of how much they change the picture:
 
 - **Dug posts, the GFS way.** Concrete to three-quarters of the hole (27 in of 36), dirt tamped
   over it to the lawn, and **no wait**: the fence goes on the same day. No-dig vs dug now shows
-  that. Per 150 ft: 36 bags (was 47) and 1.2 cu yd of dirt left over (was 1.6). The "wait 2 days"
+  that. See the updated 150 ft check below for bag counts and dirt volume. The "wait 2 days"
   row, the curing clock and the 48-hour line are gone. Note: the Executive App's production
   checklist still has "Concrete cured (48hr)"; that should be changed there.
 - **Frost & posts plays by itself**: ten winters, one after another. Touching a slider or Pause
@@ -408,3 +408,19 @@ a footing below the frost line is not by itself proof against heave, so this res
 Taken out of the Lab: list entry, home card drawing, tool code, `wood3d.mjs`, offline file list,
 brochure page links (pp. 10 and 27) and its tests. Old `#lab-wood` links land on the Lab home.
 The Lab is now 8 tools. The Gate sag tool still uses Wood Handbook shrinkage for brace pockets.
+
+
+## Straight 150 ft run, checked December 13
+
+A straight run without gates has 18 spans of 8 ft and a 6 ft end span. Including both ends
+gives 20 posts. GFS uses two regular 60 lb bags per line post, so the crew brings 40 bags
+(2,400 lb). A gate post gets three bags in a 12 in hole. The cutaway shows the approximate
+fill height. The crew counts bags by post, independent of that illustration.
+
+Twenty holes 10 in across and 36 in deep displace 32.7 cu ft. Tamping the top 9 in around
+each 3½ in square post puts back 6.9 cu ft. That leaves 25.8 cu ft before loosening.
+Allowing 30% expansion gives about 1.24 cu yd, or six trips with a 6 cu ft wheelbarrow.
+The crew rakes it out across the yard. Driven posts leave no hole dirt.
+
+This checks the estimate against GFS installation practice. A field comparison still needs
+totals from an actual job with matching post counts and an estimate of the dirt spread.

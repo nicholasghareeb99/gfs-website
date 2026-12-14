@@ -88,13 +88,25 @@ test('Fence Lab dig uses two regular bags per line post and rakes only the dug y
         return {bags: parts['concrete bags']?.length || 0, piles: parts['dirt pile']?.length || 0,
           tools: parts.rake || [], soil: parts['raked soil'] || [], text: host.textContent};
       }
+      const conflicts = [];
+      for (let pct = 0; pct <= 100; pct++) {
+        dig.set(pct / 100);
+        for (const pair of dig.check()) conflicts.push({pct, ...pair});
+      }
+      const operators = [];
+      dig.set(.12);
+      dig.stage.root.traverseVisible(o => {
+        if (o.userData.what === 'auger operator') operators.push(o.position.x);
+      });
       const start = frame(.36), second = frame(.45), rake = frame(.94), done = frame(1);
       dig.setLen(40);
       const rewind = frame(.36), finish = frame(1);
-      return {start, second, rake, done, rewind, finish};
+      return {start, second, rake, done, rewind, finish, conflicts, operators};
     } finally { dig.dispose(); }
   });
   const {start, second, rake, done, rewind, finish} = replay;
+  expect(replay.conflicts).toEqual([]);
+  expect(replay.operators).toHaveLength(2);
   expect(start.text).toContain('60 lb bags. 2 per line post, 3 per gate post');
   expect([start.bags, second.bags, rake.bags, done.bags]).toEqual([4, 2, 0, 0]);
   expect(rake.tools).toHaveLength(2);
@@ -106,4 +118,62 @@ test('Fence Lab dig uses two regular bags per line post and rakes only the dug y
   expect(rewind).toMatchObject({bags: 4, piles: 2, tools: [], soil: []});
   expect(finish.soil).toEqual(done.soil);
   expect(finish.text).toContain('6 line posts · 12 bags');
+});
+
+test('Frost cameras show one true-scale lift through freeze, thaw and rewind', async ({page}) => {
+  await page.goto('/showroom/viewer-files.mjs');
+  const rows = await page.evaluate(async () => {
+    const {createFrostScene} = await import('/showroom/frost3d.mjs');
+    const scene = createFrostScene(document.body.appendChild(document.createElement('div')));
+    try {
+      return [[36,.5,1,3], [42,1,1,3], [42,1,10,5], [36,.5,1,0]].map(([frost,reach,winter,m]) => {
+        scene.set({frost,reach,winter,m});
+        return {
+          views: scene.stage.views.map(v => v.id),
+          inches: scene.posts.map(p => 12 * (p.lifted || p.g).position.y),
+          conflicts: scene.check(),
+        };
+      });
+    } finally { scene.dispose(); }
+  });
+  const expected = [[.375,0,0],[1.75,1.75,0],[6.125,6.125,0],[0,0,0]];
+  rows.forEach(({views, inches, conflicts}, i) => {
+    expect(views).toEqual(['main','detail']);
+    expect(conflicts).toEqual([]);
+    inches.forEach((value,j) => expect(value).toBeCloseTo(expected[i][j], 6));
+  });
+});
+
+test('shared wood surfaces give different boards their own grain on the Lab fence', async ({page}) => {
+  await page.goto('/showroom/viewer-files.mjs');
+  const counts = await page.evaluate(async () => {
+    const {fence} = await import('/showroom/lab3d.mjs');
+    const {STYLE_ND} = await import('/showroom/dig-plan.mjs');
+    const F = fence(STYLE_ND, 0, 8, {noDig:true});
+    try {
+      const boards = F.parts.filter(p => p.kind === 'picket');
+      const seeds = boards.map(({mesh,i}) => mesh.geometry.getAttribute('gfsWoodSeed').getX(i));
+      return [boards.length, new Set(seeds).size, boards.every(p => p.mesh.material.map?.isTexture)];
+    } finally { F.lib.dispose(); }
+  });
+  expect(counts[0]).toBeGreaterThan(1);
+  expect(counts[1]).toBe(counts[0]);
+  expect(counts[2]).toBe(true);
+});
+
+test('Vinyl allows a board in the open channel but detects contact through the wall', async ({page}) => {
+  await page.goto('/showroom/viewer-files.mjs');
+  const result = await page.evaluate(async () => {
+    const {createVinylScene} = await import('/showroom/vinyl3d.mjs');
+    const scene = createVinylScene(document.body.appendChild(document.createElement('div')));
+    try {
+      const seated = scene.check();
+      scene.stage.root.traverseVisible(o => {
+        if (o.userData.parts?.[0]?.role === 'u-channel') o.position.z -= .25 / 12;
+      });
+      const through = scene.check().some(({a,b}) => [a,b].sort().join('/') === 'channel/picket');
+      return {seated, through};
+    } finally { scene.dispose(); }
+  });
+  expect(result).toEqual({seated:[], through:true});
 });

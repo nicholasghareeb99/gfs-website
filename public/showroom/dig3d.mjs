@@ -9,7 +9,7 @@
 //
 // The fence parts above ground are the Executive App's own models. The whole picture is worked out
 // from one number, p (0 = start of the day, 1 = done), so playing and scrubbing show the same thing.
-import { THREE, IN, createStage, fence, reveal, squarePost, pipe, footingCut, footingTop, cavity, pile, clods, MIX, mats, surfaceMaterial, bagStack, auger, driver, dashLine, ticks, seg, ease, clamp, solids, overlaps } from './lab3d.mjs';
+import { THREE, IN, createStage, postPipe, fence, reveal, squarePost, pipe, footingCut, footingTop, cavity, pile, clods, MIX, mats, surfaceMaterial, bagStack, auger, driver, dashLine, ticks, seg, ease, clamp, solids, overlaps } from './lab3d.mjs';
 import { DIG, digNumbers } from './ui.mjs';
 
 import { STYLE, STYLE_ND, DUR, DUG, ND } from './dig-plan.mjs';
@@ -66,6 +66,62 @@ function rakePass(root, hole) {
   };
 }
 
+// One instanced mesh per worker. The feet stay planted as the bit descends.
+// Body weight shifts back and the elbows bend to keep both gloves on the grips.
+function augerCrew(root, side) {
+  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 12, 10),
+    new THREE.MeshStandardMaterial({roughness: .8}), 32);
+  mesh.castShadow = true;
+  mesh.frustumCulled = false;
+  mesh.userData = {what:'auger operator', unit:'crew' + side};
+  root.add(mesh);
+  const V = THREE.Vector3, Y = new V(0,1,0), axis = new V(), scale = new V(), center = new V();
+  const matrix = new THREE.Matrix4(), rot = new THREE.Quaternion(), paint = new THREE.Color();
+  const jacket = side > 0 ? 0x265783 : 0x2d4951, vest = 0xf59326, boot = 0x372a21;
+  let i;
+  function oval(color, x, y, z, rx, ry, rz, q = rot.identity()) {
+    mesh.setMatrixAt(i, matrix.compose(center.set(x,y,z), q, scale.set(rx,ry,rz)));
+    mesh.setColorAt(i++, paint.setHex(color));
+  }
+  function limb(color, a, b, r) {
+    axis.subVectors(b,a);
+    center.addVectors(a,b).multiplyScalar(.5);
+    oval(color, center.x, center.y, center.z, r, axis.length() / 2 + r * .55, r, rot.setFromUnitVectors(Y,axis.normalize()));
+  }
+  return (x, handleY, walk) => {
+    mesh.position.x = x;
+    const crouch = clamp((3.7 - handleY) / 2.1, 0, 1);
+    const hip = new V(side * (2.30 + .22 * crouch), 3 - .94 * crouch, -.33);
+    const shoulder = new V(side * (2.08 - .36 * crouch), hip.y + 1.57 - .25 * crouch, -.27);
+    i = 0;
+    for (const s of [-1,1]) {
+      const step = s * Math.sin(walk * 4 * Math.PI);
+      const foot = new V(side * (2.22 + s * .19) + step * .4, .22 + Math.max(0,step) * .17, -.34 + s * .31);
+      const knee = new V(side * (2.12 - .59 * crouch) + step * .26, (hip.y + foot.y) / 2, foot.z);
+      const elbow = new V(side * (1.93 - .4 * crouch), (shoulder.y + handleY) / 2 - .58, s * .6);
+      const hand = new V(side * .89, handleY, s * .34);
+      limb(0x263646, hip.clone().add(new V(0,0,s*.24)), knee, .235);
+      limb(0x344861, knee, foot, .196);
+      oval(boot, foot.x - side * .1, foot.y - .05, foot.z, .37,.17,.19);
+      limb(jacket, shoulder.clone().add(new V(0,0,s*.49)), elbow, .18);
+      limb(jacket, elbow, hand, .145);
+      oval(0xd9ad65, hand.x, hand.y, hand.z, .16,.14,.145);
+    }
+    limb(jacket,hip,shoulder,.53);
+    const torso = hip.clone().lerp(shoulder,.53);
+    oval(vest,torso.x,torso.y,torso.z,.50,.82,.69,rot.setFromUnitVectors(Y,axis.subVectors(shoulder,hip).normalize()));
+    oval(0xf6e69b,torso.x,torso.y-.21,torso.z,.53,.075,.7);
+    const hx = shoulder.x - .16 * side, hy = shoulder.y + .63;
+    oval(0x976043,hx + side * .05,hy-.36,-.26,.21,.26,.21);
+    oval(side > 0 ? 0xad6944 : 0xc78b66,hx,hy,-.26,.35,.45,.32);
+    oval(0x1e3240,hx - side*.16,hy+.04,-.26,.26,.093,.34);
+    oval(0xffbf30,hx,hy+.27,-.26,.408,.29,.38);
+    oval(0xffad18,hx - side*.07,hy+.17,-.26,.49,.05,.42);
+    mesh.count = i;
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  };
+}
+
 export function createDigScene(host, { len = 150, specs } = {}) {
   const st = createStage(host, { views: [{ id: 'dug', label: 'Dug &amp; concrete', tone: 'bad' }, { id: 'nodig', label: 'GFS no-dig', tone: 'good' }] });
   const R = st.root, unit = (o, what, id) => { o.traverse(c => { if (c.isMesh) { c.userData.what = what; c.userData.unit = id; } }); return o; };
@@ -86,11 +142,11 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     const m = unit(squarePost(wood, 3.5, 3.5, topIn, -DIG.postDepthIn), 'dug post', 'post' + k); m.position.set(p.cx, 0, z); R.add(m);
     return { x: p.cx, m };
   });
-  // The app draws the no-dig pipe from grade to near the top of the box. GFS drives an 8 ft pipe 4 ft
+  // The cutaway animates the shared pipe locations. GFS drives an 8 ft pipe 4 ft
   // (brochure spec sheets, and the app's own site kit), so 4 ft stands above grade inside the box.
   const ndPost = byKind(ndF, 'post');
-  const ndPipeParts = ndPost.filter(p => p.geo === 'CylinderGeometry'); reveal(ndPipeParts, () => 0);
-  const ndBoxParts = ndPost.filter(p => p.geo !== 'CylinderGeometry');
+  const ndPipeParts = ndPost.filter(postPipe); reveal(ndPipeParts, () => 0);
+  const ndBoxParts = ndF.parts.filter(p => (p.kind === 'post' && !postPipe(p)) || p.part?.role === 'king-plus-box-head');
   const pipes = ndPipeParts.sort((a, b) => a.cx - b.cx).map((p, k) => {
     const g = unit(pipe(DIG.pipeOdIn, DIG.pipeWallIn, DIG.pipeLenIn), 'driven pipe', 'pipe' + k); g.position.set(p.cx, 0, (p.box.min.z + p.box.max.z) / 2); R.add(g);
     const dr = unit(driver(), 'post driver', 'driver' + k); R.add(dr);
@@ -111,7 +167,7 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     h.cav.traverse(o => { o.userData.noCheck = true; });   // the inside surface of the hole, not a solid
     // Leave room outside each end post to rake the soil away from the fence.
     const reach = h.pile.userData.reach(vLoose);
-    h.px = P.x + side * 1.15; h.pz = -(pickBack + 2 * IN) - reach.R; h.reach = reach;
+    h.px = P.x + side * 1.15; h.pz = -(pickBack + 12 * IN) - reach.R; h.reach = reach;
     h.pile.position.set(h.px, 0, h.pz);
     h.rake = rakePass(R, h);
     // dirt tamped over the concrete: its cut face either side of the post, and its top at the lawn
@@ -124,9 +180,11 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     return h;
   });
   const nBags = MIX.line * posts.length;
-  const bags = unit(bagStack(nBags), 'concrete bags', 'bags'); bags.position.set(XD, 0, -(pickBack + 2 * IN) - 2.05); R.add(bags);
+  const bags = unit(bagStack(nBags), 'concrete bags', 'bags'); bags.position.set(XD, 0, -(pickBack + 12 * IN) - 2.05); R.add(bags);
   const bagOrder = [...bags.children].reverse();   // the top of the stack goes first
   const aug = unit(auger(DIG.holeIn), 'auger', 'auger'); R.add(aug);
+  const crew = new THREE.Group(); R.add(crew);
+  const operators = [-1,1].map(side => augerCrew(crew, side));
   const clod = clods(160); clod.userData.noCheck = true; R.add(clod);
   // the frost line and a depth scale on the cut face of each yard
   for (const x of [XD, XN]) { R.add(dashLine(x - 7, x + 7, -FROST_IN * IN)); R.add(ticks(x - 5.4, 4)); }
@@ -171,7 +229,7 @@ export function createDigScene(host, { len = 150, specs } = {}) {
   const digAt = (k, p) => { const [a, b] = DUG.dig[k], q = seg(p, a, b); return { q, depth: D_HOLE * seg(q, 0, .75) }; };
 
   // ── where each camera looks: close on the hole or the pipe while it goes in, then the whole section ──
-  const full = (x) => ({ cx: x, cy: FRAME.cy, w: FRAME.w, h: FRAME.h }), close = (x, toward = 0) => ({ cx: x + toward * .45, cy: -.85, w: 6, h: 6.8 });
+  const full = (x) => ({ cx: x, cy: FRAME.cy, w: FRAME.w, h: FRAME.h }), close = (x, toward = 0) => ({ cx: x + toward * .1, cy: 1.3, w: 7.1, h: 9.8 });
   const DUG_SHOTS = () => [[0, full(XD)], [.035, close(posts[0].x, 1)], [.16, close(posts[0].x, 1)], [.19, close(posts[1].x, -1)], [.31, close(posts[1].x, -1)], [.345, full(XD)]];
   // while a pipe goes in, frame from the 4 ft mark up to the top of its driver
   const drv = (k, p) => { const top = pipes[k].dr.visible ? pipes[k].dr.position.y + 2.32 : 2.5, hi = Math.max(2.5, top + .3), lo = -4.3; return { cx: pipes[k].x, cy: (hi + lo) / 2, w: 6, h: hi - lo }; };
@@ -221,6 +279,8 @@ export function createDigScene(host, { len = 150, specs } = {}) {
       else { x = posts[1].x; tip = -.35 - ease(seg(p, ...DUG.exit)) * 3; }
       aug.visible = p < DUG.exit[1];
       aug.position.set(x, 4.2 - tip, 0);
+      crew.visible = p < DUG.exit[0];
+      if (crew.visible) for (const move of operators) move(x, aug.position.y + .4, seg(p, DUG.dig[0][1], DUG.dig[1][0]));
       aug.userData.spin.rotation.y = spinning ? -p * DUR / 1000 * Math.PI * 2 * 2.5 : aug.userData.spin.rotation.y;
     }
     // spoil in the air
@@ -264,9 +324,8 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     st.frameView('nodig', follow(ND_SHOTS(p), p));
     L.run.show(p >= DUG.clean[1]);
     // labels and words
-    const dg = digAt(0, p);
-    L.hole.show(dg.q > .2 && p < DUG.lower[0][0]);
-    L.pile.show(dg.q > .5 && p < DUG.clean[0]);
+    L.hole.show(p >= DUG.exit[0] && p < DUG.lower[0][0]);
+    L.pile.show(p >= DUG.exit[0] && p < DUG.clean[0]);
     L.pile.set(p >= DUG.tamp[0][1] ? `${fmt(vLoose - vBack, 1)} cu ft to rake per hole` : `${fmt(vLoose, 1)} cu ft of loose dirt per hole`);
     L.bags.show(p >= DUG.exit[1] && p < DUG.pour[1][1]);
     L.concrete.show(p > DUG.pour[1][0] && p < DUG.rails[0]);
@@ -287,8 +346,8 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     st.dirty();
   }
   function setLen(l) {
-    const { posts } = digNumbers(l);
-    L.run.set(`${fmt(l)} ft · ${posts} line posts · ${posts * MIX.line} bags`);
+    const { posts, bags } = digNumbers(l);
+    L.run.set(`${fmt(l)} ft · ${posts} line posts · ${bags} bags`);
     set(P);
   }
   setLen(len);
@@ -297,7 +356,7 @@ export function createDigScene(host, { len = 150, specs } = {}) {
     // Every solid that is showing, tested for parts sinking into each other. Nails go into the
     // boards they hold; the parts of one tool or pipe sit inside each other.
     check() {
-      return overlaps(solids(R), { allow: (a, b) => a.kind === 'fastener' || (a.unit && a.unit === b.unit) || (a.name === 'post driver' && b.name === 'driven pipe') });
+      return overlaps(solids(R), { allow: (a, b) => a.kind === 'fastener' || (a.unit && a.unit === b.unit) || (a.name === 'post driver' && b.name === 'driven pipe' || (a.name === 'auger operator' && b.ref.mesh.userData.handle)) });
     },
     dispose() { st.dispose(); dugF.lib.dispose?.(); ndF.lib.dispose?.(); for (const m of [conc.wet, conc.dry, conc.mat]) m.dispose(); }
   };
