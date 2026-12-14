@@ -14,40 +14,40 @@ const WOOD_POSTS = [
   ['Gate posts', '3" steel'],
   ['Built', 'Board by board on site, following the ground'],
   ['Nails', 'Galvanized: 3" on the frame, 1¾" coil on pickets'],
-  ['Warranty', '3-year written workmanship']
+  ['Warranty', '3-year workmanship warranty']
 ];
 const LUMBER = ['Pressure-treated pine', 'Western Red Cedar', 'Northern White Cedar'];
 const HOMELAND = [
-  ['Brand', 'Homeland vinyl, made in the USA'],
+  ['Brand', 'Homeland high-quality vinyl'],
   ['Posts', '5" × 5", .150" wall'],
   ['Pickets', '.050" wall'],
   ['Sections', '8 ft. Rails pass through the posts, so the fence follows the ground'],
   ['Gates', 'Aluminum inside the gate frame'],
-  ['Warranty', 'Homeland limited lifetime + our 3-year workmanship']
+  ['Warranty', "Homeland's limited lifetime warranty for homeowners (30 years for commercial properties) plus our 3-year workmanship warranty"]
 ];
 const ELITE = [
   ['Brand', 'Elite aluminum, made in Michigan'],
   ['Posts', '2" aluminum'],
   ['Finish', 'Factory powder coat, 7 colors'],
   ['On slopes', 'Panels rack with the ground. Not stepped'],
-  ['Warranty', 'Elite lifetime (covers peeling and cracking) + our 3-year workmanship']
+  ['Warranty', "Elite's limited lifetime warranty plus our 3-year workmanship warranty"]
 ];
 const SPLIT = [
   ['Posts', 'Mortised. No nails hold the rails in'],
   ['Sections', '10 ft'],
   ['Pet wire', '2" × 4" welded wire, stapled to the flat side of the rails (inside the yard)'],
-  ['Warranty', '3-year written workmanship']
+  ['Warranty', '3-year workmanship warranty']
 ];
 const CHAIN = [
   ['Top rail', 'Standard'],
   ['Bottom', 'Tension wire if you want it'],
   ['Line posts', 'Set to the ASTM F567 footing schedule'],
-  ['Warranty', '3-year written workmanship']
+  ['Warranty', '3-year workmanship warranty']
 ];
 
 export const FAMILIES = [
   { id: 'wood', name: 'Wood & Cedar', short: 'Wood', line: 'Western Red Cedar as standard, Northern White Cedar as the premium, and pressure-treated pine. Built board by board in your yard.', pages: [7, 28], tone: '#C98A4B' },
-  { id: 'vinyl', name: 'Vinyl', short: 'Vinyl', line: 'Homeland vinyl, made in the USA. No painting or staining.', pages: [29, 48], tone: '#E9EEF2' },
+  { id: 'vinyl', name: 'Vinyl', short: 'Vinyl', line: 'High-quality vinyl from Homeland, made in the USA. No painting or staining.', pages: [29, 48], tone: '#E9EEF2' },
   { id: 'aluminum', name: 'Aluminum', short: 'Aluminum', line: 'Elite ornamental aluminum, made in Michigan. Six styles, seven colors.', pages: [49, 62], tone: '#2B2F36' },
   { id: 'split-rail', name: 'Split Rail', short: 'Split rail', line: 'Northern White Cedar or pressure-treated, both mortised. Pet wire if you need it.', pages: [63, 70], tone: '#B79A6B' },
   { id: 'chainlink', name: 'Chain Link', short: 'Chain link', line: 'Galvanized or black vinyl-coated. The budget option, built right.', pages: [71, 78], tone: '#9AA5B1' }
@@ -96,7 +96,7 @@ export const STYLES = [
     models: ["8' Tounge and groove wood fence"],
     photoTags: [], pages: [21], keywords: 'tongue groove 8 ft tall solid' },
   { id: 'wood-steelgate', family: 'wood', name: 'Steel-Frame Gate', line: 'A welded steel frame inside a wood gate, so it holds square and doesn’t sag.',
-    privacy: 'Matches the fence', heights: [], options: ['Walk gates', 'Double drive gates'], specs: [['Frame', '1½" square steel tube'], ['Joints', '100% welded'], ['Finish', 'Rust-preventive primer'], ['Size', 'Built to your opening'], ['Best for', 'Gates 5 ft and wider, drive gates, gates used every day']],
+    privacy: 'Matches the fence', heights: [], options: ['Walk gates', 'Double drive gates'], specs: [['Frame', '1½" square steel tube'], ['Joints', '100% welded'], ['Finish', 'Rust-preventive primer'], ['Size', 'Built to your opening'], ['Best for', 'Gates 5 ft and wider, drive gates, gates used every day'], ['Warranty', '3-year workmanship warranty']],
     models: [],
     photoTags: [['wood', 'Double gate'], ['wood', 'Privacy gate'], ['cedar', 'Privacy gate'], ['cedar', 'Gate detail'], ['cedar', 'Double gate'], ['library', 'Double gate'], ['library', 'Driveway gate']], pages: [23], keywords: 'gate steel frame sag drive double welded' },
 

@@ -382,7 +382,7 @@ function notesFor(style, M) {
 // ── Public: make one blueprint (cached) ──────────────────────────
 export async function makeBlueprint(app, name, style, host, onStep = () => {}) {
   const specs = app.live.specs?.[name] || null;
-  const key = name + '|' + hash(JSON.stringify(specs || {})) + '|v6';
+  const key = name + '|' + hash(JSON.stringify([specs || {}, style?.specs || []])) + '|v7';
   if (memo.has(key)) return memo.get(key);
   const cacheUrl = '/showroom/blueprints/' + encodeURIComponent(key) + '.svg';
   try { const c = await caches.open('gfs-showroom-blueprints-v1'); const hit = await c.match(cacheUrl); if (hit) { const svg = await hit.text(); memo.set(key, svg); return svg; } } catch {}
