@@ -1,3 +1,4 @@
+import {inspectionLink} from './inspect.mjs';
 import {stockModel, layoutLabel} from './ar-stock.mjs';
 import {showroomViewerPath} from './viewer-files.mjs';
 // 3D · AR mode. The model on screen is the Executive App's own viewer (/x3d/),
@@ -82,6 +83,7 @@ export async function init(a, el) {
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <a class="btn" id="arDownload" aria-label="Download the model for Files" hidden>Save USDZ</a>
+        <a class="btn" id="arInspect" hidden target="_blank" rel="noopener noreferrer">Inspect stock 3D</a>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
         <button class="btn blue" id="arStyle" hidden>${icons.photos} Style</button>
       </div>
@@ -106,6 +108,7 @@ export async function init(a, el) {
     if (!preview?.canChangeDirection?.()) return;
     state.direction = event.target.value;
     preview.setDirection(state.direction);
+    render();
     resetAR();
     scheduleAR();
   };
@@ -206,6 +209,11 @@ const key = () => JSON.stringify([state.model, activeHeight(), state.layout, sta
 const arKey = () => key() + '|' + state.direction + '|' + (leaves().length ? state.swing : 'shut');
 function render() {
   $('#arName', root).textContent = niceModel(state.model);
+  const inspect = $('#arInspect', root);
+  const link = inspectionLink(state.model, activeHeight(), state.layout, state.gate);
+  inspect.hidden = !link || !!app.live.specs?.[state.model] || state.direction !== 'as-shown';
+  if (inspect.hidden) inspect.removeAttribute('href');
+  else inspect.href = link;
   for (const b of $$('#arLayouts .chip', root)) b.setAttribute('aria-pressed', String(b.dataset.l === state.layout));
   const L = LAYOUTS.find(l => l.id === state.layout);
   $('#arGates', root).hidden = !!(L?.detail || L?.corner || L?.yard);
