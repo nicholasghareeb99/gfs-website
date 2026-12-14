@@ -460,7 +460,7 @@ function renderCard() {
       ${st ? `<dt>Call before digging</dt><dd style="font-family:var(--font);text-align:left">${esc(D.dig[st] || '')}</dd>` : ''}
       ${c.rule?.frost ? `<dt>Frost depth</dt><dd style="text-align:left">${esc(c.rule.frost)}</dd>` : ''}
     </div>
-    ${c.rule ? `<div class="src">${esc(c.rule.source)} · checked ${esc(D.rulesChecked)} · A summary, not legal advice. The zoning office has the final word, and GFS pulls the permit.</div>` : ''}
+    ${c.rule ? `<div class="src">${esc(c.rule.source)} · checked ${esc(D.rulesChecked)} · A summary, not legal advice. The zoning office has the final word. We ask you to pull the permit. We can pull it for you.</div>` : ''}
     <div class="ai" id="aiBox">${aiHTML()}</div>`);
   const el = $('.p-card', root);
   $('[data-min]', el).onclick = () => el.classList.toggle('min');
