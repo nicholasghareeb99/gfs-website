@@ -92,3 +92,25 @@ test('offline upgrades refresh previously saved brochure revisions without fetch
   await ready;
   assert.equal(refreshed, undefined);
 });
+
+test('reader, search, FAQ schema and permit card agree on grading and permits', () => {
+  const rule = 'We ask you to pull the permit. We can pull it for you.';
+  const reader = read('brochure/read/index.html');
+  const page = n => data.pages.find(p => p.n === n).text;
+  for (const text of [reader, page(89)]) {
+    assert.ok(text.includes('We rake post-hole dirt across the yard. No-dig posts leave no dirt. Grading costs extra. We only do it if you ask.'));
+    assert.ok(text.includes('No mention of who pulls the permit'));
+  }
+  for (const text of [reader, ...data.pages.map(p => p.text)]) {
+    assert.doesNotMatch(text, /full grading|grading and cleanup billed|permits pulled|we pull (?:and handle permits|the permits?)|permit is your responsibility/i);
+  }
+  for (const text of [page(82), page(89), page(91), read('showroom/permits.mjs')]) assert.ok(text.includes(rule));
+  assert.ok(page(88).includes('we ask you to pull it. We can pull it for you.'));
+  assert.ok(page(80).includes('Permit status'));
+  const faq = read('faq/index.html');
+  assert.ok(faq.split('<script type="application/ld+json">').some(part => part.split('</script>')[0].includes(rule) && part.includes('FAQPage')));
+  assert.ok(faq.match(/data-editable="faq.a3"[^>]*>(.*?)<\/p>/)[1].includes(rule));
+  for (const path of ['index.html', 'brochure/index.html', 'brochure/read/index.html']) {
+    assert.ok(read(path).includes('Grading costs extra and is available only on request. ' + rule));
+  }
+});
