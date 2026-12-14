@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {finishSwatch, heightOptions, modelVariants} from '../public/showroom/model-variants.mjs';
+import {finishSwatch, heightOptions, modelVariants, withSelectedHeight} from '../public/showroom/model-variants.mjs';
 
 const catalog = JSON.parse(readFileSync(new URL('../public/showroom/data.json', import.meta.url)));
 const names = catalog.models;
@@ -46,4 +46,12 @@ test('The Showroom chips use the stock values before 3D lighting', () => {
   assert.equal(finishSwatch('Chai Gray'), '#8e8898');
   assert.equal(finishSwatch('Dark Gray'), '#a49594');
   assert.equal(finishSwatch('Mocha Walnut'), '#836352');
+});
+
+test('AR encodes the selected dual-height picket on every line and labels legacy two-rail stock', () => {
+  const spec = {style:"3'/4' wood spaced picket", h:4, lines:[{ft:24},{ft:16}]};
+  assert.deepEqual(withSelectedHeight(spec).lines, [{ft:24,h:4},{ft:16,h:4}]);
+  assert.equal(spec.lines[0].h, undefined);
+  assert.deepEqual(heightOptions('split rail'), [3]);
+  assert.deepEqual(heightOptions("4' P/T Split Rail"), [4]);
 });
