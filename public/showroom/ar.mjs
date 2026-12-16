@@ -1,3 +1,4 @@
+import {postOptions, withPostSettings} from './ar-posts.mjs';
 import {inspectionLink} from './inspect.mjs';
 import {stockModel, layoutLabel} from './ar-stock.mjs';
 import {showroomViewerPath} from './viewer-files.mjs';
@@ -8,7 +9,7 @@ import { $, $$, esc, clamp, icons, toast, niceModel } from './ui.mjs';
 import { visit } from './visit.mjs';
 import {colorLabel, colorOf, finishSwatch, heightOptions, modelVariants, withSelectedHeight} from './model-variants.mjs';
 
-let app, root, D, frame, state = { model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', direction: 'as-shown', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
+let app, root, D, frame, state = { installation: null, raised: false, model: null, height: null, layout: 'run24', gate: 'walk', styleId: null, geometry: null, swing: 'shut', direction: 'as-shown', size: 'true' }, ar = { url: null, ticket: 0, key: '' }, mods = null, motion = null;
 // In the preview and in AR, gates can stay shut, stand open, or swing open and shut on a loop.
 const SWINGS = [['shut', 'Tap to open'], ['open', 'Gate open'], ['swing', 'Gate swinging']];
 // In AR the fence is shown at its true size. "Free size" lets a pinch shrink it to fit the space you
@@ -50,6 +51,7 @@ const activeHeight = () => {
   return heights.includes(state.height) ? state.height : heights[0];
 };
 const dotOf = model => finishSwatch(colorOf(model)) || (familyOfModel(model) === 'wood' ? '#a8865d' : '#8fa3ba');
+let postChoices = {};
 let loadSequence = 0, loadedSpec, edited = false, preparation;
 function scheduleAR(delay = 200) {
   clearTimeout(preparation);
@@ -76,6 +78,12 @@ export async function init(a, el) {
       <div class="ar-row" id="arVariants"></div>
       <div class="ar-row" id="arGates">${GATES.map(([id, n]) => `<button class="chip" data-g="${id}" aria-label="${id === 'both' ? 'Walk + drive' : n}">${n}</button>`).join('')}</div>
       <div class="ar-row" id="arLayouts">${LAYOUTS.map(l => `<button class="chip" data-l="${l.id}" aria-label="${esc(l.name)}">${l.detail ? 'Section' : l.corner ? 'Corner' : l.length ? l.length + ' ft' : esc(l.name)}</button>`).join('')}</div>
+      <div class="ar-row" id="arPosts" hidden>
+        <button class="chip" id="arDig" aria-pressed="false">Dig</button>
+        <button class="chip" id="arInstall" aria-pressed="false">No dig</button>
+        <span class="sep" aria-hidden="true"></span>
+        <button class="chip" id="arRaise" aria-pressed="false">Raise posts 2 in</button>
+      </div>
       <div class="ar-row" id="arSwing" hidden>${SWINGS.map(([id, n]) => `<button class="chip" data-s="${id}">${n}</button>`).join('')}</div>
       <label id="arDirection" hidden>Gate swing for AR
         <select><option value="as-shown">As shown in 3D</option><option value="in">Into the yard</option><option value="out">Out of the yard</option></select>
@@ -83,11 +91,11 @@ export async function init(a, el) {
       <div class="ar-go">
         <button class="btn primary" id="arGo">${icons.ar} <span>Place it in the yard</span></button>
         <a class="btn" id="arDownload" aria-label="Download the model for Files" hidden>Save USDZ</a>
-        <a class="btn" id="arInspect" hidden target="_blank" rel="noopener noreferrer">Inspect stock 3D</a>
         <button class="btn" id="arBp">${icons.blueprint} Blueprint</button>
         <button class="btn blue" id="arStyle" hidden>${icons.photos} Style</button>
       </div>
       <div class="ar-notices">
+        <a id="arInspect" hidden target="_blank" rel="noopener noreferrer">Inspect stock 3D ↗</a>
         <p id="arPoolSwing" hidden>Pool gates must swing out.</p>
         <div id="arStatus" role="status"></div>
       </div>
@@ -102,6 +110,14 @@ export async function init(a, el) {
     $('#arBp', root).hidden = true;
     $('[data-l="yard"]', root).hidden = true;
   }
+  for (const [id, mode] of [['#arDig', 'dig'], ['#arInstall', 'driven']]) {
+    $(id, root).onclick = () => {
+      if ($(id, root).getAttribute('aria-pressed') === 'true') return;
+      state.installation = mode;
+      load();
+    };
+  }
+  $('#arRaise', root).onclick = () => { state.raised = !state.raised; load(); };
   $('#arLayouts', root).onclick = e => { const b = e.target.closest('[data-l]'); if (!b) return; if (b.dataset.l === 'yard' && !yardGeometry()) { toast('Draw the fence on the Permits map first, then come back here.'); return; } state.layout = b.dataset.l; load(); };
   $('#arDirection select', root).onchange = event => {
     const preview = frame.contentWindow.__f3dGatePreview;
@@ -204,14 +220,25 @@ export function show(opts = {}) {
 export function hide() {}
 export const where = () => ({ opts: state.model ? { model: state.model, height: activeHeight(), styleId: state.styleId } : {}, label: state.model ? `3D · ${niceModel(state.model)}` : '3D · AR', short: '3D' });
 
-const key = () => JSON.stringify([state.model, activeHeight(), state.layout, state.gate,
+const key = () => JSON.stringify([state.model, activeHeight(), state.layout, state.gate, state.installation, state.raised,
   app.live.specs?.[state.model] || null, state.layout === 'yard' ? yardGeometry() : null]);
 const arKey = () => key() + '|' + state.direction + '|' + (leaves().length ? state.swing : 'shut');
 function render() {
   $('#arName', root).textContent = niceModel(state.model);
+  const install = $('#arInstall', root), raise = $('#arRaise', root);
+  const driven = state.installation === null ? postChoices.driven : state.installation === 'driven';
+  install.hidden = !postChoices.installation;
+  $('#arDig', root).hidden = install.hidden;
+  $('#arDig', root).setAttribute('aria-pressed', String(!driven));
+  $('#arPosts .sep', root).hidden = install.hidden;
+  install.setAttribute('aria-pressed', String(!!driven));
+  raise.hidden = !postChoices.height;
+  raise.textContent = state.raised ? 'Lower posts 2 in' : 'Raise posts 2 in';
+  raise.setAttribute('aria-pressed', String(state.raised));
+  $('#arPosts', root).hidden = install.hidden && raise.hidden;
   const inspect = $('#arInspect', root);
   const link = inspectionLink(state.model, activeHeight(), state.layout, state.gate);
-  inspect.hidden = !link || !!app.live.specs?.[state.model] || state.direction !== 'as-shown';
+  inspect.hidden = !!loadedSpec?.ndSet || !!loadedSpec?.arRaisedPosts || !link || !!app.live.specs?.[state.model] || state.direction !== 'as-shown';
   if (inspect.hidden) inspect.removeAttribute('href');
   else inspect.href = link;
   for (const b of $$('#arLayouts .chip', root)) b.setAttribute('aria-pressed', String(b.dataset.l === state.layout));
@@ -295,7 +322,7 @@ async function spec() {
   return mods.buildPreviewSpec({ ...base, length, singleGates: single, doubleGates: double });
 }
 
-function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, height: activeHeight(), layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, size: state.size })); } catch {} }
+function save() { try { localStorage.setItem('gfs-showroom-ar', JSON.stringify({ model: state.model, height: activeHeight(), layout: state.layout === 'yard' ? 'run24' : state.layout, gate: state.gate, styleId: state.styleId, swing: state.swing, size: state.size, installation: state.installation, raised: state.raised })); } catch {} }
 async function load() {
   motion = null;
   edited = false;
@@ -311,9 +338,14 @@ async function load() {
   try {
     mods ||= await import('/gfs/website-model.mjs');
     if (sequence !== loadSequence) return;
-    const modelSpec = withSelectedHeight(await spec());
+    const {resolveModelProfile} = await import('/gfs/model-profiles.mjs');
     if (sequence !== loadSequence) return;
+    const base = withSelectedHeight(await spec());
+    if (sequence !== loadSequence) return;
+    postChoices = postOptions(resolveModelProfile(base.style, base.h, base.ov).spec, base.style);
+    const modelSpec = withPostSettings(base, postChoices, state.installation, state.raised);
     loadedSpec = modelSpec;
+    render();
     frame.dataset.key = key();
     frame.dataset.load = '?embed=1&website=1&modelLoad=' + sequence;
     frame.src = showroomViewerPath() + frame.dataset.load + '#' + mods.encodePreview(modelSpec);
@@ -363,7 +395,7 @@ async function prepareAR() {
       if (ticket !== ar.ticket) return false;
       const gate = !leaves().length ? 'closed' : state.swing === 'shut' ? 'tap' : state.swing;
       const isCurrent = () => ticket === ar.ticket;
-      const useStock = state.layout !== 'yard' && !edited && state.direction === 'as-shown';
+      const useStock = !loadedSpec.ndSet && !loadedSpec.arRaisedPosts && state.layout !== 'yard' && !edited && state.direction === 'as-shown';
       const stock = useStock && await stockModel({revision:stockRevision, gate,
         encodedSpec:mods.encodePreview(loadedSpec), signal:controller.signal});
       if (!isCurrent()) return false;
