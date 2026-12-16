@@ -43,3 +43,10 @@ locally if the package is absent, corrupt, too slow, or offline.
 In Safari on a phone, start with True size. Measure the clear opening,
 tap a latch, and switch between gate modes. Check that the post bases stay
 on the ground. Measurements inside the file cannot verify camera tracking.
+
+Current Quick Look packages use visibility and transform actions for each
+mount and direction. The packer follows the tap, flip, and move links,
+checks the hinge rotations, and measures the default gate shut and open.
+Older timeline packages retain their time sample checks. To exercise broken
+actions on the packaged gates without changing any files, run
+`python3 scripts/showroom/check-tile-gates.py /tmp/showroom-input /tmp/showroom-stock`.

@@ -48,11 +48,120 @@ def write_package(source, output):
             raise ValueError('Cannot write USDZ')
 
 
+def verify_tiles(stage, scene, meta):
+    """Resolve the Quick Look actions and simulate the default mount in verify()."""
+    scope = scene.GetChild('Behaviors')
+    base = str(scene.GetPath()) + '/'
+
+    def links(node, name):
+        paths = node.GetRelationship(name).GetTargets()
+        if not paths or any(not stage.GetPrimAtPath(p) for p in paths):
+            raise ValueError(f'Broken {name} in {node.GetPath()}')
+        return {str(p) for p in paths}
+
+    def field(node, key):
+        return node.GetAttribute(key).Get()
+
+    def actions(name, hit=None):
+        behavior = scope.GetChild(name)
+        if not behavior or behavior.GetTypeName() != 'Preliminary_Behavior':
+            raise ValueError(f'Missing behavior {name}')
+        trigger, = links(behavior, 'triggers')
+        trigger = stage.GetPrimAtPath(trigger)
+        if hit is None:
+            if field(trigger, 'info:id') != 'SceneTransition' or field(trigger, 'type') != 'enter':
+                raise ValueError('Invalid initial gate state')
+        elif (field(trigger, 'info:id') != 'TapGesture'
+              or not hit <= links(trigger, 'affectedObjects')):
+            raise ValueError('Wrong tap target')
+        group, = links(behavior, 'actions')
+        group = stage.GetPrimAtPath(group)
+        if field(group, 'info:id') != 'Group' or field(group, 'type') != 'parallel':
+            raise ValueError('Expected parallel gate actions')
+        visibility = {'hide': set(), 'show': set()}
+        moves = {}
+        for path in links(group, 'actions'):
+            action = stage.GetPrimAtPath(path)
+            objects = links(action, 'affectedObjects')
+            if field(action, 'info:id') == 'Visibility':
+                visibility[field(action, 'type')].update(objects)
+            elif field(action, 'info:id') == 'Transform' and field(action, 'type') == 'absolute':
+                leaf, = objects
+                target, = links(action, 'xformTarget')
+                if leaf in moves or not np.isclose(field(action, 'duration'), meta['seconds']):
+                    raise ValueError('Invalid gate timing or duplicate move')
+                moves[leaf] = target
+            else:
+                raise ValueError('Unexpected Quick Look action')
+        return visibility['hide'], visibility['show'], moves
+
+    def matrix(path):
+        return np.asarray(field(stage.GetPrimAtPath(path), 'xformOp:transform'), dtype=float)
+
+    hidden, poses = set(), {}
+    for index in range(meta['gates']):
+        prefix = f'Gate_{index}_H'
+        mounts = [p.GetName()[:-6] for p in scene.GetChildren()
+                  if re.fullmatch(prefix + r'[01][01]_Leaf0', p.GetName())]
+        if prefix + '00' not in mounts:
+            raise ValueError('Missing default gate mount')
+        moving = set()
+        states = {}
+        for mount in mounts:
+            leaves = [str(p.GetPath()) for p in scene.GetChildren()
+                      if re.fullmatch(mount + r'_Leaf\d+', p.GetName())]
+            for leaf in leaves:
+                shut, opened = matrix(leaf + '_ShutAt'), matrix(leaf + '_OpenAt')
+                if not np.allclose(matrix(leaf), shut) or not np.allclose(shut[3], opened[3]):
+                    raise ValueError('Gate hinge moved')
+                if not np.allclose(shut, opened):
+                    delta = np.linalg.inv(shut[:3, :3]) @ opened[:3, :3]
+                    c, s = np.cos(np.radians(85)), np.sin(np.radians(85))
+                    if not any(np.allclose(delta, [[c, 0, v], [0, 1, 0], [-v, 0, c]], atol=1e-6)
+                               for v in (s, -s)):
+                        raise ValueError('Gate must turn through 85 degrees')
+                    moving.add(leaf)
+                if mount.endswith('00'):
+                    poses[leaf] = np.linalg.inv(shut) @ opened
+            if not moving.intersection(leaves):
+                raise ValueError('Stationary gate mount')
+            for state in ('Open', 'Shut'):
+                visible = {leaf + '/' + state for leaf in leaves}
+                hit = {str(p.GetPath()) for path in visible for p in stage.GetPrimAtPath(path).GetChildren()}
+                if not hit:
+                    raise ValueError('Empty gate')
+                visible.add(base + mount + '_' + state + '_Hardware')
+                switches = {}
+                for kind, bit in [('Flip', 1), ('Move', 2)]:
+                    other = prefix + format(int(mount[-2:], 2) ^ bit, '02b')
+                    if other in mounts:
+                        tile = base + mount + '_' + state + '_' + kind
+                        visible.add(tile)
+                        switches[kind] = (tile, other)
+                if not mount.endswith('00') or state == 'Open':
+                    hidden.update(visible)
+                states[mount, state] = visible, hit, switches
+        for (mount, state), (visible, hit, switches) in states.items():
+            tag = mount + '_' + state + '_'
+            dest = 'Open' if state == 'Shut' else 'Shut'
+            expected = {leaf: leaf + '_' + dest + 'At' for leaf in moving}
+            if actions(tag + 'Tap', hit) != (visible, states[mount, dest][0], expected):
+                raise ValueError('Incorrect gate open or close action')
+            for kind, (tile, other) in switches.items():
+                if actions(tag + kind + 'Tile', {tile}) != (visible, states[other, state][0], {}):
+                    raise ValueError('Incorrect gate mount switch')
+    if not poses or actions('StartState') != (hidden, set(), {}):
+        raise ValueError('Incorrect starting gate visibility')
+    return poses
+
+
 def verify_gates(stage, meta):
     """Check the tap target and the moving parts together, including the return to closed."""
     if meta['gate'] != 'tap':
         return
     scene = stage.GetPrimAtPath('/Root/Scenes/Scene')
+    if scene.GetChild("Behaviors"):
+        return verify_tiles(stage, scene, meta)
     gates = [p for p in scene.GetChildren() if p.GetTypeName() == 'Preliminary_Behavior']
     if not gates or len(gates) != meta['gates']:
         raise ValueError('Wrong number of interactive gates')
@@ -105,7 +214,7 @@ def verify(output, meta):
                 for f in package.infolist()):
             raise ValueError('Corrupt archive or misaligned layers')
         root = package.read('model.usda')
-        if meta['gate'] == 'tap' and (b'TapGesture' not in root or b'.timeSamples' not in root):
+        if meta['gate'] == 'tap' and (b'TapGesture' not in root or not (b'.timeSamples' in root or b'xformTarget' in root)):
             raise ValueError('Missing gate interaction')
     stage = Usd.Stage.Open(str(output.resolve()))
     if (not stage or not stage.GetDefaultPrim() or stage.GetCompositionErrors()
@@ -117,7 +226,7 @@ def verify(output, meta):
     if failures:
         raise ValueError(f'{output.name} failed {len(failures)} USD checks. '
                          f'First error: {failures[0].GetMessage()}')
-    verify_gates(stage, meta)
+    poses = verify_gates(stage, meta)
     # Measure actual transformed vertices. A declared bounding box alone cannot
     # catch the wrong file being referenced by a post or a fastener.
     meshes = []
@@ -137,6 +246,20 @@ def verify(output, meta):
         positions = []
         for prim, points in meshes:
             matrix = np.asarray(transforms.GetLocalToWorldTransform(prim))
+            if poses:
+                # Apple applies the visibility and transform actions at runtime.
+                path = str(prim.GetPath())
+                if path.startswith('/Root/Scenes/Scene/Gate_'):
+                    leaf, state = path.split('/')[4:6]
+                    current = 'Open' if frame == 60 else 'Shut'
+                    key = '/Root/Scenes/Scene/' + leaf
+                    if key in poses:
+                        if state != current:
+                            continue
+                        if frame == 60:
+                            matrix = matrix @ poses[key]
+                    elif not leaf.endswith('_H00_' + current + '_Hardware'):
+                        continue
             positions.append(points @ matrix[:3, :3] + matrix[3, :3])
         world = np.concatenate(positions) / .3048
         dims = np.ptp(world, axis=0)
