@@ -16,7 +16,7 @@ async function woodTextures(kind) {
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const entries = await Promise.all(['map','normalMap','roughnessMap'].map(async key => {
-      const url = new URL('./wood-v1/' + kind + '-' + key + '.png?v=2', import.meta.url);
+      const url = new URL('./wood-v1/' + kind + '-' + key + '.png?v=3', import.meta.url);
       const response = await fetch(url, {signal:controller.signal});
       if (!response.ok) throw Error('Texture unavailable');
       const bytes = new Uint8Array(await response.arrayBuffer());
