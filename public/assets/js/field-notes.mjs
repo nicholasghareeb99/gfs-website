@@ -18,35 +18,43 @@ function init(root) {
   } catch { /* The checklist also works in memory. */ }
 
   root.innerHTML = `
-    <div class="fn-inner">
-      <div class="fn-top">
-        <div><span class="fn-kicker">Ghareeb field notes</span><h2 id="fn-title">What an installer sees</h2><p>Tap a number to see why that detail matters.</p></div>
-        <label>Choose an installation<select></select></label>
-      </div>
+    <div class="fn-bar">
+      <button class="fn-toggle" aria-expanded="false" aria-controls="fn-body">
+        <img loading="lazy" width="76" height="54" alt="">
+        <span><small></small><strong id="fn-title"></strong></span>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m5 8 5 5 5-5"/></svg>
+      </button>
+      <label hidden><select aria-label="Choose an installation"></select></label>
+    </div>
+    <div id="fn-body" hidden>
       <div class="fn-pair">
         <div class="fn-stage">
-          <div class="fn-photo">
-            <div class="fn-crop"><img class="fn-job" loading="lazy" decoding="async" width="960" height="720" alt="">
-            <div class="fn-pins" role="group" aria-label="Photo details"></div></div>
-            <button class="fn-zoom"></button>
-            <button class="fn-open">See gates open</button>
+          <div class="fn-crop">
+            <img class="fn-job" decoding="async" width="960" height="720" alt="">
+            <div class="fn-pins" role="group" aria-label="Photo details"></div>
           </div>
-          <div class="fn-strip" role="group" aria-label="More installations"></div>
+          <div class="fn-controls">
+            <button class="fn-zoom"></button>
+            <div class="fn-step">
+              <button aria-label="Previous detail">←</button>
+              <span></span>
+              <button aria-label="Next detail">→</button>
+            </div>
+            <button class="fn-open">Open gates</button>
+          </div>
         </div>
         <div class="fn-info">
-          <div class="fn-step"><span class="fn-kicker"></span>
-            <button aria-label="Previous detail">←</button><button aria-label="Next detail">→</button>
-          </div>
           <div aria-live="polite" aria-atomic="true"><h3></h3><p class="fn-lesson"></p></div>
-          <div class="fn-ask"><span class="fn-kicker">Ask on your site visit</span>
+          <details class="fn-ask">
+            <summary>A question for your installer</summary>
             <p></p><button class="fn-save"></button>
-          </div>
-          <div class="fn-next"><a>Plan my yard →</a><a>Explore similar styles in 3D</a></div>
+          </details>
+          <div class="fn-next"><a>Plan my yard</a><a>Compare in 3D</a></div>
         </div>
       </div>
       <details class="fn-notes">
         <summary></summary>
-        <p>Save questions as you explore. Copy your list before leaving this tab.</p>
+        <p>Copy your list before leaving this tab.</p>
         <ol></ol><button class="fn-copy">Copy questions</button> <span role="status"></span>
         <textarea readonly hidden aria-label="Questions to copy"></textarea>
       </details>
@@ -56,23 +64,42 @@ function init(root) {
   const copy = find('.fn-copy'), fallback = find('textarea'), status = find('[role=status]');
   let project, index, selected, enlarged = false, alternate = false;
 
-  const thumbs = projects.map(p => {
-    select.add(new Option(p.title, p.id));
-    const button = document.createElement('button');
-    button.setAttribute('aria-label', p.title);
-    button.title = p.title;
-    const img = document.createElement('img');
-    img.loading = 'lazy';
-    img.alt = '';
-    img.src = photo(p.photo,480);
-    button.append(img);
-    button.onclick = () => show(p,0);
-    find('.fn-strip').append(button);
-    return button;
-  });
+  const disclosure = find('.fn-toggle'), body = find('#fn-body');
+  for (const p of projects) select.add(new Option(p.title, p.id));
+
+  function expand(visible) {
+    body.hidden = find('label').hidden = !visible;
+    disclosure.setAttribute('aria-expanded', String(visible));
+    disclosure.setAttribute('aria-label', visible ? 'Close project details' : find('#fn-title').textContent);
+    if (visible) view();
+    else {
+      alternate = enlarged = false;
+      find('.fn-ask').open = find('.fn-notes').open = false;
+    }
+  }
+
+  function syncLink() {
+    if (!gallery) return;
+    const link = new URL(location.href);
+    if (body.hidden) {
+      link.searchParams.delete('detail');
+      link.searchParams.delete('point');
+      if (link.hash === '#field-notes') link.hash = '';
+    } else {
+      link.searchParams.set('detail', project.id);
+      link.searchParams.set('point', project.details[index][0]);
+      link.hash = 'field-notes';
+    }
+    history.replaceState(history.state,'',link);
+  }
+
+  disclosure.onclick = () => {
+    expand(body.hidden);
+    syncLink();
+  };
 
   function view() {
-    const [key,x,y] = project.details[index];
+    const [,x,y] = project.details[index];
     const hash = alternate ? '223c5d1eaf9bf9ba' : project.photo;
     if (job.getAttribute('src') !== photo(hash)) job.src = photo(hash);
     job.alt = alternate ? 'The two wood gates swung apart across the driveway.' : project.alt;
@@ -83,18 +110,18 @@ function init(root) {
     job.style.transform = enlarged ? 'scale(' + scale + ')' : '';
     pins.hidden = enlarged || alternate;
     zoom.hidden = alternate;
-    zoom.textContent = enlarged ? '− Full photo' : '+ Zoom detail';
+    zoom.textContent = enlarged ? 'Full photo' : 'Zoom in';
     open.hidden = project.id !== 'drive' || enlarged;
-    open.textContent = alternate ? 'See gates closed' : 'See gates open';
+    open.textContent = alternate ? 'Close gates' : 'Open gates';
     pins.querySelectorAll('button').forEach((b,i) => b.setAttribute('aria-pressed', i === index));
-    selected = project.id + '-' + key;
   }
 
   function show(p, step) {
     if (project !== p) {
       project = p;
       select.value = p.id;
-      thumbs.forEach((b,i) => b.setAttribute('aria-pressed', projects[i] === p));
+      find('.fn-toggle img').src = photo(p.photo,480);
+      find('.fn-toggle small').textContent = p.title;
       pins.replaceChildren(...p.details.map(([,x,y,title], i) => {
         const pin = document.createElement('button');
         pin.textContent = i+1;
@@ -111,20 +138,17 @@ function init(root) {
     }
     index = step;
     alternate = enlarged = false;
-    view();
+    if (!body.hidden) view();
     const [key,,,title,lesson,question] = p.details[index];
-    find('.fn-step span').textContent = 'Detail 0' + (index+1) + ' / 0' + p.details.length;
+    find('#fn-title').textContent = title;
+    if (body.hidden) disclosure.setAttribute('aria-label', title);
+    selected = p.id + '-' + key;
+    find('.fn-step span').textContent = (index+1) + ' of ' + p.details.length;
     find('h3').textContent = title;
     find('.fn-lesson').textContent = lesson;
     find('.fn-ask p').textContent = question;
     syncSave();
-    if (gallery && !root.hidden) {
-      const link = new URL(location.href);
-      link.searchParams.set('detail',p.id);
-      link.searchParams.set('point',key);
-      link.hash = 'field-notes';
-      history.replaceState(history.state,'',link);
-    }
+    if (!root.hidden) syncLink();
   }
 
   function move(by) {
@@ -136,7 +160,7 @@ function init(root) {
 
   function syncSave() {
     save.setAttribute('aria-pressed', saved.has(selected));
-    save.textContent = saved.has(selected) ? '✓ Saved · Remove' : '+ Save question';
+    save.textContent = saved.has(selected) ? 'Remove from saved questions' : 'Save question';
   }
 
   function checklist() {
@@ -144,7 +168,8 @@ function init(root) {
     status.textContent = '';
     fallback.hidden = true;
     copy.hidden = !saved.size;
-    find('summary').textContent = 'My site visit questions (' + saved.size + ')';
+    find('.fn-notes').hidden = !saved.size;
+    find('.fn-notes summary').textContent = 'Saved questions (' + saved.size + ')';
     find('ol').replaceChildren(...Array.from(saved, (key,i) => {
       const li = document.createElement('li');
       li.textContent = questions.get(key);
@@ -154,7 +179,7 @@ function init(root) {
       remove.onclick = () => {
         toggle(key);
         const items = root.querySelectorAll('ol button');
-        (items[i] || items[i-1] || find('summary')).focus();
+        (items[i] || items[i-1] || find('.fn-ask summary')).focus();
       };
       li.append(remove);
       return li;
@@ -190,5 +215,26 @@ function init(root) {
   const initial = projects.find(p => p.id === start) || projects[0];
   show(initial,Math.max(0,initial.details.findIndex(([id]) => id === params.get('point'))));
   checklist();
+  expand(location.hash === '#field-notes' || params.has('detail'));
+  // Start with the work itself. CSS spans the note across the next row at each breakpoint.
+  if (gallery || root.closest('#gallery')) {
+    root.parentElement.querySelector('.photo-showcase > .gallery-item')?.after(root);
+  }
   root.hidden = false;
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#field-notes') expand(true);
+  });
+
+  // Let the material filter choose a related example without opening the guide.
+  if (gallery) {
+    const filters = {all:'drive', wood:'drive', cedar:'walk', aluminum:'pool', vinyl:'vinyl', chainlink:'chain', splitrail:'rail'};
+    for (const chip of document.querySelectorAll('[data-gfilter]')) {
+      chip.addEventListener('click', () => {
+        const match = projects.find(p => p.id === filters[chip.dataset.gfilter]);
+        if (!match) return;
+        expand(false);
+        show(match,0);
+      });
+    }
+  }
 }

@@ -15,6 +15,8 @@
 .ft-tools,.ft-options,.ft-links{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .fence-tour button,.fence-tour .ft-links a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:inherit;padding:9px 14px;background:transparent;border:1px solid #70818f;border-radius:30px;font:600 14px/1.2 var(--display);text-decoration:none}
 .fence-tour .ft-links a.ft-plan{background:#f1b187;color:#10202b;border-color:transparent}
+.fence-tour .ft-links a.ft-visit{border:0;padding-inline:5px;font-weight:500;text-decoration:underline;text-decoration-color:#8999a5;text-underline-offset:4px;color:#e5eaed}
+.fence-tour .ft-links a.ft-visit:hover{text-decoration-color:currentColor}
 .fence-tour button:hover,.fence-tour .ft-links a:hover{border-color:white}
 .fence-tour button[aria-pressed=true],.fence-tour button.ft-launch,.fence-tour .ft-links a.ft-ar{background:#fbfaf7;color:#10202b;border-color:transparent}
 .fence-tour :is(button,a):focus-visible{outline:3px solid #f7aa67;outline-offset:3px}

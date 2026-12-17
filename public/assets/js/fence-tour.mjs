@@ -12,7 +12,8 @@ function init(root) {
   const status = find('[role=status]'), tools = find('.ft-tools');
   let key, frame, timer, spec, motion, engine, open, fraction, generation = 0;
   const visit = document.createElement('a');
-  visit.textContent = 'Inspect a real installation →';
+  visit.className = 'ft-visit';
+  visit.textContent = 'See a finished project';
   find('.ft-links').append(visit);
   const buttons = keys.map(id => {
     const button = document.createElement('button');
