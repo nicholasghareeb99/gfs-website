@@ -56,7 +56,13 @@ async function dimensions(win,spec) {
     canvas.width = 240; canvas.height = 96;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#102c45';
-    ctx.beginPath(); ctx.roundRect(0,0,240,96,38); ctx.fill();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.beginPath();
+      ctx.roundRect(0,0,240,96,38);
+      ctx.fill();
+    } else {
+      ctx.fillRect(0,0,240,96);
+    }
     ctx.fillStyle = 'white'; ctx.font = 'bold 48px sans-serif'; ctx.textAlign = 'center';
     ctx.fillText(Math.round(line.ft)+' ft',120,65,214);
     const map = new T.CanvasTexture(canvas);

@@ -1,4 +1,4 @@
-import {budgetChoices, tradeoff} from './yard-options.mjs';
+import {budgetChoices, sameFoundation, tradeoff} from './yard-options.mjs';
 import {displayStyle,useStyleDisplayNames} from '../../showroom/style-labels.mjs';
 import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectionSize, isChainLink, isOfferedStyle, positiveRate, priceBand, pricingRows, roundPrice } from './ballpark-pricing-rules.mjs';
 
@@ -2425,7 +2425,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     summary.textContent = 'Your pick · ' + formatRange(current.low,current.high);
     if (limit > 0) {
       summary.textContent += current.high <= limit ? ' · Within budget' : current.low <= limit ? ' · Partly within budget' : ' · Above budget';
-      if (!rows.some(r=>r.high <= limit)) summary.textContent += '. No full range fits. Consider a shorter run or fewer gates where access allows.';
+      if (!rows.some(r=>sameFoundation(r, current) && r.high <= limit)) summary.textContent += '. No full range fits. Consider a shorter run or fewer gates where access allows.';
     }
     list.append(summary);
     for (const {label,row} of budgetChoices(rows,current,limit)) {

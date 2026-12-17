@@ -21,7 +21,7 @@
 .fence-tour button[aria-pressed=true],.fence-tour button.ft-launch,.fence-tour .ft-links a.ft-ar{background:#fbfaf7;color:#10202b;border-color:transparent}
 .fence-tour :is(button,a):focus-visible{outline:3px solid #f7aa67;outline-offset:3px}
 .fence-tour button.ft-launch{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);background:#10202b;color:white;box-shadow:0 4px 22px #0003;white-space:nowrap;padding:14px 24px;gap:12px;font-size:16px}
-.ft-launch:before{content:"";width:17px;height:17px;border:2px solid #f1b187;border-right-color:transparent;border-radius:50%;transform:rotate(-25deg)}
+.ft-launch:before{content:"";width:0;height:0;border:8px solid transparent;border-right:0;border-left:13px solid #f1b187}
 .ft-tools,.ft-links{margin-top:18px}
 .fence-tour .ft-tools button{font-size:13px;padding:9px 12px}
 .fence-tour .ft-tools .ft-swing{background:#a4552b;border-color:#dc976a}

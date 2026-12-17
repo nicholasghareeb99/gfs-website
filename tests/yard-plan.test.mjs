@@ -39,3 +39,17 @@ test('parcel, corners and gates share a local coordinate system without sending 
   assert.doesNotMatch(JSON.stringify(model),/"lat"|"lng"/);
   assert.deepEqual(parcelPaths(null,[[[1,1]]]),[]);
 });
+
+test('budget fits, savings and upgrades stay on the selected foundation', () => {
+  const dug = {...pick, name:'Cedar Privacy 6 ft Dug'};
+  const driven = {...alt, name:'Wood Privacy 6 ft Driven'};
+  const noDig = {...mesh, name:"6'No-Dig P/t Dog Ear Privacy"};
+  const otherDug = {...upgrade, name:'Vinyl Privacy 6 ft Dug'};
+  const options = [dug, driven, noDig, otherDug];
+  for (const [current, expected] of [[dug,otherDug], [otherDug,dug], [driven,noDig], [noDig,driven]]) {
+    for (const limit of [undefined, driven.high, otherDug.high]) {
+      assert.deepEqual(budgetChoices(options,current,limit).map(c=>c.row), [expected]);
+    }
+  }
+  assert.deepEqual(budgetChoices([dug,driven,mesh],dug,driven.high), []);
+});
