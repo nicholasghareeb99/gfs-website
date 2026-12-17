@@ -131,5 +131,6 @@ function init(root) {
     motion = requestAnimationFrame(step);
   };
   launch.onclick = start;
-  select(keys[0]);
+  const example = new URLSearchParams(location.search).get('example');
+  select(keys.includes(example) ? example : keys[0]);
 }

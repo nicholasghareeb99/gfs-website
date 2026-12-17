@@ -390,3 +390,22 @@ test('a yard budget previews a different style without revising the submitted pr
   await expect(page.locator('#bp-price-range')).toHaveText(exact);
   expect(world.deliveries).toHaveLength(1);
 });
+
+test('quick measure passes selected footage into the ballpark planner', async ({page,context})=>{
+  await mockSite(context);
+  await openPage(page,'/quote/#try-it');
+  await expect(page.locator('.mini-result')).toContainText('140 linear ft');
+  await press(page.locator('[data-side="left"]'));
+  await expect(page.locator('.mini-result')).toContainText('100 linear ft');
+  await press(page.locator('#try-it .mini-next'));
+  await expect(page.locator('#bp-linear-feet')).toHaveValue('100');
+});
+
+test('comparing finishes can open the exact fence tour without loading WebGL', async ({page,context})=>{
+  await mockSite(context);
+  await openPage(page,'/guides/wood-vs-vinyl/#try-it');
+  await page.locator('.mini-choice select').first().selectOption('overlap');
+  await press(page.locator('.mini-tour').first());
+  await expect(page.locator('.ft-options [aria-pressed=true]')).toHaveText('Board on board');
+  await expect(page.locator('.ft-stage iframe')).toHaveCount(0);
+});
