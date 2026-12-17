@@ -6,7 +6,7 @@
 
 /* Keep the material choices and photo count secondary to the work. */
 .project-filters{display:flex;align-items:center;justify-content:center;gap:0 clamp(12px,2.6vw,36px);flex-wrap:wrap}
-.project-filters [data-gfilter]{cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 3px;border:0;border-bottom:2px solid transparent;background:transparent;color:#455967;font:550 15px var(--body,system-ui)}
+.project-filters [data-gfilter]{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 3px;border:0;border-bottom:2px solid transparent;background:transparent;color:#455967;font:550 15px var(--body,system-ui)}
 .project-filters [data-gfilter]:hover,.project-filters [aria-pressed=true]{color:#112d45;border-bottom-color:#9a4e25}
 .project-filters [data-gfilter]:focus-visible{outline:2px solid #275985;outline-offset:2px}
 .skip-project-notes:not(:focus){position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}

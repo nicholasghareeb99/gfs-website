@@ -21,7 +21,7 @@
 .mini-inner .mini-result{font-size:19px;line-height:1.24;font-weight:750}
 .mini-inner label.mini-range{display:grid;grid-template-columns:1fr auto;font-weight:650}
 .mini-range output{color:var(--mi-accent);font-variant-numeric:tabular-nums}
-.mini-range input{grid-column:1/-1;width:100%;height:36px;margin:0;accent-color:var(--mi-accent);cursor:pointer}
+.mini-range input{grid-column:1/-1;width:100%;height:44px;margin:0;accent-color:var(--mi-accent);cursor:pointer}
 .mini-pills{display:flex;gap:6px;flex-wrap:wrap}
 .mini-split{position:relative;aspect-ratio:1000/620;background:#e1e4dd;--cut:50%}
 .mini-split img,.mini-split input{position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;max-width:none;margin:0}

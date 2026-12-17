@@ -7,7 +7,7 @@
 #gallery-grid:not(:has(.gallery-item:not([hidden])))>#field-notes:has(#fn-body[hidden]){display:none}
 #field-notes :is(h3,p,button,select,label,a,summary,ol,li){margin:0;letter-spacing:normal;text-transform:none;text-align:left;color:inherit;font:400 16px/1.5 var(--body,system-ui)}
 #field-notes :is(button,summary,select,a){cursor:pointer;min-height:44px}
-#field-notes :is(button,select){border:none;background:none;padding:0}
+#field-notes :is(button,select){min-width:44px;border:none;background:none;padding:0}
 #field-notes :is(button,select,a,summary,textarea):focus-visible{outline:3px solid #2e78ad;outline-offset:2px}
 .fn-bar,.fn-toggle,.fn-controls,.fn-step,.fn-next{display:flex;align-items:center}
 .fn-bar{justify-content:space-between;min-height:60px}
@@ -62,7 +62,6 @@
  #field-notes h3{margin:6px 0 8px}
 }
 @media(max-width:360px){
- #field-notes .fn-step button{width:36px}
  #field-notes .fn-controls button:not(.fn-step button){font-size:12px}
 }
 @media(prefers-reduced-motion:no-preference){
