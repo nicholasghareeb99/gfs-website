@@ -16,11 +16,14 @@ async function woodTextures(kind) {
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
     const entries = await Promise.all(['map','normalMap','roughnessMap'].map(async key => {
-      const url = new URL('./wood-v1/' + kind + '-' + key + '.png?v=3', import.meta.url);
+      const url = new URL('./wood-v1/' + kind + '-' + key + '.png?v=4', import.meta.url);
       const response = await fetch(url, {signal:controller.signal});
       if (!response.ok) throw Error('Texture unavailable');
       const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length < 24 || new DataView(bytes.buffer).getUint32(0) !== 0x89504e47) throw Error('Invalid PNG');
+      // The shared USDZ exporter embeds these bytes as PNG without transcoding.
+      const header = new DataView(bytes.buffer);
+      if (bytes.length < 24 || header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
+          header.getUint32(12) !== 0x49484452) throw Error('Invalid PNG');
       return [key,bytes];
     }));
     return Object.fromEntries(entries);
