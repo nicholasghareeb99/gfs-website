@@ -362,3 +362,31 @@ test('gallery filters and opens a photo, and public 3D links reach the viewer', 
   await expect(page).toHaveURL(/\/x3d\/fence3d\.html\?website=1/);
   await expect(page.locator('canvas').first()).toBeVisible();
 });
+
+test('a yard budget previews a different style without revising the submitted project', async ({page, context}) => {
+  const world = await mockSite(context);
+  await openPage(page, ballpark + '?style=Cedar%20Privacy%206%20ft%20Dug#plan');
+  await expect.poll(() => page.evaluate(() => window.GFSBallpark?.getState().fenceId)).toBe('cedar-privacy-6-ft-dug');
+  await page.locator('#bp-linear-feet').fill('150');
+  await addBothGates(page);
+  await expect(page.locator('#yp-target')).toBeHidden();
+  await submitBallpark(page);
+  const {exact, output} = await verifyRange(page,world);
+  const cheaper = output.comparisons.find(r => r.style === 'Pressure-Treated Wood Privacy 6 ft Dug');
+  expect(cheaper.high).toBeLessThan(output.high);
+  await page.locator('#yp-target').fill(String(cheaper.high));
+  const choice = page.locator('#yp-choices button').filter({hasText:'Within budget'}).first();
+  await expect(choice).toBeVisible();
+  // Inspect the actual model payload at the iframe boundary without a GPU or network.
+  await page.route('**/x3d/fence3d.html*', r => r.fulfill({contentType:'text/html',body:'<body></body>'}));
+  await press(choice);
+  const frame = page.locator('.yp-window iframe');
+  await expect(frame).toHaveCount(1);
+  const spec = await frame.evaluate(node => JSON.parse(decodeURIComponent(escape(atob(new URL(node.src).hash.slice(1))))));
+  expect(spec.style).not.toBe('Cedar Privacy 6 ft Dug');
+  expect(spec.gates).toHaveLength(2);
+  expect(spec.lines[0].ft).toBe(150);
+  await press(page.locator('.yp-view [data-close]'));
+  await expect(page.locator('#bp-price-range')).toHaveText(exact);
+  expect(world.deliveries).toHaveLength(1);
+});
