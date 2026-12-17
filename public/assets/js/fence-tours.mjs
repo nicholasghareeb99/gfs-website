@@ -1,40 +1,40 @@
 // Catalog keys stay internal. Each stop explains a decision visible in that view.
 export const examples = {
-  privacy: ['Standard Privacy 6ft (PT)', 6, 'Privacy', 'Turn the fence around to see the horizontal rails that support the pickets. Decide which side you want facing the yard.'],
-  shadow: ['Shadowbox 6ft (PT)', 6, 'Shadowbox', 'Look straight on, then rotate toward the end. Staggered boards screen the view head-on but leave sightlines at an angle.'],
-  overlap: ['Board on Board 6ft (PT)', 6, 'Board on board', 'One row overlaps the gaps in the other. Look down the fence to see the extra layer that helps screen angled views.'],
-  cedar: ['Full Cedar Privacy 6ft', 6, 'Cedar privacy', 'Look across the board faces, then turn to the rails. Natural cedar varies from board to board and changes color as it weathers.'],
-  cedarShadow: ['Full Cedar Shadowbox 6ft', 6, 'Cedar shadowbox', 'View the staggered pickets from both sides. The alternating boards let air through, with less privacy at an angle.'],
-  driven: ["6' No-dig Cedar dog ear privacy", 6, 'No dig', 'Turn to the back of the fence. A wood cover conceals the driven steel support. The cover is what you see above ground.'],
-  vinyl: ['Kingston - White 6ft', 6, 'Solid vinyl', 'Check the solid panel between the rails. Open the gate to see why the moving leaf needs clearance at both posts.'],
-  picket: ['Bedford - White 4ft', 4, 'Vinyl picket', 'Rotate toward the end to see the space between pickets. The open design keeps more of the yard in view.'],
-  three: ['Aluminum 3-Rail 4ft', 4, 'Three rails', 'Trace the three horizontal rails across the gate. The upper pair changes the outline without blocking the view through the pickets.'],
-  two: ['Aluminum 2-Rail LifeGard 4ft', 4, 'Two rails', 'Compare the open space under the top rail. Check the actual height, picket spacing and latch requirements for your site.'],
-  black: ['BLK Chain Link 4ft', 4, 'Black mesh', 'Look through the mesh and along the top rail. Dark coating can make the wire less noticeable against trees and shrubs.'],
-  zinc: ['Galv Chain Link 4ft', 4, 'Galvanized', 'Follow the mesh to the end post. The tension bar and bands hold the fabric taut, while the gate swings on a separate frame.'],
-  split: ['4’ cedar split rail', 4, 'Cedar rails', 'Look at the rounded rails where they enter the posts. Open the gate to see how the diagonal poles brace its frame.'],
-  square: ["4' P/T Split Rail", 4, 'Treated rails', 'Compare the square-cut rails and framed gate. Look closely at where the wood trim covers the edges of the welded wire.']
+  privacy: ['Standard Privacy 6ft (PT)', 6, 'Privacy', 'The rails are visible on one side. The other shows a continuous row of pickets.'],
+  shadow: ['Shadowbox 6ft (PT)', 6, 'Shadowbox', 'Staggered pickets screen the view straight on. At an angle, a little of the yard shows through.'],
+  overlap: ['Board on Board 6ft (PT)', 6, 'Board on board', 'A second row of boards covers the seams, even from a side angle.'],
+  cedar: ['Full Cedar Privacy 6ft', 6, 'Cedar privacy', 'Each cedar board has its own grain and color. Unfinished cedar gradually turns silver gray.'],
+  cedarShadow: ['Full Cedar Shadowbox 6ft', 6, 'Cedar shadowbox', 'Cedar pickets alternate between the two sides of the rails, leaving room for air to pass through.'],
+  driven: ["6' No-dig Cedar dog ear privacy", 6, 'No dig', 'The wood trim on the back wraps around a steel post driven into the ground.'],
+  vinyl: ['Kingston - White 6ft', 6, 'Solid vinyl', 'The solid panel screens the yard. Narrow gaps at the posts give the gate room to swing.'],
+  picket: ['Bedford - White 4ft', 4, 'Vinyl picket', 'The spaces between pickets keep the garden in view from the sidewalk.'],
+  three: ['Aluminum 3-Rail 4ft', 4, 'Three rails', 'The two upper rails form a narrow band that continues across the gate.'],
+  two: ['Aluminum 2-Rail LifeGard 4ft', 4, 'Two rails', 'With one rail at the top and one at the bottom, the vertical pickets run uninterrupted.'],
+  black: ['BLK Chain Link 4ft', 4, 'Black mesh', 'Dark mesh tends to blend into a hedge or tree line.'],
+  zinc: ['Galv Chain Link 4ft', 4, 'Galvanized', 'A tension bar and bands hold the mesh against the end post. The gate has its own frame.'],
+  split: ['4’ cedar split rail', 4, 'Cedar rails', 'The round gate rails narrow at the ends to fit holes in the uprights. Two peeled poles cross the frame.'],
+  square: ["4' P/T Split Rail", 4, 'Treated rails', 'Wood trim covers the edges of the welded wire where it meets the gate frame.']
 };
 
 export const tours = {
-  wood: ['How much can you see through?', 'privacy','shadow','overlap'],
-  cedar: ['See cedar from both sides', 'cedar','cedarShadow'],
-  vinyl: ['Privacy or an open view?', 'vinyl','picket'],
-  aluminum: ['Count the rails', 'three','two'],
-  chainlink: ['Compare the mesh finishes', 'black','zinc'],
-  'split-rail': ['Two ways to build a rail gate', 'split','square'],
-  'no-dig': ['What covers the steel post?', 'driven','cedar'],
-  'pet-fencing': ['Check the gaps a pet could find', 'black','picket','privacy'],
-  'pool-fencing': ['Trace the path to the pool', 'two','vinyl'],
-  replacement: ['Plan your new gate opening', 'privacy','vinyl','three'],
-  compare: ['Compare a single gate across materials', 'cedar','vinyl','three','black'],
-  fences: ['See how a fence fits together', 'cedar','vinyl','three','black','split']
+  wood: ['Privacy from different angles', 'privacy','shadow','overlap'],
+  cedar: ['Cedar grain and spacing', 'cedar','cedarShadow'],
+  vinyl: ['Solid panels and pickets', 'vinyl','picket'],
+  aluminum: ['Two or three rails', 'three','two'],
+  chainlink: ['Black and galvanized mesh', 'black','zinc'],
+  'split-rail': ['Cedar and treated gates', 'split','square'],
+  'no-dig': ['Behind the wood trim', 'driven','cedar'],
+  'pet-fencing': ['Space below the gate', 'black','picket','privacy'],
+  'pool-fencing': ['The pool entrance', 'two','vinyl'],
+  replacement: ['Gate clearance', 'privacy','vinyl','three'],
+  compare: ['The same gate in different materials', 'cedar','vinyl','three','black'],
+  fences: ['Fence styles and gates', 'cedar','vinyl','three','black','split']
 };
 
 export const notes = {
-  'pet-fencing': 'Check the space below the gate and between uprights against your pet’s size. Slopes can leave a larger gap.',
+  'pet-fencing': 'A dip in the lawn can leave more room under the gate than the rest of the fence.',
   'pool-fencing': 'These examples do not establish pool compliance. Confirm barrier height, openings, swing direction and self-closing and self-latching hardware locally.',
-  replacement: 'Measure your widest mower or cart. A nominal gate size may leave less usable space between the hinges and latch.'
+  replacement: 'The opening between the hinges and latch can be narrower than the gate size. This matters for a mower or cart.'
 };
 
 // Related jobs illustrate the installation detail, even when the exact style differs.

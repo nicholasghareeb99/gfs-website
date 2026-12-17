@@ -26,8 +26,8 @@ function range(id,label,value,min,max,unit) {
 
 function size(root) {
   const names=['left','back','right','front'];
-  const find=frame(root,'Quick measure','How much fence do you need?',
-    'Set the size of a rectangular area. Tap the outline or the buttons to choose which sides to fence.',
+  const find=frame(root,'Quick measure','Fence length',
+    'For a rectangular yard, the total changes with the sides you include.',
     `<svg viewBox="0 0 480 340" role="img" aria-label="Overhead layout with selected fence runs in dark blue">
       <defs><pattern id="m-lawn" width="24" height="24" patternUnits="userSpaceOnUse" patternTransform="rotate(35)"><rect width="24" height="24" fill="#d2deb8"/><rect width="12" height="24" fill="#cad8ad"/></pattern></defs>
       <rect width="480" height="340" fill="#f1ede2"/>
@@ -36,7 +36,7 @@ function size(root) {
     </svg>`,
     range('mini-width','Width',60,10,250,' ft')+range('mini-depth','Depth',40,10,250,' ft')+
     `<div class="mini-pills" role="group" aria-label="Sides to fence">${names.map(n=>`<button type="button" aria-pressed="${n!=='front'}" data-side="${n}">${n[0].toUpperCase()+n.slice(1)}</button>`).join('')}</div>
-    <p class="mini-result" aria-live="polite"></p><a class="mini-next">Use length in Ballpark →</a><p class="mini-small">Includes gate openings. Only the total length carries over. For corners or an irregular lot, draw on the map.</p>`);
+    <p class="mini-result" aria-live="polite"></p><a class="mini-next">Estimate this length</a><p class="mini-small">The total includes gate openings. Only the length carries over to the estimate. The map works for irregular yards.</p>`);
   find('.mini-drawing').onclick=event=>{
     const name=event.target.dataset.edge;
     if (name) find('[data-side="'+name+'"]').click();
@@ -62,7 +62,7 @@ function size(root) {
         const [x,y]=corners[i],[u,v]=corners[(i+1)%4];
         return `<path data-edge="${n}" d="M${x} ${y} L${u} ${v}" stroke="transparent" stroke-width="${Math.min(46,(i%2?b-t:r-l)*.88)}" style="cursor:pointer"/>`;
       }).join('')}`;
-    find('.mini-result').textContent=total?`${total} linear ft · ${active.length} ${active.length===1?'side':'sides'}`:'Choose a side to get started.';
+    find('.mini-result').textContent=total?`${total} linear ft · ${active.length} ${active.length===1?'side':'sides'}`:'No sides selected.';
     find('.mini-next').hidden=!total;
     find('.mini-next').href='/quote/ballpark/?feet='+total+'#plan';
   }
@@ -85,8 +85,8 @@ function bindRanges(root,update,unit) {
 }
 
 function privacy(root) {
-  const find=frame(root,'Privacy at an angle','What can you see through shadowbox?',
-    'Move from a straight view to a side view. Watch how the gaps in two staggered rows line up.',
+  const find=frame(root,'Shadowbox','Privacy at an angle',
+    'A small change in angle can open a view between the boards.',
     `<svg role="img" aria-label="Illustration of a landscape behind two rows of offset pickets" viewBox="0 0 480 320">
       <defs><linearGradient id="m-wood"><stop stop-color="#cb8958"/><stop offset=".5" stop-color="#e6b17d"/><stop offset="1" stop-color="#d29764"/></linearGradient></defs>
       <rect width="480" height="320" fill="#bdddee"/><circle cx="390" cy="52" r="32" fill="#ffebad"/>
@@ -98,7 +98,7 @@ function privacy(root) {
       <g class="mini-back"></g><g class="mini-front"></g>
     </svg>`,
     range('mini-angle','Viewing angle',24,0,60,'°')+
-    `<p class="mini-result" aria-live="polite"></p><a class="mini-next" href="/fences/wood/#explore-3d">Compare wood gates in 3D →</a>
+    `<p class="mini-result" aria-live="polite"></p><a class="mini-next" href="/fences/wood/#explore-3d">Wood gates in 3D</a>
     <p class="mini-small">Illustration only. Actual visibility depends on spacing, board width and your position.</p>`);
   function boards(offset,fill) {
     return Array.from({length:16},(_,i)=>`<g transform="translate(${i*90-360+offset} 0)">
@@ -113,7 +113,7 @@ function privacy(root) {
     const transform='translate(240 0) scale('+Math.cos(angle*Math.PI/180)+' 1) translate(-240 0)';
     find('.mini-front').setAttribute('transform',transform);
     find('.mini-back').setAttribute('transform',transform+' translate('+shift+' 0)');
-    find('.mini-result').textContent=opening>0?'The gaps line up. You can see between the boards.':'The rear boards cover the gaps from here.';
+    find('.mini-result').textContent=opening>0?'The gaps line up from here.':'The rear boards cover the gaps from here.';
   },'°');
 }
 
@@ -138,14 +138,14 @@ export const pairs={
 function compare(root,type) {
   const ids=pairs[type];
   const options=ids.map(id=>`<option value="${id}">${examples[id][2]}</option>`).join('');
-  const find=frame(root,'Compare finishes','Two fences, one view',
-    'Pick two styles and drag the divider to compare the boards, rails and gate.',
+  const find=frame(root,'Style comparison','Side by side',
+    'The gate stays in place as you slide between styles.',
     `<div class="mini-split">
        <img loading="lazy" alt=""><img loading="lazy" alt="">
        <span aria-hidden="true">↔</span>
        <input type="range" aria-label="Share of the view showing the left design" value="50" min="0" max="100">
      </div>`,
-    ['Left','Right'].map(side=>`<div class="mini-choice"><label>${side} design<select>${options}</select></label><p></p><a></a><a class="mini-tour">See in 3D ↗</a></div>`).join(''));
+    ['Left','Right'].map(side=>`<div class="mini-choice"><label>${side} design<select>${options}</select></label><p></p><a></a><a class="mini-tour">3D view</a></div>`).join(''));
   const selects=[...root.querySelectorAll('select')], images=[...root.querySelectorAll('img')];
   const slider=find('input');
   slider.oninput=()=>{
@@ -163,26 +163,26 @@ function compare(root,type) {
       choice.querySelector('p').textContent=height+' ft · '+captions[id][1];
       const tour=choice.querySelector('.mini-tour');
       tour.href=tourPath(id);
-      tour.setAttribute('aria-label','See '+label+' in 3D');
+      tour.setAttribute('aria-label','3D view of '+label);
       const link=choice.querySelector('a');
       link.href='/quote/ballpark/?style='+encodeURIComponent(name)+'#plan';
-      link.textContent='Plan with this style →';
-      link.setAttribute('aria-label','Plan with this style, '+label);
+      link.textContent='Use this style';
+      link.setAttribute('aria-label','Use this style, '+label);
     });
     slider.oninput();
   }
-  for(const s of selects) s.onchange=()=>{slider.value='50';render();};
+  for(const s of selects) s.onchange=render;
   render();
 }
 
 const lists={
-  bid:['Quote review','What does each bid include?','Check a line once both proposals spell it out. Copy the open questions to ask each contractor.',
+  bid:['Quote review','Details in both quotes','A check means both quotes cover that detail. The remaining questions are yours to copy.',
     ['Do the lengths, heights and fence styles match?','Which posts and installation method are included?','What are the gate openings, hinges and latches?','Is removal and disposal included?','Who handles approvals, grading and cleanup?','What do the material and labor warranties cover?']],
-  install:['Before the crew arrives','Is your yard ready?','Check off each item as you prepare. Copy what’s left to your notes.',
+  install:['Installation','Before the crew arrives','A short list for the days before installation.',
     ['Confirm the layout and gate swings with the crew.','Resolve any property line questions.','Check permit and HOA responsibilities.','Flag private irrigation, wiring and pet lines.','Clear access for equipment and materials.','Make a plan for pets and children on build day.']],
-  boundary:['Before you draw','Where should the fence go?','Work through these questions before marking your route. County lines on a map are approximate.',
+  boundary:['Layout','Property lines','County parcel maps show approximate boundaries. A survey can confirm the line.',
     ['Can I identify the boundary from a survey or verified markers?','Have I checked easements and local setbacks?','Which way should the finished side face?','Have I checked height limits and corner visibility?','Have I discussed shared access with neighbors?']],
-  care:['Seasonal check','Walk your fence line','Inspect one section at a time. Copy unfinished tasks to your notes.',
+  care:['Fence care','Seasonal checks','A walk along the fence can reveal loose rails or a gate that has shifted.',
     ['Look for leaning posts and loose rails.','Check for split wood, cracks or damaged coatings.','Test that each gate swings freely and latches.','Look for new gaps underneath the fence.','Clear debris and vegetation from the base.','Check manufacturer guidance for cleaning and finishes.']]
 };
 
@@ -193,8 +193,8 @@ function checklist(root,type) {
     `<div class="mini-meter" aria-hidden="true"><span></span></div><p class="mini-result" aria-live="polite"></p>
     <div class="mini-pills"><button type="button" class="mini-copy">Copy remaining</button><button type="button" class="mini-reset">Reset</button></div>
     <small role="status"></small><textarea aria-label="Remaining items to copy" readonly hidden></textarea>
-    <p class="mini-small">Checks last until you leave this page.</p>
-    <a class="mini-next" href="${type==='boundary'?'/quote/ballpark/#plan':type==='care'?'/contact/':'/quote/book/'}">${type==='boundary'?'Draw on the map':type==='care'?'Ask about fence care':'Request a site visit'} →</a>`);
+    <p class="mini-small">Checkmarks clear when you leave this page.</p>
+    <a class="mini-next" href="${type==='boundary'?'/quote/ballpark/#plan':type==='care'?'/contact/':'/quote/book/'}">${type==='boundary'?'Draw on the map':type==='care'?'Ask about fence care':'Request a site visit'}</a>`);
   const checks=[...root.querySelectorAll('input')], copy=find('.mini-copy'), field=find('textarea'), status=find('[role=status]');
   const remaining=()=>items.filter((_,i)=>!checks[i].checked);
   function update(){

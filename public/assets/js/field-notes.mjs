@@ -46,10 +46,10 @@ function init(root) {
         <div class="fn-info">
           <div aria-live="polite" aria-atomic="true"><h3></h3><p class="fn-lesson"></p></div>
           <details class="fn-ask">
-            <summary>A question for your installer</summary>
+            <summary>Site visit question</summary>
             <p></p><button class="fn-save"></button>
           </details>
-          <div class="fn-next"><a>Plan my yard</a><a>Compare in 3D</a></div>
+          <div class="fn-next"><a>Yard planner</a><a>Similar styles in 3D</a></div>
         </div>
       </div>
       <details class="fn-notes">
@@ -67,10 +67,14 @@ function init(root) {
   const disclosure = find('.fn-toggle'), body = find('#fn-body');
   for (const p of projects) select.add(new Option(p.title, p.id));
 
+  function caption() {
+    return find('.fn-toggle small').textContent + ', ' + find('#fn-title').textContent;
+  }
+
   function expand(visible) {
     body.hidden = find('label').hidden = !visible;
     disclosure.setAttribute('aria-expanded', String(visible));
-    disclosure.setAttribute('aria-label', visible ? 'Close project details' : find('#fn-title').textContent);
+    disclosure.setAttribute('aria-label', visible ? 'Close project details' : caption());
     if (visible) view();
     else {
       alternate = enlarged = false;
@@ -118,6 +122,7 @@ function init(root) {
 
   function show(p, step) {
     if (project !== p) {
+      enlarged = false;
       project = p;
       select.value = p.id;
       find('.fn-toggle img').src = photo(p.photo,480);
@@ -137,11 +142,11 @@ function init(root) {
       find('.fn-next a:last-child').href = '/fences/' + p.tour + '/?example=' + p.example + '#explore-3d';
     }
     index = step;
-    alternate = enlarged = false;
+    alternate = false;
     if (!body.hidden) view();
     const [key,,,title,lesson,question] = p.details[index];
     find('#fn-title').textContent = title;
-    if (body.hidden) disclosure.setAttribute('aria-label', title);
+    if (body.hidden) disclosure.setAttribute('aria-label', caption());
     selected = p.id + '-' + key;
     find('.fn-step span').textContent = (index+1) + ' of ' + p.details.length;
     find('h3').textContent = title;
@@ -152,10 +157,9 @@ function init(root) {
   }
 
   function move(by) {
-    const step = index + by;
-    if (step >= 0 && step < project.details.length) return show(project,step);
-    const p = projects[(projects.indexOf(project)+by+projects.length)%projects.length];
-    show(p, by > 0 ? 0 : p.details.length-1);
+    // The arrows stay within the photo. Only an explicit choice changes projects.
+    const count = project.details.length;
+    show(project, (index + by + count) % count);
   }
 
   function syncSave() {

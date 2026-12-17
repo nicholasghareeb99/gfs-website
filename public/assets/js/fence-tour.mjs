@@ -13,7 +13,7 @@ function init(root) {
   let key, frame, timer, spec, motion, engine, open, fraction, generation = 0;
   const visit = document.createElement('a');
   visit.className = 'ft-visit';
-  visit.textContent = 'See a finished project';
+  visit.textContent = 'Project photos';
   find('.ft-links').append(visit);
   const buttons = keys.map(id => {
     const button = document.createElement('button');
@@ -39,7 +39,7 @@ function init(root) {
     if (!plan) {
       plan = document.createElement('a');
       plan.className = 'ft-plan';
-      plan.textContent = 'Plan my yard & compare prices →';
+      plan.textContent = 'Layout and pricing';
       find('.ft-links').prepend(plan);
     }
     plan.href = '/quote/ballpark/?plan=yard&style=' + encodeURIComponent(name) + '#plan';
@@ -70,7 +70,7 @@ function init(root) {
       if (ticket === generation) stop('3D could not load. Try again or open the Showroom.');
     };
     launch.hidden = true;
-    status.textContent = 'Preparing the fence…';
+    status.textContent = 'Loading 3D…';
     timer = setTimeout(fail, 30000);
     try {
       const [model, ar] = await Promise.all([import('/gfs/website-model.mjs'), import('/showroom/ar-export.mjs')]);
