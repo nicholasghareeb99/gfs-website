@@ -1,4 +1,4 @@
-import {examples, tours, notes} from './fence-tours.mjs';
+import {examples, tours, notes, fieldVisits} from './fence-tours.mjs';
 import {withStudioStyle} from './studio-quote-context.mjs';
 
 const root = document.querySelector('[data-fence-tour]');
@@ -11,6 +11,9 @@ function init(root) {
   const stage = find('.ft-stage'), poster = find('img'), launch = find('.ft-launch');
   const status = find('[role=status]'), tools = find('.ft-tools');
   let key, frame, timer, spec, motion, engine, open, fraction, generation = 0;
+  const visit = document.createElement('a');
+  visit.textContent = 'Inspect a real installation →';
+  find('.ft-links').append(visit);
   const buttons = keys.map(id => {
     const button = document.createElement('button');
     button.textContent = examples[id][2];
@@ -25,6 +28,7 @@ function init(root) {
     const active = !!frame;
     stop();
     key = id;
+    visit.href = '/gallery/?detail=' + fieldVisits[id] + '&example=' + id + '#field-notes';
     const [name, height, label, text] = examples[id];
     poster.src = '/assets/img/fence-tours/' + id + '.webp';
     poster.alt = label + ' with a walk gate';

@@ -36,3 +36,10 @@ export const notes = {
   'pool-fencing': 'These examples do not establish pool compliance. Confirm barrier height, openings, swing direction and self-closing and self-latching hardware locally.',
   replacement: 'Measure your widest mower or cart. A nominal gate size may leave less usable space between the hinges and latch.'
 };
+
+// Related jobs illustrate the installation detail, even when the exact style differs.
+export const fieldVisits = {
+  privacy:'drive', shadow:'privacy', overlap:'privacy', driven:'privacy',
+  cedar:'walk', cedarShadow:'walk', vinyl:'vinyl', picket:'vinyl',
+  black:'chain', zinc:'chain', three:'pool', two:'pool', split:'rail', square:'rail'
+};
