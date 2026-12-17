@@ -393,7 +393,13 @@ async function boot() {
   window.visualViewport?.addEventListener('segmentschange', viewportChanged);
   segments.addEventListener('change', viewportChanged);
   touchOnly.addEventListener('change', viewportChanged);
-  await app.go(landingMode(start, isBook(), location.hash.startsWith('#visit=')), hashOpts(m));
+  const initial = hashOpts(m);
+  // Accept only a public catalog key. A tour link never supplies a layout or customer data.
+  if (location.hash.startsWith('#ar?')) {
+    const name = new URLSearchParams(location.hash.slice(4)).get('model');
+    if (app.data.models.includes(name)) initial.model = name;
+  }
+  await app.go(landingMode(start, isBook(), location.hash.startsWith('#visit=')), initial);
   setBar(1);
   const wait = Math.max(0, 1900 - (performance.now() - t0));
   setTimeout(() => $('#splash').classList.add('done'), wait);

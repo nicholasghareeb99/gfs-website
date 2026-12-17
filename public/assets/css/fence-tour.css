@@ -1,0 +1,36 @@
+.fence-tour{background:var(--ink,#0e1720);color:var(--vellum,#fbfaf7);padding:clamp(36px,5vw,80px) max(5vw,18px);scroll-margin-top:90px}
+.fence-tour .ft-inner{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(310px,1fr);gap:clamp(24px,4vw,64px);align-items:center;max-width:1280px;margin:auto}
+.fence-tour h2{color:inherit;font:800 clamp(30px,3vw,46px)/1.04 var(--display);letter-spacing:-.04em;margin:14px 0 24px;max-width:17ch;text-wrap:balance}
+.fence-tour p{margin:0;color:inherit;text-align:left}
+.fence-tour .ft-tag,.fence-tour .ft-size{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.11em}
+.fence-tour .ft-tag{color:#f1b187;display:flex;align-items:center;gap:10px}
+.ft-tag:before{content:"";width:28px;height:2px;background:currentColor}
+.fence-tour .ft-size{color:#ced8de;margin-top:18px;font-size:11px}
+.fence-tour .ft-tip,.fence-tour .ft-note{font:400 16px/1.52 var(--body);margin-top:9px;color:#eef1f4}
+.fence-tour .ft-note:not(:empty){border-left:2px solid #d48450;padding-left:14px;font-size:14px}
+.ft-media{min-width:0;grid-row:1;grid-column:1}
+.ft-stage{position:relative;isolation:isolate;background:#dfe2dd;border-radius:16px;overflow:hidden;aspect-ratio:100/62}
+.ft-stage img,.ft-stage iframe{display:block;position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.fence-tour [hidden]{display:none!important}
+.ft-tools,.ft-options,.ft-links{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fence-tour button,.fence-tour .ft-links a{min-height:44px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;color:inherit;padding:9px 14px;background:transparent;border:1px solid #70818f;border-radius:30px;font:600 14px/1.2 var(--display);text-decoration:none}
+.fence-tour button:hover,.fence-tour .ft-links a:hover{border-color:white}
+.fence-tour button[aria-pressed=true],.fence-tour button.ft-launch,.fence-tour .ft-links a.ft-ar{background:#fbfaf7;color:#10202b;border-color:transparent}
+.fence-tour :is(button,a):focus-visible{outline:3px solid #f7aa67;outline-offset:3px}
+.fence-tour button.ft-launch{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);background:#10202b;color:white;box-shadow:0 4px 22px #0003;white-space:nowrap;padding:14px 24px;gap:12px;font-size:16px}
+.ft-launch:before{content:"";width:17px;height:17px;border:2px solid #f1b187;border-right-color:transparent;border-radius:50%;transform:rotate(-25deg)}
+.ft-tools,.ft-links{margin-top:18px}
+.fence-tour .ft-tools button{font-size:13px;padding:9px 12px}
+.fence-tour .ft-tools .ft-swing{background:#a4552b;border-color:#dc976a}
+.fence-tour [role=status]{color:#d4dde2;font-size:14px;margin-top:10px}
+.fence-tour [role=status]:empty{display:none}
+@media(max-width:900px){
+ .fence-tour .ft-inner{display:flex;flex-direction:column;align-items:stretch;gap:0;max-width:660px}
+ .ft-copy{display:contents}
+ .ft-media{order:2;margin-top:16px}
+ .ft-tag,.fence-tour h2,.ft-options{order:1}
+ .fence-tour h2{max-width:24ch;margin:12px 0 18px}
+ .ft-size,.ft-tip,.ft-note,.ft-links{order:3}
+ .ft-stage{width:100%;min-height:248px}
+ .fence-tour button{padding:9px 12px}
+}
