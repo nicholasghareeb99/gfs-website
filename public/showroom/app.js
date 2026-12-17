@@ -274,7 +274,7 @@ async function saveOffline(progress, { lite = false } = {}) {
   const d = app.data, urls = new Set();
   for (const p of d.pages) { urls.add(pageImg(p.n)); if (!lite) urls.add(pageImg(p.n, true)); }
   for (const s of d.styles) for (const u of app.photosFor(s.models).slice(0, lite ? 4 : 12)) urls.add(u);
-  for (const u of ['./style-finishes.mjs', '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/assets/js/studio-public-catalog.mjs', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css']) urls.add(u);
+  for (const u of ['./style-finishes.mjs', '/gfs/website-model.mjs', '/gfs/yard-projection.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs', '/assets/js/studio-public-catalog.mjs', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js', 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css']) urls.add(u);
   const cache = await caches.open('gfs-showroom-media-v1'), list = [...urls]; let done = 0, failed = 0;
   const worker = async () => { while (list.length) { const u = list.shift(); try { if (!(await cache.match(u))) { const r = await fetch(u, { mode: u.includes('firebasestorage') ? 'no-cors' : u.startsWith('http') ? 'cors' : 'same-origin' }); if (r.ok || r.type === 'opaque') await cache.put(u, r); else failed++; } } catch { failed++; } progress(++done, urls.size); } };
   await Promise.all(Array.from({ length: lite ? 3 : 6 }, worker));
@@ -304,7 +304,7 @@ function bindPresentExit() {
 // Everything the 3D Fence Lab needs. Fetched quietly after the app opens, so every Lab tool opens
 // quickly. Shared models always load from the app when a tool opens.
 export const LAB3D_FILES = ['./style-finishes.mjs', 'lab3d.mjs', 'dig3d.mjs', 'dig-plan.mjs', 'frost3d.mjs', 'build3d.mjs', 'gate3d.mjs', 'grade3d.mjs', 'vinyl3d.mjs', 'wind3d.mjs', 'life3d.mjs',
-  '/gfs/website-model.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs'];
+  '/gfs/website-model.mjs', '/gfs/yard-projection.mjs', '/gfs/studio-catalog.mjs', '/gfs/model-profiles.mjs', '/gfs/owner-model-corrections.mjs'];
 async function fetchLab() {
   let ok = true;
   for (const file of LAB3D_FILES) {

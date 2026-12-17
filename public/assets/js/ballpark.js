@@ -1,3 +1,4 @@
+import {budgetChoices, tradeoff} from './yard-options.mjs';
 import {displayStyle,useStyleDisplayNames} from '../../showroom/style-labels.mjs';
 import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectionSize, isChainLink, isOfferedStyle, positiveRate, priceBand, pricingRows, roundPrice } from './ballpark-pricing-rules.mjs';
 
@@ -2360,6 +2361,96 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     if (state.fenceId && state.height) markComplete('bp-step-3');
   }
 
+  function yardRows() {
+    if (!state.priceUnlocked || !displayPrice()) return [];
+    return comparisonRows();
+  }
+
+  async function previewYard(initial, button) {
+    const message = text => {
+      let note = button.parentNode.querySelector('.yp-message');
+      if (!note) {
+        note = document.createElement('p');
+        note.className = 'yp-message';
+        note.setAttribute('role','status');
+        button.after(note);
+      }
+      note.textContent = text;
+    };
+    button.disabled = true;
+    try {
+      const {openYard} = await import('./yard-view.mjs');
+      const geometry = collectGeometry();
+      const issue = currentMapIssue();
+      if (issue) { message(issue); return; }
+      if (button.closest('#bp-map-tools') && !geometry) {
+        message('Draw a fence between at least two points on this property first.');
+        return;
+      }
+      if (!(state.linearFeet > 0 && state.linearFeet <= 2000)) {
+        message('Draw the fence or enter a length up to 2,000 ft in step 1.');
+        return;
+      }
+      if (!geometry && (pendingLayoutDraft || lastMapFeet > 0)) {
+        message('Open the map and check your drawing and address first.');
+        return;
+      }
+      button.parentNode.querySelector('.yp-message')?.remove();
+      const rings = parcelRing && parcelAddress === draftAddress(state.address) ? [parcelRing,...parcelHoles] : [];
+      const ranges = new Map(yardRows().map(r=>[r.id,formatRange(r.low,r.high)]));
+      const requested = new URLSearchParams(location.search).get('studio-style');
+      openYard({state, styles:{...FENCE_PRICING}, geometry, rings, ranges,
+        initial:initial || state.fenceId || (requested && matchRequestedStyle(requested)),
+        overrides:window.GFS_BALLPARK_MODEL_OVERRIDES,
+        edit() { el('bp-open-map').click(); },
+        apply(id) {
+          if (el('bp-map-tools').classList.contains('bp-map-full')) setMapFullscreen(false);
+          if (FENCE_PRICING[id] && id !== state.fenceId) selectFenceStyle(id);
+          const dest = !FENCE_PRICING[id] ? 'bp-step-2' : state.priceUnlocked && !projectChanged() ? 'bp-price-card' : 'bp-step-3';
+          el(dest)?.scrollIntoView({block:'start'});
+        }
+      });
+    } catch { message('The planner could not load. Your drawing is saved on this page.'); }
+    finally { button.disabled = false; }
+  }
+
+  function showBudget(rows) {
+    const target = el('yp-target'), list = el('yp-choices');
+    if (!target || !list) return;
+    const current = rows.find(r=>r.id===state.fenceId);
+    const limit = target.valueAsNumber;
+    list.replaceChildren();
+    if (!current) return;
+    const summary = document.createElement('p');
+    summary.textContent = 'Your pick · ' + formatRange(current.low,current.high);
+    if (limit > 0) {
+      summary.textContent += current.high <= limit ? ' · Within budget' : current.low <= limit ? ' · Partly within budget' : ' · Above budget';
+      if (!rows.some(r=>r.high <= limit)) summary.textContent += '. No full range fits. Consider a shorter run or fewer gates where access allows.';
+    }
+    list.append(summary);
+    for (const {label,row} of budgetChoices(rows,current,limit)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const text = document.createElement('span'), title = document.createElement('strong'), price = document.createElement('b');
+      title.textContent = label + ' · ' + displayStyle(row.name);
+      text.append(title,tradeoff(row.name + ' ' + row.family));
+      price.textContent = formatRange(row.low,row.high);
+      const difference = row.high - current.high;
+      if (difference) {
+        const delta = document.createElement('div');
+        delta.className = 'yp-delta';
+        delta.textContent = formatPrice(Math.abs(difference)) + (difference < 0 ? ' less' : ' more') + ' at the high end';
+        price.append(delta);
+      }
+      const view = document.createElement('small');
+      view.textContent = 'Try in 3D →';
+      price.append(view);
+      button.append(text,price);
+      button.onclick = () => previewYard(row.id, button);
+      list.append(button);
+    }
+  }
+
   // ---- COMPARE MATERIALS PANEL ----
   // Shown after unlock. Keep the customer's pick and a small material comparison
   // instead of rendering hundreds of near-identical catalog rows and photos.
@@ -2368,11 +2459,13 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     if (!panel) return;
     if (!unlocked || !state.linearFeet) {
       panel.style.display = 'none';
+      el('yp-choices')?.replaceChildren();
       return;
     }
     panel.style.display = 'block';
     // Re-price the customer's project with each other style as the main fence
     const rows = comparisonRows();
+    showBudget(rows);
 
     const list = panel.querySelector('#bp-compare-list');
     if (!list) return;
@@ -2806,6 +2899,11 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     const toolbar=el('bp-draw-toolbar');if(toolbar)toolbar.classList.add('bp-draw-toolbar-ready');
     const panel=document.createElement('section');panel.id='bp-map-measurements';panel.className='bp-map-measurements';panel.setAttribute('aria-label','Fence drawing measurements');panel.tabIndex=-1;
     panel.innerHTML='<div class="bp-measure-heading"><strong>Your fence layout</strong><label>Units <select id="bp-map-units" aria-label="Drawing measurement units"><option value="ft">Feet</option><option value="m">Metres</option></select></label></div><p id="bp-measure-total">Draw a fence to see each measured segment.</p><p id="bp-measure-opening">Walk gates use a 4 ft opening; drive gates use a 10 ft opening.</p><p id="bp-measure-review" role="status" aria-live="polite"></p><button type="button" id="bp-confirm-drawing-address" class="btn btn-outline btn-sm" style="display:none" hidden>Use this drawing for this address</button><ol id="bp-measure-segments"></ol><button type="button" id="bp-drawing-next" class="btn btn-primary" disabled>Use this layout · choose a style →</button><p class="bp-measure-note">Map measurements are approximate. Total run includes gate openings. Gate installation is priced separately. Final measurements are confirmed on site.</p>';
+    const preview = document.createElement('button');
+    preview.type = 'button'; preview.className = 'yp-full'; preview.textContent = '3D';
+    preview.setAttribute('aria-label','Preview drawing in 3D');
+    preview.onclick = () => previewYard('',preview);
+    panel.querySelector('#bp-drawing-next').before(preview);
     const slot=el('bp-measure-slot');if(slot)slot.appendChild(panel);else host.parentElement.after(panel);
     el('bp-map-units').addEventListener('change',e=>{mapMeasurementUnit=e.target.value==='m'?'m':'ft';renderMapMeasurements(activeDrawingEngine);if(typeof saveDraft==='function')saveDraft();});
     el('bp-confirm-drawing-address')?.addEventListener('click',confirmDrawingAddress);
@@ -3606,7 +3704,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   }
   // "Use this layout" while a line is still open finishes it first, instead of sitting greyed out.
   document.addEventListener('click',event=>{
-    if(!event.target.closest?.('#bp-drawing-next')||gDrawingMode!=='fence')return;
+    if(!event.target.closest?.('#bp-drawing-next,.yp-full,.yp-map-next [data-yard]')||gDrawingMode!=='fence')return;
     const kind=activeDrawingEngine;
     if(kind==='google'&&gActivePolyline)finalizeGooglePolyline();else if(kind==='leaflet'&&lActivePolyline)finalizeLeafletPolyline();
     setDrawMode('idle',kind);
@@ -5301,6 +5399,8 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     bindServerPriceRecovery();
     bindEmailEstimate();
     bindMapLauncher();
+    document.querySelectorAll('[data-yard]').forEach(b=>b.onclick=()=>previewYard('',b));
+    el('yp-target')?.addEventListener('input',()=>showBudget(yardRows()));
     try { initPlus(); } catch (e) { console.warn('[Ghareeb Ballpark] extra controls skipped:', e); }
     markActive('bp-step-1');
     markActive('bp-step-2');

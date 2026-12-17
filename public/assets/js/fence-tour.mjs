@@ -30,6 +30,14 @@ function init(root) {
     poster.alt = label + ' with a walk gate';
     find('.ft-size').textContent = height + ' ft high · 4 ft walk gate';
     find('.ft-tip').textContent = text;
+    let plan = find('.ft-plan');
+    if (!plan) {
+      plan = document.createElement('a');
+      plan.className = 'ft-plan';
+      plan.textContent = 'Plan my yard & compare prices →';
+      find('.ft-links').prepend(plan);
+    }
+    plan.href = '/quote/ballpark/?plan=yard&style=' + encodeURIComponent(name) + '#plan';
     find('.ft-quote').href = withStudioStyle('/quote/', location.href, name);
     find('.ft-ar').href = '/showroom/#ar?model=' + encodeURIComponent(name);
     buttons.forEach((b,i) => b.setAttribute('aria-pressed', String(keys[i] === id)));
