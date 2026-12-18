@@ -28,6 +28,9 @@ test('Showroom gets fresh 3D online and uses its dedicated cache only on network
       return answer.clone();
     },
   });
+  for (const path of ['/showroom/stock/fence.usdz', '/showroom/wood-v1/cedar-map.png?v=4']) {
+    callbacks.fetch({request:new Request(origin + path), respondWith:() => assert.fail('Optional asset intercepted')});
+  }
   let pending;
   function respond(query) {
     let result;

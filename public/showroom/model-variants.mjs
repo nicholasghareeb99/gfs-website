@@ -9,10 +9,19 @@ const DESIGN_FINISH = /\b(?:white\s+(?:posts?\s*\/\s*rails?)\s+(?:tan|adobe)\s+p
 export function heightOptions(name, profile) {
   const owner = ownerModelHeight(name);
   if (owner) return [owner];
+  // The unnamed legacy listing is a two-rail, three-foot fence.
+  if (/^split rail$/i.test(name.trim())) return [3];
   const two = name.match(TWO_HEIGHTS);
   if (two) return [+two[1], +two[2]];
   const [first] = name.matchAll(HEIGHT);
   return [+first?.[1] || Number(profile?.editH) || 6];
+}
+
+// The shared viewer otherwise reads the FIRST size from the catalog name
+// when a line has no height. Carry the actual choice on every run.
+export function withSelectedHeight(spec) {
+  if (!TWO_HEIGHTS.test(spec.style)) return spec;
+  return {...spec, lines:spec.lines.map(line => ({...line, h:spec.h}))};
 }
 
 export function colorOf(name) {
