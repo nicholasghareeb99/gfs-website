@@ -8,16 +8,29 @@
  let material='all',limit=18,active=cards;
  // Each photo gets a "Price this style" link that opens the ballpark tool on that material.
  const priceMaterial={vinyl:'vinyl',cedar:'cedar',wood:'wood',aluminum:'aluminum',chainlink:'chainlink',splitrail:'split-rail'};
- cards.forEach(card=>{const m=priceMaterial[card.dataset.type];if(!m||card.querySelector('.photo-price'))return;const a=document.createElement('a');a.className='photo-price';a.href='/quote/ballpark/?material='+m;a.textContent='Price this style →';a.setAttribute('aria-label','Price this style: '+(card.querySelector('img')?.alt||m));card.appendChild(a);});
+ const materialLabel={vinyl:'Vinyl',cedar:'Cedar',wood:'Wood',aluminum:'Aluminum',chainlink:'Chain link',splitrail:'Split rail'};
+ cards.forEach(card=>{
+  const key=card.dataset.type, material=priceMaterial[key];
+  if(!material||card.querySelector('.photo-price'))return;
+  const link=document.createElement('a');
+  link.className='photo-price';
+  link.href='/quote/ballpark/?material='+material;
+  link.textContent='Estimate →';
+  link.setAttribute('aria-label','Estimate '+(card.querySelector('img')?.alt||material));
+  const footer=document.createElement('div');
+  footer.className='project-meta';
+  footer.append(materialLabel[key],link);
+  card.append(footer);
+ });
  const editing=()=>document.body.classList.contains('editing')||document.body.classList.contains('edit-mode')||document.documentElement.classList.contains('edit-mode');
  function render(){
   const terms=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
-  active=cards.filter(card=>(material==='all'||card.dataset.type===material)&&terms.every(term=>(card.textContent+' '+card.querySelector('img')?.alt).toLowerCase().includes(term)));
+  active=cards.filter(card=>(material==='all'||card.dataset.type===material)&&terms.every(term=>((card.querySelector('.gallery-item-tag')?.textContent||'')+' '+(materialLabel[card.dataset.type]||'')+' '+card.querySelector('img')?.alt).toLowerCase().includes(term)));
   cards.forEach(card=>card.hidden=!editing()&&(!active.includes(card)||active.indexOf(card)>=limit));
   const shown=editing()?cards.length:Math.min(limit,active.length);
-  status.textContent=active.length?`Showing ${shown} of ${editing()?cards.length:active.length} installation photos. All project photography is our own work.`:'No photos match. Try another detail or choose All Projects.';
+  status.textContent=active.length?`${shown} of ${editing()?cards.length:active.length} photos`:'No photos match. Try another detail or choose All.';
   const remaining=Math.min(18,active.length-shown);more.hidden=editing()||shown>=active.length;more.textContent=`Show ${remaining} more photo${remaining===1?'':'s'}`;
-  chips.forEach(chip=>{const yes=chip.dataset.gfilter===material;chip.setAttribute('aria-pressed',String(yes));chip.style.background=yes?'var(--navy)':'';chip.style.color=yes?'var(--cream)':'';});
+  chips.forEach(chip=>{const yes=chip.dataset.gfilter===material;chip.setAttribute('aria-pressed',String(yes));});
  }
  chips.forEach(chip=>chip.addEventListener('click',()=>{material=chip.dataset.gfilter;limit=18;render();}));
  search.addEventListener('input',()=>{limit=18;render();});
@@ -29,7 +42,7 @@
  document.body.append(dialog);let index=0,opener=null,overflow='';
  function show(){const card=active[index],img=card.querySelector('img'),link=card.querySelector('a');const src=img.getAttribute('src');const full=src===img.dataset.photoThumbnail&&img.dataset.photoOriginal?img.dataset.photoOriginal:src?.includes('-thumb.webp')&&link.href.includes(src.replace('-thumb.webp','.webp'))?link.href:(src||link.href);dialog.querySelector('img').src=full;dialog.querySelector('img').alt=img.alt;const caption=dialog.querySelector('figcaption');caption.textContent=card.querySelector('.gallery-item-tag')?.textContent.trim()||'';caption.hidden=!caption.textContent;dialog.querySelector('a').href=full;dialog.querySelector('span').textContent=`Photo ${index+1} of ${active.length}`;dialog.querySelectorAll('[data-prev],[data-next]').forEach(b=>b.disabled=active.length<2);}
  const step=d=>{index=(index+d+active.length)%active.length;show();};
- grid.addEventListener('click',event=>{const link=event.target.closest('.gallery-item a');if(!link||editing()||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;const i=active.indexOf(link.closest('.gallery-item'));if(i<0)return;event.preventDefault();index=i;opener=link;overflow=document.body.style.overflow;show();document.body.style.overflow='hidden';dialog.showModal();});
+ grid.addEventListener('click',event=>{const link=event.target.closest('.gallery-item a');if(!link||link.classList.contains('photo-price')||editing()||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;const i=active.indexOf(link.closest('.gallery-item'));if(i<0)return;event.preventDefault();index=i;opener=link;overflow=document.body.style.overflow;show();document.body.style.overflow='hidden';dialog.showModal();});
  dialog.querySelector('[data-close]').onclick=()=>dialog.close();dialog.querySelector('[data-prev]').onclick=()=>step(-1);dialog.querySelector('[data-next]').onclick=()=>step(1);
  dialog.addEventListener('keydown',event=>{if(event.key==='ArrowRight'||event.key==='ArrowLeft'){event.preventDefault();step(event.key==='ArrowRight'?1:-1);}});
  dialog.addEventListener('close',()=>{document.body.style.overflow=overflow;opener?.focus({preventScroll:true});});

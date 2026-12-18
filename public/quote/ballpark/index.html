@@ -52,6 +52,7 @@
 <link rel="stylesheet" href="/assets/css/hero-fullbleed.css?v=20261114">
 <link rel="stylesheet" href="/assets/css/request-tools.css?v=20261113c">
 <link rel="stylesheet" href="/assets/css/ballpark-motion.css?v=20261126">
+<link rel="stylesheet" href="/assets/css/yard-plan.css">
 <link rel="stylesheet" href="/assets/css/map-touch.css?v=20261212">
 
 <!-- ================================================================
@@ -258,6 +259,10 @@
             </div>
           </div>
 
+          <div class="yp-intro" id="plan">
+            <strong>Plan your yard in 3D</strong>
+            <p>Find your lot, draw the fence and place gates. Try styles on your layout before requesting a ballpark range.</p>
+          </div>
           <button id="bp-open-map" type="button" class="btn btn-primary bp-map-cta" aria-expanded="false" aria-controls="bp-map-tools" style="min-height:48px;white-space:normal;"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg> Draw my fence on the map</button>
           <p id="bp-map-load-note" role="status" style="font-size:13px;color:var(--gray-500);margin:8px 0 16px;">Most accurate. Lengths fill in for you.</p>
 <!-- Quick estimate: no map download needed -->
@@ -356,6 +361,10 @@
 
 
           <div id="bp-measure-slot" data-gfs-protected></div>
+          <div class="yp-map-next" data-gfs-protected>
+            <p>Use Property lines where available, or draw your own runs. County lines are approximate. Confirm boundaries before building.</p>
+            <button class="yp-go" type="button" data-yard>See my drawing in 3D →</button>
+          </div>
           </div><!-- /bp-map-tools -->
         </div>
 
@@ -386,6 +395,10 @@
           </div>
         </div>
 
+        <div class="yp-next" data-gfs-protected>
+          <div><strong>Try a different look</strong><p>Compare styles in 3D without changing your estimate. A typed length shows a straight run.</p></div>
+          <button class="yp-go" type="button" data-yard>Preview in 3D →</button>
+        </div>
         <!-- STEP 3 -->
         <figure class="path-quote" style="margin:0 0 24px;"><blockquote>&ldquo;Did a great job on the transition from the 6&#x27; privacy fence to the 3.5&#x27; picket fence. Highly recommend them for fence work!&rdquo;</blockquote><figcaption>Brian Hammond · <a href="https://www.google.com/maps/reviews/@41.7122855,-83.5525512,17z/data=!3m1!4b1!4m6!14m5!1m4!2m3!1sChZDSUhNMG9nS0VJQ0FnSURMbnB1Zk93EAE!2m1!1s0x0:0xcfd5c85e63391463" rel="noopener" target="_blank">Google review</a></figcaption></figure>
         <div id="bp-step-3" class="bp-step" style="background:var(--white);padding:32px;border-radius:6px;box-shadow:var(--shadow-md);margin-bottom:24px;">
@@ -569,6 +582,12 @@
             <h2 style="font-family:var(--serif);font-size:24px;font-weight:600;color:var(--navy);margin:0 0 6px;" data-editable="bp.compare.title">Compare a few fence options.</h2>
             <p style="font-size:14px;color:var(--gray-700);margin:0;" data-editable="bp.compare.sub.nov26">Price ranges for your layout, side by side.</p>
           </div>
+          <div id="yp-budget" data-gfs-protected>
+            <label for="yp-target">What’s your budget? <small>Optional · stays on this page</small></label>
+            <input type="number" inputmode="numeric" id="yp-target" min="1" placeholder="Target in dollars">
+            <div id="yp-choices" aria-live="polite"></div>
+            <p>Ranges cover the same project and height. A lower price can mean less privacy. Check pet and pool requirements before switching.</p>
+          </div>
           <div id="bp-compare-list" style="display:flex;flex-direction:column;gap:10px;"></div>
           <p style="font-size:12px;color:var(--gray-500);margin-top:18px;line-height:1.5;" data-editable="bp.compare.disclaimer.nov26">Ranges cover the fence and gates you picked. Nick confirms the final price after he measures the yard.</p>
         </div>
@@ -723,7 +742,7 @@
 <script src="../../assets/js/leads.js?v=site-use-1" defer></script>
 <script src="../../assets/js/ballpark-map-loader.js?v=20260923-on-demand" defer></script><!-- On request: libraries=places,geometry; drawing SDK is a fallback only. --><script src="../../assets/js/parcels.js?v=202608180500" defer></script><script src="/assets/js/style-images.js?v=kit-76875d8af98f"></script>
 <script src="/assets/js/ballpark-motion.js?v=20261212-2" defer></script>
-<script type="module" src="../../assets/js/ballpark.js?v=20261126-touch"></script>
+<script type="module" src="../../assets/js/ballpark.js?v=yard1"></script>
 <script>
 (function () {
   const finance = document.getElementById('bp-finance');
