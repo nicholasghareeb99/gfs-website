@@ -1,0 +1,37 @@
+import {test,expect} from '@playwright/test';
+
+test('Field AR keeps a drawn fence, lengths and a gate across a style switch',async({page},info)=>{
+ test.skip(info.project.name!=='iphone','Phone presentation flow');
+ await page.goto('/field/');
+ const supported=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'));
+ test.skip(!supported,'WebGL2 unavailable in this browser');
+ await expect(page.locator('#name')).toHaveText('Cedar privacy');
+ await page.locator('#source').click();
+ await page.getByText('Plan view').first().click();
+ await page.locator('#more').click();
+ await page.getByText('New fence line').click();
+ await page.touchscreen.tap(62,340);
+ await page.touchscreen.tap(315,340);
+ const length=page.locator('#feet');
+ await expect(length).not.toHaveText('0 ft');
+ const first=await length.innerText();
+ await page.locator('[data-mode=draw]').click();
+ await page.mouse.move(315,340);
+ await page.mouse.down();
+ await page.mouse.move(315,510,{steps:8});
+ await page.mouse.move(130,510,{steps:8});
+ await page.mouse.up();
+ await expect(length).not.toHaveText(first);
+ const final=await length.innerText();
+ await page.locator('[data-mode=gate]').click();
+ await page.touchscreen.tap(177,340);
+ await expect(page.locator('#type')).toContainText('1 gate');
+ await page.locator('#material').click();
+ await page.locator('#results button').nth(3).click();
+ await expect(page.locator('#name')).toHaveText('White vinyl');
+ await expect(page.locator('#type')).toContainText('1 gate');
+ await expect(length).toHaveText(final);
+ await page.locator('#ar').click();
+ await page.getByText('Prepare layout for AR').click();
+ await expect(page.locator('a[download]')).toHaveAttribute('download','Ghareeb-layout.usdz',{timeout:30000});
+});

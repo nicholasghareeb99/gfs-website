@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#123c34">
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="../showroom/icon-192.png">
+<link rel="icon" href="../showroom/icon-192.png">
+<link rel="manifest" href="./app.webmanifest">
+<link rel="stylesheet" href="./field.css">
+<title>Field AR · Ghareeb Fencing</title>
+</head>
+<body>
+<main id="field">
+  <img id="yard" src="../assets/img/performance-v12/081464a04730c4b1-960.webp" alt="">
+  <video id="feed" playsinline muted hidden></video>
+  <canvas id="world" aria-label="Fence layout"></canvas>
+  <canvas id="pen" aria-label="Tap the ground or draw a fence line"></canvas>
+  <header class="ui">
+    <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true" width="31" height="31"><path fill="currentColor" d="M1 9l4-3 4 3v20H1zM12 5l4-3 4 3v24h-8zM23 9l4-3 4 3v20h-8z"/></svg><span>Ghareeb<small>FIELD AR</small></span></div>
+    <button id="source">Sample yard</button>
+    <button id="more" data-icon="more" aria-label="Project options"></button>
+  </header>
+  <div id="tools" class="ui">
+    <button id="show" data-icon="eye" aria-label="Show fence without controls"></button>
+    <button id="swing" data-icon="swing" aria-label="Open or close gates"></button>
+    <button id="fit" data-icon="fit" aria-label="Fit plan to screen" hidden></button>
+    <button id="tune" data-icon="tune" aria-label="Adjust perspective and light"></button>
+  </div>
+  <button id="back" hidden>Done</button>
+  <div id="lower" class="ui">
+    <div id="tip" role="status">Loading fence models…</div>
+    <div id="dock">
+      <div class="info">
+        <button id="material"><span id="swatch"></span><span class="model"><small id="type">Fence style</small><b id="name">Cedar privacy</b></span></button>
+        <button id="length"><b id="feet">—</b><small id="counter">Length</small></button>
+      </div>
+      <div id="choices"></div>
+      <nav aria-label="Drawing tools">
+        <button data-mode="tap" data-icon="tap">Tap</button>
+        <button data-mode="draw" data-icon="draw">Draw</button>
+        <button data-mode="move" data-icon="move">Move</button>
+        <button data-mode="gate" data-icon="gate">Gate</button>
+        <button id="undo" data-icon="undo">Undo</button>
+        <button id="ar" data-icon="ar">AR</button>
+      </nav>
+    </div>
+  </div>
+  <dialog id="sheet"><div class="sheetbar"><h2></h2><button id="close" data-icon="close" aria-label="Close"></button></div><div id="content"></div></dialog>
+  <input id="photoFile" type="file" accept="image/*" hidden>
+  <div id="alert" role="alert" hidden></div>
+</main>
+<script type="module" src="./field.mjs"></script>
+</body></html>
