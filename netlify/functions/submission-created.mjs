@@ -72,7 +72,22 @@ function saveEstimate(record, range, project='') {
  if (range) record.notes=('Ballpark planning range: '+range+'\n'+record.notes).slice(0,2000);
 }
 
-export async function deliverIntake(data,{fetcher=fetch,env=process.env,project=env.GFS_FIREBASE_PROJECT_ID,now=new Date(),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+// Time budget (BE-AUDIT M1, Dec 20). Netlify stops this function after about 10 seconds. It used
+// to give pricing up to 4.5 s and then try the save three times at up to 5 s each, about 20.5 s in
+// the worst case: a slow price lookup or a slow database could get it stopped before the lead was
+// saved, and the lead then sat only in Netlify Forms. Now the whole run fits in 8.5 s:
+//  - pricing gets at most 2.5 s; if it is slower the lead is saved without a range for office
+//    pricing (as it already was when pricing failed);
+//  - the save gets what is left: up to 3 s a try, a second try only if it still fits.
+// A try that timed out but did reach the database is safe to repeat: the record id comes from the
+// submission, so the repeat answers 409 and counts as saved. Nothing extra is sent to anyone.
+export const INTAKE_BUDGET_MS=8500, PRICING_BUDGET_MS=2500, SAVE_TRY_MS=3000, MIN_SAVE_TRY_MS=1000;
+class TimeUp extends Error{constructor(){super('time budget used');this.name='TimeoutError';}}
+// Gives up on a promise after ms even if the network call ignores its abort signal.
+function within(promise,ms){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new TimeUp()),Math.max(0,ms));})]).finally(()=>clearTimeout(timer));}
+
+export async function deliverIntake(data,{fetcher=fetch,env=process.env,project=env.GFS_FIREBASE_PROJECT_ID,now=new Date(),pause=ms=>new Promise(resolve=>setTimeout(resolve,ms)),clock=Date.now,budgetMs=INTAKE_BUDGET_MS}={}){
+ const started=clock(),left=()=>started+budgetMs-clock();
  const intake=intakeRecord(data,now);if(!intake)return{ignored:true};
  if(!project||!/^[a-z][a-z0-9-]{4,62}$/.test(project))throw Error('Set GFS_FIREBASE_PROJECT_ID for this deployment');
 
@@ -83,12 +98,13 @@ export async function deliverIntake(data,{fetcher=fetch,env=process.env,project=
   ? readPricingProject(rawProject,intake.id) : null;
  if (pricingRequest) {
   let range='';
+  const pricingMs=Math.min(PRICING_BUDGET_MS,Math.max(0,left()-SAVE_TRY_MS));
   try {
-   const deadline=AbortSignal.timeout(4500);
-   const pricingFetch=(url,options)=>fetcher(url,{...options,signal:AbortSignal.any([deadline,options.signal])});
-   range=await estimateForIntake(pricingRequest,{fetcher:pricingFetch,env,now:Math.floor(now.getTime()/1000)});
+   const deadline=AbortSignal.timeout(Math.max(1,pricingMs));
+   const pricingFetch=(url,options={})=>fetcher(url,{...options,signal:options.signal?AbortSignal.any([deadline,options.signal]):deadline});
+   range=await within(estimateForIntake(pricingRequest,{fetcher:pricingFetch,env,now:Math.floor(now.getTime()/1000)}),pricingMs);
   } catch {
-   console.warn('GFS intake '+intake.id+' could not calculate a range; saving for office pricing.');
+   console.warn('GFS intake '+intake.id+' could not calculate a range in time; saving for office pricing.');
   }
   saveEstimate(intake.record,range,rawProject);
  }
@@ -98,10 +114,15 @@ export async function deliverIntake(data,{fetcher=fetch,env=process.env,project=
  const delays=[0,250,750];
  let failure='';
  for (const delay of delays) {
-  if (delay) await pause(delay);
+  // A retry runs only when it can still finish inside the budget.
+  if (delay) {
+   if (left()-delay<MIN_SAVE_TRY_MS) { failure+=', no time left to retry'; break; }
+   await pause(delay);
+  }
+  const tryMs=Math.max(1,Math.min(SAVE_TRY_MS,left()));
   let response;
   try {
-   response=await fetcher(url,{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(5000),redirect:'error'});
+   response=await within(fetcher(url,{method:'POST',headers:{'Content-Type':'application/json'},body,signal:AbortSignal.timeout(tryMs),redirect:'error'}),tryMs);
   } catch {
    failure='network error or timeout';
    continue;
