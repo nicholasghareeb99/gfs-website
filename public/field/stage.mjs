@@ -1,3 +1,4 @@
+import {groundContact} from './contact.mjs';
 import {T,configure,model,release,swing} from './models.mjs';
 import {FT,dist,lerp} from './layout.mjs';
 
@@ -12,8 +13,8 @@ export function stage(canvas,overlay){
   renderer.toneMappingExposure=1.06;
   const scene=new T.Scene(),eye=new T.PerspectiveCamera(60,1,.08,1200);
   const map=new T.OrthographicCamera(-1,1,1,-1,.1,1500);
-  const sun=new T.DirectionalLight(0xfff3d8,2.25);
-  const sky=new T.HemisphereLight(0xf1f6ff,0xd6c6a9,1.9);
+  const sun=new T.DirectionalLight(0xfff3d8,2.75);
+  const sky=new T.HemisphereLight(0xf1f6ff,0xc9ba9d,1.12);
   sun.castShadow=true;
   sun.shadow.mapSize.set(2048,2048);
   sun.shadow.bias=-.00025;
@@ -31,11 +32,17 @@ export function stage(canvas,overlay){
   paint.fillStyle=fill;paint.fillRect(0,0,512,256);
   paint.fillStyle='white';paint.fillRect(60,58,54,58);paint.fillRect(300,50,90,72);
   const env=new T.CanvasTexture(skyMap);env.mapping=T.EquirectangularReflectionMapping;env.colorSpace=T.SRGBColorSpace;
-  scene.environment=env;scene.environmentIntensity=.45;
+  scene.environment=env;
+  const contact=groundContact(T,renderer,scene);
+  let shadowSpan=20;
+  function lightDirection(){
+    const radians=(settings?.sun??-55)*Math.PI/180;
+    sun.position.copy(sun.target.position).addScaledVector(new T.Vector3(Math.sin(radians),1.35,Math.cos(radians)),shadowSpan);
+  }
   const ray=new T.Raycaster(),floor=new T.Plane(new T.Vector3(0,1,0),0);
   const g=overlay.getContext('2d');
   let camera=eye,w=0,h=0,group=new T.Group(),plan={pts:[]},mode='sample',settings,view={x:0,z:-18,size:48},angle=0;
-  let dirty=false,ink=[],showing=false;
+  let dirty=false,ink=[],showing=false,placing=false;
   function invalidate(light=false){
     if(light)renderer.shadowMap.needsUpdate=true;
     if(!dirty){dirty=true;requestAnimationFrame(render);}
@@ -50,6 +57,7 @@ export function stage(canvas,overlay){
   }
   function perspective(){
     if(!settings||!w||!h)return;
+    lightDirection();
     const flat=mode==='plan';
     grid.visible=flat;scene.background=flat?new T.Color(0xe7eee2):null;
     shade.material.opacity=flat?.16:.34;
@@ -81,7 +89,7 @@ export function stage(canvas,overlay){
     eye.matrixWorld.copy(m).invert();
     eye.matrix.copy(eye.matrixWorld);
     eye.matrixWorld.decompose(eye.position,eye.quaternion,eye.scale);
-    if(light>0) sky.intensity+=.12*(Math.max(.85,Math.min(2.7,light/550))-sky.intensity);
+    if(light>0) sky.intensity+=.12*(Math.max(.63,Math.min(1.65,light/900))-sky.intensity);
     invalidate();
   }
   function fit(pts){
@@ -127,8 +135,8 @@ export function stage(canvas,overlay){
   }
   function render(){
     dirty=false;
-    renderer.render(scene,camera);g.clearRect(0,0,w,h);
-    if(!showing){line(plan.pts,false);if(ink.length)line(ink,true);}
+    contact.update(group,mode!=='plan');renderer.render(scene,camera);g.clearRect(0,0,w,h);
+    if(!showing){if(!placing)line(plan.pts,false);if(ink.length)line(ink,true);}
   }
   function set(next){
     const replacement=model(next);
@@ -139,10 +147,10 @@ export function stage(canvas,overlay){
     const span=Math.max(15,box.getSize(new T.Vector3()).length()*.6+6);
     Object.assign(sun.shadow.camera,{left:-span,right:span,bottom:-span,top:span,near:.1,far:span*6});
     sun.shadow.camera.updateProjectionMatrix();
-    sun.target.position.copy(mid);sun.position.copy(mid).add(new T.Vector3(1,1.65,-.8).multiplyScalar(span));
+    sun.target.position.copy(mid);shadowSpan=span;lightDirection();contact.change();
     invalidate(true);
   }
-  function capture(image){
+  function capture(image,split=0){
     const out=document.createElement('canvas');out.width=canvas.width;out.height=canvas.height;
     const ctx=out.getContext('2d');
     if(image){
@@ -150,12 +158,20 @@ export function stage(canvas,overlay){
       const s=Math.max(out.width/iw,out.height/ih);
       ctx.drawImage(image,(out.width-iw*s)/2,(out.height-ih*s)/2,iw*s,ih*s);
     }
-    renderer.render(scene,camera);ctx.drawImage(canvas,0,0);return out;
+    contact.update(group,mode!=='plan');renderer.render(scene,camera);
+    const cut=Math.round(split*out.width);
+    ctx.save();ctx.beginPath();ctx.rect(cut,0,out.width-cut,out.height);ctx.clip();
+    ctx.drawImage(canvas,0,0);ctx.restore();
+    if(cut>0&&cut<out.width){ctx.fillStyle='#fff';ctx.fillRect(cut-1,0,2,out.height);}
+    return out;
   }
   new ResizeObserver(size).observe(canvas);size();
   return {point,pixel,set,fit,capture,pose,get group(){return group;},
-    use(source,values){mode=source;settings=values;renderer.toneMappingExposure=values.light;perspective();},
-    gates(value){angle=value;swing(group,value);invalidate(true);},
+    use(source,values){mode=source;settings=values;
+      if(mode!=='native')sky.intensity=1.12;
+      renderer.toneMappingExposure=values.light;perspective();},
+    gates(value){contact.change();angle=value;swing(group,value);invalidate(true);},
+    placing(value){placing=value;group.visible=!value;invalidate(true);},
     preview(pts){ink=pts;invalidate();},present(value){showing=value;invalidate();},
     zoom(k){view.size=Math.max(10,Math.min(500,view.size*k));perspective();},
     pan(dx,dz){view.x+=dx;view.z+=dz;perspective();}

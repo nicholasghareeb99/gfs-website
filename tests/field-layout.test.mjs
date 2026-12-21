@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {append,orient,atGate,validate,total,openings} from '../public/field/layout.mjs';
+import {append,orient,placeAt,squareReturn,atGate,validate,total,openings} from '../public/field/layout.mjs';
 
 const pts=[{x:-3,z:4},{x:9,z:4},{x:9,z:24}];
 test('ground drawing filters finger jitter but keeps a corner and first tap',()=>{
@@ -25,4 +25,24 @@ test('gate spacing survives edit, rejects bad changes before replacing a scene',
   assert.throws(()=>validate({pts:[pts[0],pts[0]],gates:[]}),/18 inches/);
   assert.throws(()=>validate({pts:[pts[0],{x:430,z:4}],gates:[]}),/400/);
   assert.throws(()=>validate({pts:[{x:0,z:NaN}],gates:[]}),/Invalid/);
+});
+
+test('photo placement uses the first post and bearing without rescaling gate distances',()=>{
+  const origin={x:6,z:-20}, target={x:6,z:-23};
+  const gates=atGate(pts,[],{x:9,z:14},10);
+  const placed=placeAt(pts,origin,target);
+  assert.deepEqual(placed[0],origin);
+  assert.ok(Math.abs(placed[1].x-6)<1e-8);
+  assert.equal(placed[1].z,-32);
+  assert.equal(total(placed),total(pts));
+  assert.deepEqual(openings(placed,gates),openings(pts,gates));
+  assert.throws(()=>placeAt(pts,origin,origin),/farther/);
+});
+test('square returns work both ways and limit corrections by distance as well as angle',()=>{
+  const leg=pts.slice(0,2);
+  assert.deepEqual(squareReturn(leg,{x:9.4,z:-8}),{x:9,z:-8});
+  assert.deepEqual(squareReturn(leg,{x:8.7,z:13}),{x:9,z:13});
+  for(const p of [{x:10,z:50},{x:8.5,z:6},{x:9.01,z:5},{x:15,z:4}]){
+    assert.equal(squareReturn(leg,p),p);
+  }
 });

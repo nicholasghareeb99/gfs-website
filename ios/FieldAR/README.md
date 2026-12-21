@@ -10,6 +10,12 @@ Field AR is a standalone sales presentation tool. The website entry is `/field/`
 4. Use **Move** to drag a post base. Tap the length to adjust runs. **Gate** places a 4 ft walk gate or a 10 ft double gate at the line. Tap an existing opening to remove it. The style tile changes the fence while retaining its path. Use the gate icon for swing and the eye for a clean presentation.
 5. Save the current line under the project menu. Only one layout is stored locally. To reposition it, use **AR → Place this layout**. Tap the new origin, then tap along the first run. Tracking interruptions require a new placement.
 
+## Customer walkthrough
+
+- To square a return, add two posts in Tap mode and turn on **90° snap**. Only turns within five degrees that need less than eight inches of correction snap. Draw mode keeps freehand corners.
+- In the view menu, **Place on a yard photo** keeps the current layout. Set the first post, then tap down the first run to set direction. Hold and drag the second point for a preview. **Reposition in this view** repeats placement. Use the sun direction and exposure sliders to match the yard.
+- Tap the eye, then **Compare**. Slide left or right over the yard to reveal the fence. Tap the style name to change materials. The camera button captures the current split or full image with controls hidden. On iPhone choose **Share picture** to open the system share sheet. The device processes one local frame on request, with the same camera transform used for the fence. Sharing requires an explicit choice.
+
 The browser demo opens on a sample yard. Tap **Sample yard → Plan view**, then **… → New fence line** for an empty plan. A yard photo or stationary camera can also serve as the background. Adjust the horizon, field of view and camera height to match. Safari uses **AR → Prepare layout for AR** to export a complete model for Quick Look. Safari cannot provide this app's live ARKit editing. No camera image or location is sent to a server by the editor.
 
 ## Rebuild from the website repository

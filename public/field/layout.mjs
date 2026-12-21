@@ -76,3 +76,23 @@ export function orient(pts,direction){
   const c=Math.cos(angle),s=Math.sin(angle);
   return pts.map(p=>({x:(p.x-a.x)*c-(p.z-a.z)*s,z:(p.x-a.x)*s+(p.z-a.z)*c}));
 }
+
+// Place from a measured first post and bearing. The second touch specifies
+// direction only. A short sight line must never shrink the fence or its gates.
+export function placeAt(pts,origin,target){
+  if(dist(origin,target)<1.5)throw Error('Aim farther along the first run.');
+  return orient(pts,{x:target.x-origin.x,z:target.z-origin.z})
+    .map(p=>({x:p.x+origin.x,z:p.z+origin.z}));
+}
+
+// Tap placement may square a nearly perpendicular return. Bound both the
+// angle and the displacement so long runs cannot snap several feet away.
+export function squareReturn(pts,p){
+  if(pts.length<2)return p;
+  const a=pts.at(-2),b=pts.at(-1),run=dist(a,b),len=dist(b,p);
+  if(!run||len<1.5)return p;
+  const dx=(b.x-a.x)/run,dz=(b.z-a.z)/run;
+  const offset=(p.x-b.x)*dx+(p.z-b.z)*dz;
+  if(Math.abs(offset)>Math.min(.65,len*Math.sin(Math.PI/36)))return p;
+  return {x:p.x-offset*dx,z:p.z-offset*dz};
+}

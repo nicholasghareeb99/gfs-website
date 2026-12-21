@@ -30,7 +30,18 @@
     <button id="fit" data-icon="fit" aria-label="Fit plan to screen" hidden></button>
     <button id="tune" data-icon="tune" aria-label="Adjust perspective and light"></button>
   </div>
+  <div id="reveal" hidden>
+    <span id="before">Before</span><span id="after">After</span>
+    <div id="divider"><span>‹ &nbsp; ›</span></div>
+    <input type="range" id="split" min="0" max="100" value="50" aria-label="Reveal the original yard">
+  </div>
   <button id="back" hidden>Done</button>
+  <div id="demoBar" hidden>
+    <button id="demoStyle" aria-label="Change presentation style"><span id="demoTile" class="tile"></span><span id="demoTitle"></span></button>
+    <button id="compare" aria-pressed="false">Compare</button>
+    <button id="shot" data-icon="camera" aria-label="Capture presentation"></button>
+  </div>
+  <button id="cancelPlace" hidden>Back to plan</button>
   <div id="lower" class="ui">
     <div id="tip" role="status">Loading fence models…</div>
     <div id="dock">

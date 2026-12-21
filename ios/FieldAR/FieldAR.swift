@@ -3,6 +3,7 @@ import WebKit
 import ARKit
 import AVFoundation
 import SceneKit
+import CoreImage
 import simd
 
 @main
@@ -18,11 +19,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 }
 
-// Only local, bundled content gets access to the AR session. Camera frames
-// stay in ARSCNView. The renderer receives matrices, tracking and ambient lux.
+// Only local, bundled content gets access to the AR session. During editing
+// the bridge transmits pose and light, plus a still only on explicit capture.
 final class FieldController: UIViewController, ARSessionDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
     private let camera = ARSCNView(frame: .zero)
     private var web: WKWebView!
+    private lazy var stillRenderer = CIContext()
     private var origin: ARAnchor?
     private var active = false
     private var sending = false
@@ -128,6 +130,18 @@ final class FieldController: UIViewController, ARSessionDelegate, WKScriptMessag
                     replyHandler(true, nil)
                 }
             }
+        case "capture":
+            guard let still = captureFrame() else { return replyHandler(nil, "Scan the ground again before taking a picture.") }
+            replyHandler(still, nil)
+        case "share":
+            guard presentedViewController == nil, let encoded = body["jpeg"] as? String,
+                  encoded.utf8.count < 24000000, let data = Data(base64Encoded: encoded),
+                  let image = UIImage(data: data) else { return replyHandler(nil, "Unable to share this image.") }
+            let share = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+            share.popoverPresentationController?.sourceView = web
+            share.popoverPresentationController?.sourceRect = CGRect(x: web.bounds.midX, y: web.bounds.midY, width: 1, height: 1)
+            present(share, animated: true)
+            replyHandler(true, nil)
         case "pause":
             active = false
             camera.session.pause()
@@ -166,6 +180,42 @@ final class FieldController: UIViewController, ARSessionDelegate, WKScriptMessag
         [m.columns.0,m.columns.1,m.columns.2,m.columns.3].flatMap { [$0.x,$0.y,$0.z,$0.w] }
     }
 
+    private func pose(_ frame: ARFrame, _ anchor: ARAnchor) -> [String:Any] {
+        var payload: [String:Any] = ["tracking": true]
+        let view = frame.camera.viewMatrix(for: orientation) * anchor.transform
+        let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: camera.bounds.size,
+                                           zNear: 0.02, zFar: 125)
+        payload["viewMatrix"] = elements(view)
+        payload["projection"] = elements(projection)
+        payload["light"] = frame.lightEstimate?.ambientIntensity ?? 1000
+        return payload
+    }
+
+    // Match the photo and geometry to exactly the same camera frame. ARKit's
+    // normalized display transform includes rotation and the viewport crop.
+    private func captureFrame() -> [String:Any]? {
+        guard active, !suspended, let id = origin?.identifier,
+              let frame = camera.session.currentFrame, case .normal = frame.camera.trackingState,
+              let anchor = frame.anchors.first(where: { $0.identifier == id }),
+              orientation != .unknown, !camera.bounds.isEmpty else { return nil }
+        let size = camera.bounds.size
+        let transform = frame.displayTransform(for: orientation, viewportSize: size)
+        let source = CIImage(cvPixelBuffer: frame.capturedImage)
+        guard let cg = stillRenderer.createCGImage(source, from: source.extent) else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.opaque = true
+        format.scale = min(2, 2160 / max(size.width, size.height))
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            context.cgContext.scaleBy(x: size.width, y: size.height)
+            context.cgContext.concatenate(transform)
+            UIImage(cgImage: cg).draw(in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        guard let jpg = image.jpegData(compressionQuality: 0.95) else { return nil }
+        var payload = pose(frame, anchor)
+        payload["jpeg"] = jpg.base64EncodedString()
+        return payload
+    }
+
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard active, !suspended, !sending, frame.timestamp - lastFrame >= 0.031,
               !camera.bounds.isEmpty, orientation != .unknown else { return }
@@ -177,12 +227,7 @@ final class FieldController: UIViewController, ARSessionDelegate, WKScriptMessag
         if (!ready || anchor == nil) && lastTracking == ready { return }
         var payload: [String:Any] = ["tracking": ready]
         if ready, let anchor = anchor {
-            let view = frame.camera.viewMatrix(for: orientation) * anchor.transform
-            let projection = frame.camera.projectionMatrix(for: orientation, viewportSize: camera.bounds.size,
-                                                           zNear: 0.02, zFar: 125)
-            payload["viewMatrix"] = elements(view)
-            payload["projection"] = elements(projection)
-            payload["light"] = frame.lightEstimate?.ambientIntensity ?? 1000
+            payload = pose(frame, anchor)
         }
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let json = String(data: data, encoding: .utf8) else { return }

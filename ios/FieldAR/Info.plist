@@ -9,6 +9,7 @@
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSCameraUsageDescription</key><string>Scan the ground and preview your fence in this yard.</string>
+<key>NSPhotoLibraryAddUsageDescription</key><string>Save a fence presentation when you choose Save Image.</string>
 <key>NSPhotoLibraryUsageDescription</key><string>Choose a yard photo as a background for your fence.</string>
 <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string><string>arkit</string></array>
 <key>UILaunchScreen</key><dict/>

@@ -1,6 +1,7 @@
+import {presentation} from './presentation.mjs';
 import {stage} from './stage.mjs';
 import {names,label,heights,exportARModel} from './models.mjs';
-import {append,orient,atGate,dist,total,validate,lerp} from './layout.mjs';
+import {append,orient,placeAt,squareReturn,atGate,dist,total,validate,lerp} from './layout.mjs';
 
 const $=id=>document.getElementById(id);
 const bridge=window.webkit?.messageHandlers?.field;
@@ -28,9 +29,10 @@ const sample=()=>({style:'Full Cedar Privacy 6ft',height:6,pts:[{x:-5.5,z:-22},{
 const empty=()=>({...plan,pts:[],gates:[]});
 let plan=bridge?{...sample(),pts:[],gates:[]}:sample();
 let source=bridge?'native':'sample',mode=bridge?'tap':'move',gateWidth=4,tracking=false,anchored=false;
+let placing=null,square=false,keepPhoto=false;
 let aligning=false,posed=false,firstStroke=null;
 let past=[],future=[],gesture=null,locked=false,stream,photoURL,arURL,notice,swingTicket=0,opened=false;
-const setup={height:5,fov:62,horizon:.355,ratio:4/3,light:1.05};
+const setup={height:5,fov:62,horizon:.355,ratio:4/3,light:.98,sun:-55};
 const sheet=$('sheet'),content=$('content'),pen=$('pen'),yard=$('yard'),feed=$('feed');
 function alertText(msg){
  if(sheet.open){note(msg);return;}
@@ -74,12 +76,16 @@ function swatch(el,s){
  const wood='repeating-linear-gradient(90deg,#fff1 0 1px,transparent 1px 5px,#3211 5px 6px,transparent 6px 10px),linear-gradient(115deg,';
  el.style.background=[wood+'#ddb88a,#a76a3c)',wood+'#d2c497,#9d8e68)',wood+'#efc694,#b47b4b)','linear-gradient(135deg,#f5f3e9,#cbcec6)','repeating-linear-gradient(90deg,#1f2829 0 4px,#647467 4px 11px)','repeating-linear-gradient(45deg,transparent 0 7px,#151d1b 7px 9px),repeating-linear-gradient(-45deg,#758674 0 7px,#151d1b 7px 9px)'][family(s)];
 }
+const demoControls=presentation($,scene,{choose:styles,picture});
 function refresh(){
  const n=plan.pts.length;
  $('source').textContent=({plan:'Plan view',sample:'Sample yard',live:'Camera overlay',photo:'Yard photo',native:'Live AR'})[source];
  $('name').textContent=title(plan.style);
  $('type').textContent=plan.height+' ft high · '+(plan.gates.length?plan.gates.length+' gate'+(plan.gates.length>1?'s':''):'No gates');
  swatch($('swatch'),plan.style);
+ swatch($('demoTile'),plan.style);
+ $('demoTitle').textContent=title(plan.style);
+ $('demoStyle').setAttribute('aria-label','Change style, currently '+title(plan.style));
  $('feet').textContent=(+total(plan.pts).toFixed(1))+' ft';
  $('counter').textContent='Est. length';
  $('undo').disabled=!past.length;
@@ -88,6 +94,12 @@ function refresh(){
  $('fit').hidden=source!=='plan';
  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(mode===b.dataset.mode)));
  $('choices').replaceChildren();
+ if(mode==='tap'&&n>=2&&!aligning){
+   const b=document.createElement('button');
+   b.id='square';b.textContent='90° snap '+(square?'on':'off');
+   b.setAttribute('aria-pressed',String(square));b.onclick=()=>{square=!square;refresh();};
+   $('choices').append(b);
+ }
  if(mode==='gate')for(const ft of [4,10]){
    const b=document.createElement('button');b.textContent=ft===4?'4 ft walk':'10 ft double';
    b.setAttribute('aria-pressed',String(gateWidth===ft));b.onclick=()=>{gateWidth=ft;refresh();};$('choices').append(b);
@@ -101,6 +113,7 @@ function refresh(){
  else if(!n&&mode==='move')tip='Use Tap or Draw to start a fence';
  else if(source==='live')tip='Fixed view · Freeze the camera before moving';
  else if(source==='plan'&&mode==='move')tip='Drag a point or move the plan';
+ if(placing)tip=placing.origin?'Tap along the first run to turn the fence':'Tap the ground for the first post';
  $('tip').textContent=tip;
 }
 function commit(next,{reset=false,history=true}={}){
@@ -134,14 +147,31 @@ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{
  mode=b.dataset.mode;refresh();
 });
 function present(value){
- $('field').classList.toggle('present',value);$('back').hidden=!value;scene.present(value);
+ if(value&&source==='native'&&(!tracking||!posed||aligning))return alertText('Finish placing the fence first.');
+ if(value&&plan.pts.length<2)return alertText('Add two posts to present a fence.');
+ demoControls.show(value,source!=='plan');
 }
 $('show').onclick=()=>present(true);
 $('back').onclick=()=>present(false);
 function clearLine(){
  if(commit(empty())){aligning=false;mode='tap';refresh();}close();
 }
+function beginPlacement(){
+ if(plan.pts.length<2)return;
+ cancel();placing={origin:null};
+ $('field').classList.add('placing');$('cancelPlace').hidden=false;
+ scene.placing(true);close();refresh();
+}
+function finishPlacement(){
+ placing=null;cancel();scene.placing(false);
+ $('field').classList.remove('placing');$('cancelPlace').hidden=true;
+ mode='move';refresh();
+}
+$('cancelPlace').onclick=()=>{finishPlacement();use('plan');};
 const here=e=>scene.point(e.clientX,e.clientY);
+function tapPoint(p){
+ return square&&mode==='tap'?squareReturn(plan.pts,p):p;
+}
 function nearest(e){
  let best=30,index=-1;
  plan.pts.forEach((p,i)=>{
@@ -176,6 +206,11 @@ pen.onpointerdown=async e=>{
  if(source==='native'&&!posed)return;
  const p=here(e);
  if(!p)return alertText('Aim lower, toward nearby ground.');
+ if(placing){
+   if(!placing.origin){placing.origin=p;scene.preview([p]);refresh();return;}
+   pen.setPointerCapture(e.pointerId);
+   gesture={id:e.pointerId};return;
+ }
  if(source==='native'&&aligning){
    if(Math.hypot(p.x,p.z)<1.5)return alertText('Pick a direction farther from the first post.');
    aligning=false;mode='move';
@@ -185,6 +220,7 @@ pen.onpointerdown=async e=>{
  if(mode==='move'&&i<0&&source!=='plan')return alertText('Drag a white dot at the foot of a post.');
  pen.setPointerCapture(e.pointerId);
  gesture={id:e.pointerId,points:[p],i,last:p,x:e.clientX,y:e.clientY};
+ if(mode==='tap'&&plan.pts.length)scene.preview([plan.pts.at(-1),tapPoint(p)]);
  if(mode==='draw')scene.preview(plan.pts.length?[plan.pts.at(-1),p]:[p]);
 };
 // A native raycast returns asynchronously. Buffer the start of a finger
@@ -206,23 +242,36 @@ pen.onpointermove=e=>{
  if(!gesture||e.pointerId!==gesture.id)return;
  const p=here(e);if(!p)return;
  const a=gesture;
+ if(placing){
+   if(dist(placing.origin,p)>=1.5)scene.preview(placeAt(plan.pts,placing.origin,p));
+   return;
+ }
  if(mode==='draw'&&dist(a.points.at(-1),p)>.2&&a.points.length<600){
    a.points.push(p);scene.preview(plan.pts.length?[plan.pts.at(-1),...a.points]:a.points);
  }else if(mode==='move'){
    if(a.i<0){scene.pan(a.last.x-p.x,a.last.z-p.z);return;}
    const copy=plan.pts.slice();copy[a.i]=p;scene.preview(copy);
- }else if(mode==='tap'&&plan.pts.length)scene.preview([plan.pts.at(-1),p]);
+ }else if(mode==='tap'&&plan.pts.length)scene.preview([plan.pts.at(-1),tapPoint(p)]);
  a.last=p;
 };
 function cancel(){firstStroke=null;gesture=null;scene.preview([]);}
-pen.onpointercancel=cancel;
+pen.onpointercancel=()=>{cancel();if(placing?.origin)scene.preview([placing.origin]);};
 pen.onpointerup=e=>{
  if(firstStroke?.id===e.pointerId){
    firstStroke.samples.push(e);firstStroke.ended=true;return;
  }
  const a=gesture;if(!a||a.id!==e.pointerId)return;
  cancel();
- const p=here(e);if(!p)return;
+ const p=here(e);
+ if(placing){
+   try{
+    if(!p)throw Error('Aim lower, toward nearby ground.');
+    const pts=placeAt(plan.pts,placing.origin,p);
+    if(commit({...plan,pts}))finishPlacement();
+   }catch(err){scene.preview([placing.origin]);alertText(err.message);}
+   return;
+ }
+ if(!p)return;
  if(source==='native'&&!tracking)return alertText('Tracking paused. Scan the ground again.');
  if(mode==='move'){
    if(a.i<0)return;
@@ -230,8 +279,8 @@ pen.onpointerup=e=>{
  }else if(mode==='gate'){
    try{commit({...plan,gates:atGate(plan.pts,plan.gates,p,gateWidth)});}catch(err){alertText(err.message);}
  }else{
-   if(mode==='tap'&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>14)return;
-   const pts=append(plan.pts,mode==='draw'?[...a.points,p]:[p]);
+   if(mode==='tap'&&!plan.pts.length&&Math.hypot(e.clientX-a.x,e.clientY-a.y)>14)return;
+   const pts=append(plan.pts,mode==='draw'?[...a.points,p]:[tapPoint(p)]);
    if(pts.length===plan.pts.length)return alertText('Move a little farther from the last post.');
    commit({...plan,pts});
  }
@@ -301,7 +350,7 @@ async function startScan(layout){
    action('Open plan view',()=>{background='sample';resetScene('plan',layout);},'primary');
  }
 }
-async function live(){
+async function live(keep=false){
  if(bridge){
    await startScan(empty());return;
  }
@@ -311,40 +360,52 @@ async function live(){
    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920}},audio:false});
    feed.srcObject=stream;await feed.play();
    setup.ratio=feed.videoWidth/feed.videoHeight;setup.horizon=.4;
-   resetScene('live',empty());
+   resetScene('live',keep?plan:empty());
+   if(keep)beginPlacement();
  }catch{
    stopCamera();
    menu('Camera unavailable');
    note('Allow camera access in Safari or Chrome, or pick a yard photo instead.');
-   action('Choose a photo',()=>$('photoFile').click(),'primary');
+   action('Choose a photo',()=>choosePhoto(keep),'primary');
  }
 }
 function freeze(){
  const c=document.createElement('canvas');
  c.width=feed.videoWidth;c.height=feed.videoHeight;
  c.getContext('2d').drawImage(feed,0,0);
- c.toBlob(b=>{if(b)loadPhoto(b,true);},'image/jpeg',.95);
+ c.toBlob(b=>{if(b&&stream)loadPhoto(b,true,true);},'image/jpeg',.95);
 }
-async function loadPhoto(file,keep=false){
+function choosePhoto(keep){
+ keepPhoto=keep;$('photoFile').click();
+}
+async function loadPhoto(file,keep=false,freezeView=false){
  const url=URL.createObjectURL(file);
  const test=new Image();test.src=url;
  try{await test.decode();}catch{URL.revokeObjectURL(url);alertText('Choose a JPEG or PNG photo.');return;}
  if(photoURL)URL.revokeObjectURL(photoURL);
  photoURL=url;yard.src=url;setup.ratio=test.naturalWidth/test.naturalHeight;
- if(!keep)setup.horizon=.4;
+ if(!freezeView)setup.horizon=.4;
+ const reorient=keep&&(!freezeView||!!placing);
+ if(placing)finishPlacement();
  resetScene('photo',keep?plan:empty());
+ if(reorient)beginPlacement();
 }
-$('photoFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadPhoto(f);};
+$('photoFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)loadPhoto(f,keepPhoto);};
 function sources(){
  menu('View');
  if(source==='live')action('Freeze this view',freeze,'primary');
  if(source!=='plan')action('Plan view',()=>{use('plan');close();},'list','Edit this layout from above.','plan');
  else action('Return to '+({sample:'sample yard',photo:'yard photo',live:'camera',native:'live AR'})[background],()=>{use(background);close();},'list',null,'eye');
- note('A new background starts a fresh layout. Save your current line first if you want to keep it.');
+ if(plan.pts.length>1){
+   if(background!=='native')action('Reposition in this view',()=>{use(background);beginPlacement();},'list','Tap the first post, then the direction. Lengths and gates stay fixed.','move');
+   action('Place on a yard photo',()=>choosePhoto(true),'list','Keep this fence and choose a picture.','photo');
+   if(!bridge&&background!=='live')action('Place on camera',()=>live(true),'list','Keep the phone still. Freeze once placed.','camera');
+ }
+ note('Start fresh below. Save your current line first if you want to keep it.');
  action(bridge?'Scan a new yard':'Camera overlay',live,'list',bridge?'Find the ground and walk around the fence.':'Keep the phone still or freeze the view. No walking tracking in Safari.','camera');
- action('Yard photo',()=>$('photoFile').click(),'list','Use a photo from this device.','photo');
+ action('Yard photo',()=>choosePhoto(false),'list','Use a photo from this device.','photo');
  action('Sample yard',()=>{
-  Object.assign(setup,{ratio:4/3,horizon:.355,height:5,fov:62,light:1.05});yard.src=demo;
+  Object.assign(setup,{ratio:4/3,horizon:.355,height:5,fov:62,light:.98,sun:-55});yard.src=demo;
   resetScene('sample',sample());
  },'list','Try a cedar corner and a walk gate.','gate');
 }
@@ -365,6 +426,7 @@ function tune(){
   range('Camera height','height',2,8,.1,v=>v.toFixed(1)+' ft');
   range('Vertical field of view','fov',28,105,1,v=>v+'°');
  }
+ range('Sun direction','sun',-180,180,5,v=>v+'°');
  range('Exposure','light',.6,1.65,.05,v=>Math.round(v*100)+'%');
  action('Done',close,'primary');
 }
@@ -419,7 +481,7 @@ function more(){
  }catch{}
  if(future.length)action('Redo',()=>{travel(future,past);close();},'list');
  action('Presentation view',()=>{close();present(true);},'list','Hide dimensions and controls.','eye');
- if(source!=='native')action('Save a picture',picture,'list','A clean view without editing tools.','camera');
+ action('Save a picture',picture,'list','A clean view without editing tools.','camera');
  if(source==='live')action('Freeze this view',freeze,'list');
  if(!bridge)note('On iPhone, use Safari’s Share menu to add Field AR to your Home Screen.');
 }
@@ -433,18 +495,46 @@ function openSaved(stored){
    mode='move';commit(stored,{reset:true});use('plan');close();
  },'primary');
 }
-function picture(){
- const canvas=scene.capture(source==='plan'?null:source==='live'?feed:yard);
- canvas.toBlob(blob=>{
-   if(!blob)return;
+let capturing=false;
+async function picture(){
+ if(capturing)return;
+ capturing=true;
+ const split=demoControls.split;
+ try{
+   let image=source==='plan'?null:source==='live'?feed:yard;
+   if(source==='native'){
+     if(!posed||!tracking||aligning)throw Error('Place the fence before taking a picture.');
+     const still=await bridge.postMessage({op:'capture'});
+     image=new Image();image.src='data:image/jpeg;base64,'+still.jpeg;
+     await image.decode();
+     if(source!=='native'||!posed||!tracking||Math.abs(image.naturalWidth/image.naturalHeight-innerWidth/innerHeight)>.01)
+       throw Error('Hold your phone steady and try again.');
+     scene.pose(still);
+   }
+   const canvas=scene.capture(image,split);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.94));
+   if(!blob)throw Error('Picture unavailable. Try again.');
    menu('Presentation photo');
-   const image=document.createElement('img'),url=URL.createObjectURL(blob);
-   image.src=url;image.style.width='100%';image.style.maxHeight='50dvh';image.style.objectFit='contain';content.append(image);
+   const preview=document.createElement('img'),url=URL.createObjectURL(blob);
+   preview.src=url;preview.alt='Fence presentation';preview.style.width='100%';preview.style.maxHeight='50dvh';preview.style.objectFit='contain';content.append(preview);
    const file=new File([blob],'Ghareeb-fence.jpg',{type:blob.type});
-   if(navigator.canShare?.({files:[file]}))action('Share picture',()=>navigator.share({files:[file]}),'primary');
-   const link=document.createElement('a');link.href=url;link.download=file.name;link.textContent='Download picture';link.className='button secondary';content.append(link);
+   if(bridge){
+     action('Share picture',async()=>{
+       const data=await new Promise((resolve,reject)=>{
+         const reader=new FileReader();reader.onerror=()=>reject(Error('Image unavailable.'));
+         reader.onload=()=>resolve(reader.result);reader.readAsDataURL(blob);
+       });
+       return bridge.postMessage({op:'share',jpeg:data.split(',')[1]});
+     },'primary');
+   }else{
+     if(navigator.canShare?.({files:[file]}))action('Share picture',async()=>{
+       try{await navigator.share({files:[file]});}catch(e){if(e.name!=='AbortError')throw e;}
+     },'primary');
+     const link=document.createElement('a');link.href=url;link.download=file.name;link.textContent='Download picture';link.className='button secondary';content.append(link);
+   }
    sheet.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
- },'image/jpeg',.94);
+ }catch(e){alertText(e.message||'Picture unavailable. Try again.');}
+ finally{capturing=false;}
 }
 $('more').onclick=more;
 $('ar').onclick=()=>{
@@ -460,9 +550,10 @@ $('ar').onclick=()=>{
  if(plan.pts.length>1){
    note('On iPhone, place this layout at actual size in Apple Quick Look. The first point and direction are set again in AR.');
    action('Prepare layout for AR',prepare,'primary');
+   action('Place on a yard photo',()=>choosePhoto(true),'list','Preview this layout over a picture from your phone.','photo');
  }
  action('Camera overlay',live,'list','Starts a new line from a fixed camera position.','camera');
- action('Choose a yard photo',()=>$('photoFile').click(),'list','Starts a new line on a still picture.','photo');
+ action('Choose a yard photo',()=>choosePhoto(false),'list','Starts a new line on a still picture.','photo');
  note('Walk-around editing with ground tracking requires the native iPhone app.');
 };
 async function prepare(){
@@ -484,7 +575,7 @@ window.fieldPose=data=>{
  if(source!=='native')return;
  if(data.tracking!==tracking){
    tracking=data.tracking;
-   if(!tracking){posed=false;if(!firstStroke)cancel();}
+   if(!tracking){posed=false;if(!firstStroke)cancel();if(!$('back').hidden)present(false);}
    refresh();
  }
  if(anchored&&data.tracking&&data.viewMatrix){

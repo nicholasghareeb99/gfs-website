@@ -10,13 +10,21 @@ try{
  p.setDefaultTimeout(8000);
  await p.addInitScript(()=>{
    window.ops=[];
-   const field={postMessage:async data=>{window.ops.push(data.op);return true;}};
+   const field={postMessage:async data=>{
+     window.ops.push(data.op);
+     if(data.op==='capture'){
+       const bg=document.createElement('canvas');bg.width=390;bg.height=844;
+       return {...window.pose,jpeg:bg.toDataURL('image/jpeg').split(',')[1]};
+     }
+     if(data.op==='share')window.shared=data.jpeg?.startsWith('/9j/');
+     return true;
+   }};
    Object.defineProperty(window,'webkit',{value:{messageHandlers:{field}},configurable:true});
  });
  await p.goto(new URL('./Web/index.html',import.meta.url).href);
  const tip=p.locator('#tip');
  await p.waitForFunction(()=>window.ops.includes('start'));
- const pose=()=>p.evaluate(()=>window.fieldPose({tracking:true,viewMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,-1.52,-4,1],projection:[3.5,0,0,0,0,1.62,0,0,0,0,-1,-1,0,0,-.04,0],light:900}));
+ const pose=()=>p.evaluate(()=>window.fieldPose(window.pose={tracking:true,viewMatrix:[1,0,0,0,0,1,0,0,0,0,1,0,0,-1.52,-4,1],projection:[3.5,0,0,0,0,1.62,0,0,0,0,-1,-1,0,0,-.04,0],light:900}));
  await pose();
  await p.touchscreen.tap(195,540);
  await p.waitForFunction(()=>window.ops.includes('anchor'));
@@ -26,6 +34,11 @@ try{
  await p.waitForFunction(()=>parseFloat(document.querySelector("#feet").textContent)>0);
  const length=await feet();
  assert.ok(parseFloat(length)>5,length);
+ await p.locator('#show').tap();await p.locator('#compare').tap();
+ await p.locator('#shot').tap();
+ await p.getByText('Share picture').tap();
+ assert.ok(await p.evaluate(()=>window.shared));
+ await p.locator('#close').tap();await p.locator('#back').tap();
  await p.locator('#ar').click();
  await p.getByText('Place this layout').click();
  assert.equal(await p.locator('#world').evaluate(el=>el.style.opacity),'0');

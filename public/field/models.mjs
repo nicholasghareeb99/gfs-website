@@ -36,7 +36,18 @@ export function model(plan) {
   const group=builder.flush();
   if(!group.children.length)throw Error('No panels available for this run.');
   prepareWoodMeshes(group,T);
-  group.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
+  // Three r160 scales the environment per material. Keep white profiles
+  // from clipping while retaining directional gloss on powder coat.
+  const finishes=new Set();
+  group.traverse(o=>{
+    if(!o.isMesh)return;
+    o.castShadow=true;o.receiveShadow=true;
+    for(const m of [o.material].flat())if(m?.isMeshStandardMaterial)finishes.add(m);
+  });
+  for(const m of finishes){
+    m.userData.fieldEnv??=m.envMapIntensity;
+    m.envMapIntensity=m.userData.fieldEnv*(m.metalness>.4?.9:.52);
+  }
   group.updateMatrixWorld(true);
   return group;
 }

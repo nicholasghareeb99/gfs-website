@@ -79,3 +79,24 @@ output{float:right;font-weight:500}
 @media(min-width:700px){dialog{margin:auto;border-radius:24px;padding:0 24px 16px}#dock{padding:12px 16px 16px}nav button{min-height:63px}}
 @media(max-height:560px){#lower{width:min(490px,calc(100% - 138px));bottom:8px}#dock{padding:6px 12px}.info{padding:0 0 5px}#swatch{height:36px;width:36px}nav{padding-top:4px}nav button{min-height:45px;font-size:11px;flex-direction:row}#tip{margin-bottom:6px;padding:5px 12px}#tools{top:calc(var(--top) + 49px)}}
 @media(max-width:370px){.brand svg{display:none}#source{font-size:13px;padding:0 10px}.info b{font-size:15px}#dock{padding-inline:7px}#length{padding-left:8px}#material{gap:6px}nav{gap:1px}}
+#demoBar,#cancelPlace,#before,#after{position:absolute;z-index:3;background:#0b201fe8;color:#fff;border-radius:24px;box-shadow:0 4px 25px #00191035}
+#demoBar{bottom:var(--base);left:50%;transform:translateX(-50%);padding:6px;width:min(455px,calc(100% - 26px));display:flex;gap:4px;align-items:center;border:1px solid #ffffff32}
+#demoBar button{padding-inline:10px;font-size:14px;border-radius:17px}
+#demoBar #demoStyle{flex:1;min-width:0;justify-content:start;padding-left:2px}
+#demoTitle{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#demoTile{width:36px;height:36px;border-radius:14px}
+#demoBar #compare{background:#ffffff17}
+#demoBar #compare[aria-pressed=true]{color:#153b31;background:var(--lime)}
+#reveal{position:absolute;inset:0;z-index:2;touch-action:none;cursor:ew-resize}
+#before,#after{top:calc(var(--top) + 58px);font-size:13px;padding:8px 13px;pointer-events:none}
+#before{left:14px}
+#after{right:14px}
+#divider{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 5px #1237;pointer-events:none}
+#divider span{position:absolute;top:52%;left:1px;transform:translate(-50%,-50%);color:#10392f;background:white;border-radius:50%;width:44px;height:44px;text-align:center;font:700 25px/40px system-ui;box-shadow:0 2px 12px #00191042;white-space:nowrap}
+#split{position:absolute;inset:0;height:100%;opacity:0;touch-action:none;cursor:ew-resize}
+#reveal:focus-within #divider span{outline:2px solid #c5fb68}
+.placing #dock,.placing #tools,.placing header{display:none}
+#cancelPlace{top:var(--top);left:16px;padding:0 18px}
+#choices button#square{min-height:32px;font-size:13px;flex:0 0 auto;padding:0 12px;border-radius:22px}
+#choices:has(#square){justify-content:center}
+#choices #square[aria-pressed=true]{background:#e0f4bc}
