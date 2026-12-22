@@ -21,6 +21,16 @@
 /x3d/gfs/portal-viewer-mode.mjs https://gfence.netlify.app/app/gfs/portal-viewer-mode.mjs 200!
 /x3d/gfs/ranch-model-contract.mjs https://gfence.netlify.app/app/gfs/ranch-model-contract.mjs 200!
 /x3d/gfs/real-surfaces.mjs https://gfence.netlify.app/app/gfs/real-surfaces.mjs 200!
+/x3d/gfs/split-rail-textures/cedar_rail.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_rail.jpg 200!
+/x3d/gfs/split-rail-textures/cedar_rail_n.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_rail_n.jpg 200!
+/x3d/gfs/split-rail-textures/cedar_side.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_side.jpg 200!
+/x3d/gfs/split-rail-textures/cedar_side_n.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_side_n.jpg 200!
+/x3d/gfs/split-rail-textures/cedar_top.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_top.jpg 200!
+/x3d/gfs/split-rail-textures/cedar_top_n.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/cedar_top_n.jpg 200!
+/x3d/gfs/split-rail-textures/treated_rail.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/treated_rail.jpg 200!
+/x3d/gfs/split-rail-textures/treated_rail_n.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/treated_rail_n.jpg 200!
+/x3d/gfs/split-rail-textures/treated_side.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/treated_side.jpg 200!
+/x3d/gfs/split-rail-textures/treated_side_n.jpg https://gfence.netlify.app/app/gfs/split-rail-textures/treated_side_n.jpg 200!
 /x3d/gfs/studio-rendering.mjs https://gfence.netlify.app/app/gfs/studio-rendering.mjs 200!
 /x3d/gfs/vendor/TextureUtils.js https://gfence.netlify.app/app/gfs/vendor/TextureUtils.js 200!
 /x3d/gfs/vendor/USDZExporter.js https://gfence.netlify.app/app/gfs/vendor/USDZExporter.js 200!
