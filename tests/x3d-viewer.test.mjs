@@ -9,6 +9,7 @@ const read = file => readFileSync(new URL('../public/' + file, import.meta.url),
 const rules = expandViewerRedirects(read('_redirects')).trim().split('\n').map(line => line.split(/\s+/));
 const allowed = [
   'fence3d.html', 'studio/custom-parts.mjs',
+  ...'cedar-light cedar fibre peeled-light peeled treated-light treated'.split(' ').map(name => 'gfs/wood/' + name + '.webp'),
   ...'aluminum-gate-hardware ar-model ar-workspace audited-model-corrections fence-engine fence-layers fence-studio-scene interactive-map-projection job-viewer-controls job-viewer-map-position job-viewer-site model-review pool-code portal-camera-controls portal-viewer-mode ranch-model-contract real-surfaces studio-rendering viewer-workspace website-scene wood-gate-hardware wood-hinge-count'.split(' ').map(name => 'gfs/' + name + '.mjs'),
   ...'ar-workspace.css chain-link-controls.js gate-review.js icon.svg job-viewer.css viewer-model-contract.js viewer-workspace.css vendor/TextureUtils.js vendor/USDZExporter.js vendor/fflate.module.js vendor/three.module.js'.split(' ').map(name => 'gfs/' + name),
 ].sort();
