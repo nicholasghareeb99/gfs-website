@@ -1,0 +1,74 @@
+import {fileURLToPath} from 'node:url';
+import {test,expect} from '@playwright/test';
+
+test('Field AR keeps a drawn fence, lengths and a gate across a style switch',async({page},info)=>{
+ test.skip(info.project.name!=='iphone','Phone presentation flow');
+ await page.goto('/field/');
+ const supported=await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2'));
+ test.skip(!supported,'WebGL2 unavailable in this browser');
+ await expect(page.locator('#name')).toHaveText('Cedar privacy');
+ await page.locator('#source').click();
+ await page.getByText('Plan view').first().click();
+ await page.locator('#more').click();
+ await page.getByText('New fence line').click();
+ await page.touchscreen.tap(62,340);
+ await page.touchscreen.tap(315,340);
+ const length=page.locator('#feet');
+ await expect(length).not.toHaveText('0 ft');
+ const first=await length.innerText();
+ await page.locator('[data-mode=draw]').click();
+ await page.mouse.move(315,340);
+ await page.mouse.down();
+ await page.mouse.move(315,510,{steps:8});
+ await page.mouse.move(130,510,{steps:8});
+ await page.mouse.up();
+ await expect(length).not.toHaveText(first);
+ const final=await length.innerText();
+ await page.locator('[data-mode=gate]').click();
+ await page.touchscreen.tap(177,340);
+ await expect(page.locator('#type')).toContainText('1 gate');
+ await page.locator('#material').click();
+ await page.locator('#results button').nth(3).click();
+ await expect(page.locator('#name')).toHaveText('White vinyl');
+ await expect(page.locator('#type')).toContainText('1 gate');
+ await expect(length).toHaveText(final);
+ await page.locator('#ar').click();
+ await page.getByText('Prepare layout for AR').click();
+ await expect(page.locator('a[download]')).toHaveAttribute('download','Ghareeb-layout.usdz',{timeout:30000});
+});
+
+test('A photo retains the layout and the before/after capture omits editing controls',async({page},info)=>{
+ test.skip(info.project.name!=='iphone','Phone presentation flow');
+ await page.goto('/field/');
+ test.skip(!await page.evaluate(()=>!!document.createElement('canvas').getContext('webgl2')),'WebGL2 unavailable');
+ await expect(page.locator('#type')).toContainText('1 gate');
+ const length=await page.locator('#feet').innerText();
+ await page.locator('#source').tap();
+ const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByText('Place on a yard photo').tap()]);
+ const photo=new URL('../../public/assets/img/performance-v12/081464a04730c4b1-960.webp',import.meta.url);
+ await chooser.setFiles(fileURLToPath(photo));
+ await expect(page.locator('#cancelPlace')).toBeVisible();
+ await page.touchscreen.tap(52,490);
+ await page.touchscreen.tap(243,506);
+ await expect(page.locator('#cancelPlace')).toBeHidden();
+ await expect(page.locator('#feet')).toHaveText(length);
+ await expect(page.locator('#type')).toContainText('1 gate');
+ await page.locator('#show').tap();
+ await page.locator('#compare').tap();
+ await page.mouse.move(195,440);await page.mouse.down();await page.mouse.move(132,440,{steps:6});await page.mouse.up();
+ await expect(page.locator('#world')).toHaveCSS('clip-path',/34%/);
+ await expect(page.locator('#dock')).toBeHidden();
+ await page.locator('#shot').tap();
+ const preview=page.locator('#content img');
+ await expect(preview).toBeVisible();
+ // The divider should be white at the requested position in the actual image.
+ const color=await preview.evaluate(async img=>{
+   await img.decode();
+   const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+   const ctx=c.getContext('2d');ctx.drawImage(img,0,0);
+   return ctx.getImageData(Math.round(c.width*.34),Math.round(c.height*.7),1,1).data[1];
+ });
+ expect(color).toBeGreaterThan(210);
+ await page.locator('#close').tap();await page.locator('#back').tap();
+ await expect(page.locator('#world')).toHaveCSS('clip-path','none');
+});
