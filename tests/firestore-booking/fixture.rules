@@ -1,0 +1,44 @@
+// Synthetic test rules. Keep this file outside the deploy configuration.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function staff() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    }
+
+    function fullExecutive() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com']
+        && staff().schemaVersion == 1
+        && staff().status == 'active'
+        && staff().revision is int && staff().revision >= 1
+        && staff().role in ['owner', 'office'];
+    }
+
+    function shortText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    // Representative public-create conditions from the Nov 27 readout.
+    // Length caps are from the retired repo copy. Only the console has the current caps.
+    match /bookings/{id} {
+      allow create: if request.resource.data.keys().size() <= 15
+        && shortText(request.resource.data.name, 200)
+        && shortText(request.resource.data.phone, 50)
+        && shortText(request.resource.data.date, 30)
+        && shortText(request.resource.data.time, 30);
+      allow read, update, delete: if fullExecutive();
+    }
+
+    match /jobs/{id} {
+      allow read, write: if fullExecutive();
+    }
+
+    match /settings/{id} {
+      allow read: if id == 'public' || fullExecutive();
+      allow write: if id != 'public' && fullExecutive();
+    }
+
+    // BOOKING SLOT MATCH
+  }
+}
