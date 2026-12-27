@@ -20,6 +20,9 @@
 //                                                     or 200 {needsQuote:true}
 //   { renew:true, receipt }                        -> 200 {session, expiresIn}   (a returning customer; see docs)
 //   { receipt, session, parts, ... }               -> as above, priced under the session instead of the 24 hour lead age
+//   { openTimes:true }                             -> 200 {hoursSet:true, days:[{date, times}]}: the open visit times, for the
+//                                                     booking page. Nothing about prices; see ../lib/open-times.mjs.
+//                                                     200 {hoursSet:false, days:[]} while the office has no hours saved.
 // A price is only given for a receipt that exists in websiteLeads (and is
 // under a day old, or comes with a session this function issued for it), so a
 // price always leaves a lead behind. Each receipt gets at most 60 priced ranges
@@ -30,6 +33,7 @@
 // The answer never carries a total, a per-foot figure, billable feet or
 // anything else a rate follows from directly.
 import crypto from 'node:crypto';
+import { readOpenTimes, tooManyCalls } from '../lib/open-times.mjs';
 import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectionSize, parseRange, positiveRate, priceBand, pricingRows, roundPrice } from '../../public/assets/js/ballpark-pricing-rules.mjs';
 
 const SCOPE = 'https://www.googleapis.com/auth/datastore';
@@ -135,12 +139,13 @@ const isObject = v => v && typeof v === 'object' && !Array.isArray(v);
 const onlyKeys = (obj, keys) => Object.keys(obj).every(k => keys.includes(k));
 const wholeNumber = (v, max) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 
-// Returns {ping:true}, {renew:true, receipt}, a clean request, or null. Never throws.
+// Returns {ping:true}, {openTimes:true}, {renew:true, receipt}, a clean request, or null. Never throws.
 export function readRequest(body) {
   let data;
   try { data = JSON.parse(body); } catch { return null; }
   if (!isObject(data)) return null;
   if (data.ping === true) return Object.keys(data).length === 1 ? { ping: true } : null;
+  if (data.openTimes === true) return Object.keys(data).length === 1 ? { openTimes: true } : null;
   if (data.renew === true) return onlyKeys(data, ['renew', 'receipt']) && typeof data.receipt === 'string' && RECEIPT_RE.test(data.receipt) ? { renew: true, receipt: data.receipt } : null;
   if (!onlyKeys(data, ['receipt', 'parts', 'removal', 'compare', 'session', 'saved'])) return null;
   if (typeof data.receipt !== 'string' || !RECEIPT_RE.test(data.receipt)) return null;
@@ -399,6 +404,7 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   const input = readRequest(body);
   if (!input) return reply(400, { error: 'Check the project details and try again.' });
   if (input.ping) return reply(200, { ok: true });
+  if (input.openTimes) return visitTimes(request, { fetcher, config, now });
   // A session is checked before any network call: it is a signature, not a lookup.
   let session = false;
   if (input.session) {
@@ -456,6 +462,21 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   } catch (e) {
     console.error('ballpark-price', e && e.message);
     return reply(503, { error: 'Pricing is unavailable right now.' });
+  }
+}
+
+// The open visit times. Read only: nothing is counted or written.
+async function visitTimes(request, { fetcher, config, now }) {
+  if (tooManyCalls(request.headers.get('x-nf-client-connection-ip') || 'unknown', now * 1000)) {
+    return reply(429, { error: 'Too many requests. Please try again in a minute.' }, { 'Retry-After': '60' });
+  }
+  try {
+    const token = await accessToken(fetcher, config.key, now);
+    const { days, source } = await readOpenTimes({ fetcher, project: config.project, token, now: new Date(now * 1000) });
+    return reply(200, { hoursSet: days !== null, days: days || [] }, { 'X-Open-Times': source });
+  } catch (e) {
+    console.error('open times', e && e.message);
+    return reply(503, { error: 'Open times are unavailable right now.' });
   }
 }
 
