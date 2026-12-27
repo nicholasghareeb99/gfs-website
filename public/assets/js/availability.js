@@ -30,6 +30,7 @@
   const form = dateField.form;
   const dateInput = dateField;             // the plain date field, put back for "another day or time"
   let days = null;                         // [{date, times}] while the open times are on the page
+  let weekdays = null;                     // the weekdays he goes out on, from the same settings; null = not known
   let askOther = false;
   let asked = 0;                           // when the server was last asked
   let sent = false;
@@ -49,11 +50,27 @@
   function option(value, text) { const o = document.createElement('option'); o.value = value; o.textContent = text; return o; }
 
   // ---- A date and a part of the day: asking for any time -----------------------------------------------------------
+  // "Monday-Friday" for days in a row, "Tuesday, Thursday and Saturday" otherwise.
+  const ORDER = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  function inWords(list) {
+    const at = ORDER.map((d, i) => i).filter(i => list.includes(ORDER[i])), names = at.map(i => LONG[i]);
+    if (at.length > 2 && at[at.length - 1] - at[0] === at.length - 1) return names[0] + '-' + names[names.length - 1];
+    return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+  }
   function validateDate() {
-    const sunday = dateInput.value && new Date(dateInput.value + 'T12:00:00Z').getUTCDay() === 0;
-    dateInput.setCustomValidity(sunday ? 'We do not measure on Sundays — please pick another day.' : '');
-    if (sunday) note(dateNote, 'We do not measure on Sundays. Pick Monday-Saturday.', 'var(--stop)');
-    else note(dateNote, 'We measure Monday-Saturday.');
+    const picked = dateInput.value ? (new Date(dateInput.value + 'T12:00:00Z').getUTCDay() + 6) % 7 : -1;
+    if (weekdays) {
+      // His own days are known. Another day can still be asked for: a request is never refused.
+      const away = picked >= 0 && !weekdays.includes(ORDER[picked]);
+      dateInput.setCustomValidity('');
+      note(dateNote, 'We usually measure ' + inWords(weekdays) + '.' + (away ? ' You can still ask for this ' + LONG[picked] + '.' : ''));
+      return;
+    }
+    const sunday = picked === 6;
+    dateInput.setCustomValidity(sunday ? 'We are closed on Sundays. Please pick another day.' : '');
+    if (sunday) note(dateNote, 'We are closed on Sundays. Please pick another day.', 'var(--stop)');
+    else note(dateNote, 'Pick the day you would like us to come.');
   }
   function showWindows() {
     if (dateField !== dateInput) { dateField.replaceWith(dateInput); dateField = dateInput; }
@@ -139,13 +156,14 @@
   }
 
   // ---- Asking the server -------------------------------------------------------------------------------------------
+  // {days, weekdays}; days is null when there is nothing to list.
   function clean(answer) {
     if (!answer || answer.hoursSet !== true || !Array.isArray(answer.days)) return null;
-    const today = toledoToday();
+    const today = toledoToday(), known = ORDER.filter(d => Array.isArray(answer.weekdays) && answer.weekdays.includes(d));
     const good = answer.days.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date > today && Array.isArray(d.times))
       .map(d => ({ date: d.date, times: d.times.filter(t => typeof t === 'string' && /^\d{1,2}:\d{2} [AP]M$/.test(t)) }))
       .filter(d => d.times.length);
-    return good.length ? good : null;
+    return { days: good.length ? good : null, weekdays: known.length ? known : null };
   }
   function readKept() {
     try {
@@ -176,15 +194,17 @@
     const answer = await ask();
     // Someone who already picked a day or a time while we were asking keeps what they see.
     if (!answer || sent || dateInput.value || timeSelect.value) return;
-    days = answer;
+    days = answer.days;
+    weekdays = answer.weekdays;
     draw();
   }
   // Coming back to the page after a while: the list may have changed.
   async function again() {
     if (!days || sent || document.visibilityState === 'hidden' || Date.now() - asked < KEEP_MS) return;
     const answer = await ask();
-    if (!answer || sent) return;
-    days = answer;
+    if (!answer?.days || sent) return;
+    days = answer.days;
+    weekdays = answer.weekdays;
     if (!askOther) draw();
   }
 

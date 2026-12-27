@@ -66,6 +66,11 @@ test('another day or time can always be asked for', async ({ page, context }, in
   await other.click();
   await expect(day).toHaveAttribute('type', 'date');
   expect(await texts(time)).toEqual(WINDOWS);
+  await expect(page.locator('#bk-date-note')).toHaveText('We usually measure Monday-Friday.');
+  const sunday = Array.from({ length: 8 }, (_, i) => addDays(today, i + 1)).find(d => weekdayOf(d) === 'Sun');
+  await day.fill(sunday);
+  await expect(page.locator('#bk-date-note')).toHaveText('We usually measure Monday-Friday. You can still ask for this Sunday.');
+  expect(await day.evaluate(el => el.validity.valid)).toBe(true);
   await day.fill(second);
   await time.selectOption(WINDOWS[1]);
   await picture(page, info, 'other');
@@ -114,6 +119,7 @@ for (const [name, set] of [
     await expect(day).toHaveAttribute('min', addDays(today, 1));
     expect(await texts(time)).toEqual(WINDOWS);
     await expect(other).toHaveCount(0);
+    await expect(page.locator('#bk-date-note')).toHaveText('Pick the day you would like us to come.');
     if (name === 'the hours cannot be read') await picture(page, info, 'fallback');
   });
 }

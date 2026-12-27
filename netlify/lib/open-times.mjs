@@ -23,10 +23,13 @@ export function addDays(day, count) {
 }
 export const weekdayOf = day => WEEKDAYS[new Date(day + 'T12:00:00Z').getUTCDay()];
 
-// '9:00 AM' -> minutes after midnight. Anything else, such as "Morning (8 am - 12 pm)", is not one hour: null.
+// '9:00 AM' or '14:00' -> minutes after midnight. Anything else, such as "Morning (8 am - 12 pm)", is not one hour: null.
 export function minutesOf(time) {
-  const match = /^\s*(1[0-2]|0?[1-9]):([0-5]\d)\s*(AM|PM)\s*$/i.exec(String(time ?? ''));
-  return match ? (Number(match[1]) % 12 + (match[3].toUpperCase() === 'PM' ? 12 : 0)) * 60 + Number(match[2]) : null;
+  const match = /^\s*(\d{1,2}):([0-5]\d)\s*(AM|PM)?\s*$/i.exec(String(time ?? ''));
+  if (!match) return null;
+  const hour = Number(match[1]), half = match[3]?.toUpperCase();
+  if (half ? hour < 1 || hour > 12 : hour > 23) return null;
+  return (half ? hour % 12 + (half === 'PM' ? 12 : 0) : hour) * 60 + Number(match[2]);
 }
 const label = minutes => (Math.floor(minutes / 60) % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (minutes < 720 ? ' AM' : ' PM');
 const list = value => Array.isArray(value) ? value : [];
@@ -36,10 +39,19 @@ const list = value => Array.isArray(value) ? value : [];
 const handled = /^(?:converted|lost|dead|spam|archived|declined|cancell?ed)$/i;
 export const stillAsked = booking => !handled.test(String(booking?.status ?? '').trim());
 
+function savedWeek(settings) {
+  const week = settings?.availability;
+  return week && typeof week === 'object' && WEEKDAYS.some(day => Array.isArray(week[day]?.slots)) ? week : null;
+}
+// The weekdays the office goes out on, Monday first: ['Mon', 'Tue', ...]. null: no hours saved.
+export function visitWeekdays(settings) {
+  const week = savedWeek(settings);
+  return week && [...WEEKDAYS.slice(1), 'Sun'].filter(day => week[day]?.enabled && list(week[day].slots).some(time => minutesOf(time) !== null));
+}
 // null: the office never saved its hours, so there is nothing to offer by the hour.
 export function openTimes(settings, bookings = [], now = new Date()) {
-  const week = settings?.availability;
-  if (!week || typeof week !== 'object' || !WEEKDAYS.some(day => week[day] && Array.isArray(week[day].slots))) return null;
+  const week = savedWeek(settings);
+  if (!week) return null;
   const blocked = new Set(list(settings.blockedDates));
   const asked = new Map();
   for (const booking of bookings) {
@@ -101,7 +113,7 @@ const KEEP_MS = 60_000;
 let kept = null;
 export function forgetOpenTimes() { kept = null; callers.clear(); }
 
-// {days, source}. days is null when the hours were never saved. source is for whoever checks the website:
+// {weekdays, days, source}. weekdays and days are null when the hours were never saved. source is for whoever checks the website:
 //   'full'       hours, schedule and website bookings were read
 //   'hours-only' the website bookings could not be read, so an hour that was just asked for can still be listed
 //   'not-set'    no hours saved
@@ -121,7 +133,7 @@ export async function readOpenTimes({ fetcher, project, token, now = new Date() 
     kept = { project, at: +now, settings, bookings };
   }
   const days = openTimes(kept.settings, kept.bookings || [], now);
-  return { days, source: days === null ? 'not-set' : kept.bookings ? 'full' : 'hours-only' };
+  return { weekdays: visitWeekdays(kept.settings), days, source: days === null ? 'not-set' : kept.bookings ? 'full' : 'hours-only' };
 }
 
 // A small limit for each caller. It lives in the running function only: it stops a loop, not a determined person.

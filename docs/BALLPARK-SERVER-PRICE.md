@@ -90,6 +90,8 @@ What the function needs:
 - read `settings/global` and `websiteLeads` documents (`datastore.entities.get`)
 - create and update documents in `ballparkPriceUse` (`datastore.entities.create`, `datastore.entities.update`), for the request counter. It is a separate collection on purpose: the Executive app does not read it and the lead documents are never written.
 
+The booking page's open visit times use the same key (see [OPEN-VISIT-TIMES.md](OPEN-VISIT-TIMES.md)). They read `settings/bookingAvailability` with `datastore.entities.get`, and search `bookings`, which needs `datastore.entities.list`. Without that last right the times still work, but an hour that a customer just asked for stays listed until the staff app is opened.
+
 IAM cannot limit these to particular collections, and Firestore security rules do not apply to service accounts. The closest option is a custom role with just those three permissions (no list, no delete), on this project only. Be honest about the trade-off: with the counter on, the key can also update documents, so keep it only in Netlify and rotate it if it ever leaks. If you would rather keep the key strictly read-only, give it only `datastore.entities.get` and set `GFS_PRICING_LIMIT=off` in Netlify. Then there is no counter (and no renewal limit) and the only protection against probing is the receipt requirement, the age limit and the $100 rounding. (I did not verify whether Firestore IAM conditions can narrow the role to one collection; if they can, that is better.)
 
 ## What this does not stop

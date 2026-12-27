@@ -20,9 +20,10 @@
 //                                                     or 200 {needsQuote:true}
 //   { renew:true, receipt }                        -> 200 {session, expiresIn}   (a returning customer; see docs)
 //   { receipt, session, parts, ... }               -> as above, priced under the session instead of the 24 hour lead age
-//   { openTimes:true }                             -> 200 {hoursSet:true, days:[{date, times}]}: the open visit times, for the
-//                                                     booking page. Nothing about prices; see ../lib/open-times.mjs.
-//                                                     200 {hoursSet:false, days:[]} while the office has no hours saved.
+//   { openTimes:true }                             -> 200 {hoursSet:true, weekdays:['Mon', ...], days:[{date, times}]}: the open visit
+//                                                     times, for the booking page. Nothing about prices; see
+//                                                     ../lib/open-times.mjs. While the office has no hours saved:
+//                                                     200 {hoursSet:false, weekdays:[], days:[]}.
 // A price is only given for a receipt that exists in websiteLeads (and is
 // under a day old, or comes with a session this function issued for it), so a
 // price always leaves a lead behind. Each receipt gets at most 60 priced ranges
@@ -472,8 +473,8 @@ async function visitTimes(request, { fetcher, config, now }) {
   }
   try {
     const token = await accessToken(fetcher, config.key, now);
-    const { days, source } = await readOpenTimes({ fetcher, project: config.project, token, now: new Date(now * 1000) });
-    return reply(200, { hoursSet: days !== null, days: days || [] }, { 'X-Open-Times': source });
+    const { weekdays, days, source } = await readOpenTimes({ fetcher, project: config.project, token, now: new Date(now * 1000) });
+    return reply(200, { hoursSet: days !== null, weekdays: weekdays || [], days: days || [] }, { 'X-Open-Times': source });
   } catch (e) {
     console.error('open times', e && e.message);
     return reply(503, { error: 'Open times are unavailable right now.' });

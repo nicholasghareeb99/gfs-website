@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handle, resetCaches } from '../netlify/functions/ballpark-price.mjs';
-import { addDays, forgetOpenTimes, minutesOf, officeToday, openTimes, stillAsked, tooManyCalls } from '../netlify/lib/open-times.mjs';
+import { addDays, forgetOpenTimes, minutesOf, officeToday, openTimes, stillAsked, tooManyCalls, visitWeekdays } from '../netlify/lib/open-times.mjs';
 import { fakeSchedule, priceFunctionEnv, read } from './helpers.mjs';
 
 const now = new Date('2027-01-04T15:00:00Z');                 // Monday, 10 AM in Toledo
@@ -72,9 +72,20 @@ test('Toledo days on every clock, also around the clock change', () => {
   }
 });
 
+test('the weekdays he goes out on', () => {
+  assert.equal(visitWeekdays({ bookedSlots: {} }), null);
+  assert.deepEqual(visitWeekdays({ availability: week({ Sat: { enabled: true, slots: ['8:00 AM'] }, Tue: { enabled: true, slots: [] }, Wed: { enabled: false, slots: HOURS } }) }), ['Mon', 'Thu', 'Fri', 'Sat']);
+});
+
+test('older fields beside the hours and an old sync time change nothing', () => {
+  const old = { startTime: '08:00', endTime: '17:00', slotDuration: 60, maxPerDay: 1, availableDays: { Sat: true }, syncedAt: '2026-12-08T12:00:00.000Z', blockedDates: [] };
+  assert.deepEqual(openTimes({ ...old, availability: week(), bookedSlots: { '2027-01-05': ['9:00 AM'] } }, [], now),
+    openTimes({ availability: week(), bookedSlots: { '2027-01-05': ['9:00 AM'] } }, [], now));
+});
+
 test('hours are read as written', () => {
-  assert.deepEqual(['12:00 AM', '8:00 AM', '12:00 PM', '1:30 pm', '09:00 AM'].map(minutesOf), [0, 480, 720, 810, 540]);
-  for (const bad of ['', null, '14:00', '13:00 PM', 'Evening (5 - 6 pm)', '9 AM']) assert.equal(minutesOf(bad), null);
+  assert.deepEqual(['12:00 AM', '8:00 AM', '12:00 PM', '1:30 pm', '09:00 AM', '14:00', '09:00'].map(minutesOf), [0, 480, 720, 810, 540, 840, 540]);
+  for (const bad of ['', null, '24:00', '13:00 PM', '0:30 AM', 'Evening (5 - 6 pm)', '9 AM']) assert.equal(minutesOf(bad), null);
   const odd = openTimes({ availability: week({ Tue: { enabled: true, slots: ['1:00 PM', '9:00 AM', '9:00 AM', '', 7] } }) }, [], now);
   assert.deepEqual(on(odd, '2027-01-05'), ['9:00 AM', '1:00 PM'], 'in order, once each');
 });
@@ -95,7 +106,8 @@ test('the answer holds days and times, nothing else', async () => {
   const response = await ask(world), text = await response.text(), answer = JSON.parse(text);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('x-open-times'), 'full');
-  assert.deepEqual(Object.keys(answer), ['hoursSet', 'days']);
+  assert.deepEqual(Object.keys(answer), ['hoursSet', 'weekdays', 'days']);
+  assert.deepEqual(answer.weekdays, ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'], 'the days named on the page come from the same settings');
   assert.equal(answer.hoursSet, true);
   assert.deepEqual(answer.days[0], { date: '2027-01-05', times: ['1:00 PM'] });
   assert.ok(answer.days.every(d => Object.keys(d).join() === 'date,times'));
@@ -134,7 +146,7 @@ test('no saved hours, and hours that cannot be read', async t => {
     fresh();
     const response = await ask(fakeSchedule({ settings }));
     assert.equal(response.headers.get('x-open-times'), 'not-set');
-    assert.deepEqual(await response.json(), { hoursSet: false, days: [] });
+    assert.deepEqual(await response.json(), { hoursSet: false, weekdays: [], days: [] });
   }
   for (const hoursStatus of [403, 500]) {
     fresh();
@@ -163,5 +175,6 @@ test('the page never calls a request a booked visit, and keeps the three parts o
   const script = read('public/assets/js/availability.js');
   assert.match(script, /Morning \(8 am - 12 pm\)/);
   assert.doesNotMatch(script, /availableSlots|Your visit is (?:booked|confirmed)/i);
+  assert.doesNotMatch(script + read('public/quote/book/index.html'), /We (?:usually )?measure Monday/, 'the days are never fixed text');
   assert.match(read('public/quote/book/index.html'), /This is a visit request\. Our team will contact you to confirm the date and time\./);
 });
