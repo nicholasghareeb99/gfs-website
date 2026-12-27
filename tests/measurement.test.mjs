@@ -87,3 +87,48 @@ test('system test requests are excluded',async()=>{
   await t.submit({...quote,name:'SYSTEM TEST Example'});
   assert.deepEqual(t.counts(),[0,0,0]);
 });
+
+function tap(t) {
+  t.page.document.closest=()=>({getAttribute:()=>'tel:4195550142'});
+  t.page.document.dispatchEvent(new Event('click'));
+}
+test('call taps before and after Firebase use only the call label',()=>{
+  const t=tab({delayed:true});
+  tap(t);
+  t.ready();
+  tap(t);
+  t.ready();
+  assert.deepEqual(t.hits.filter(h=>h.t==='cta').map(h=>h.label),['call','call']);
+  assert.doesNotMatch(JSON.stringify(t.hits),/4195550142/);
+});
+test('early calls do not survive a privacy change',()=>{
+  const t=tab({delayed:true});
+  tap(t);
+  t.choose(false);
+  tap(t);
+  t.choose(true);
+  t.ready();
+  assert.ok(!t.hits.some(h=>h.t==='cta'));
+});
+const booking={...quote,source:'website-booking',date:'2030-05-10',time:'Morning'};
+test('accepted estimate, Ballpark and visit each have one fixed first-party label',async()=>{
+  const t=tab();
+  await t.submit();
+  await t.submit({...quote,source:'ballpark-quote-tool'});
+  assert.ok((await t.page.GFSLeads.submitBooking(booking)).ok);
+  t.ready();
+  assert.deepEqual(t.hits.filter(h=>h.t!=='pv').map(h=>[h.t,h.label]),[
+    ['lead','website'],['lead','ballpark-quote-tool'],['booking','website-booking']]);
+});
+test('a linked visit is counted once without another Google conversion',async()=>{
+  const t=tab({delayed:true});
+  t.page.GFSRequestFlow={
+    prepare:(record,kind)=>({record,kind,action:'appointment_request',track:false}),
+    commit:(_,result)=>result
+  };
+  assert.ok((await t.page.GFSLeads.submitBooking(booking)).ok);
+  t.ready();
+  t.ready();
+  assert.equal(t.hits.filter(h=>h.t==='booking').length,1);
+  assert.deepEqual(t.tags,[]);
+});

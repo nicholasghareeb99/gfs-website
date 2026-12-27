@@ -404,7 +404,7 @@
     try{delivered=await routeIntake(prepared.record,kind,prepared);}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This request could not be confirmed. Please retry or call our office.']};}
     const {acceptedRecord,...receipt}=delivered;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track&&acceptedRecord.source!=='ballpark-email-estimate'){try{fireAnalytics(acceptedRecord,result.id,kind==='booking'?'booking':'lead');}catch{}}
+    measureAccepted(result,prepared,acceptedRecord,kind);
     return result;
   }
   const filledHoneypot = input => String(input?.['bot-field'] ?? '').trim().length > 0;
@@ -516,12 +516,20 @@
     const sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId&&fields.privacy_notice===choice.noticeVersion;
     return {choiceId:choice?.choiceId||null,noticeVersion:choice?.noticeVersion||null,analytics:Boolean(sameChoice&&fields.privacy_analytics==='granted'&&window.GFSTrackingPolicy.allowed('analytics')),advertising:Boolean(sameChoice&&fields.privacy_ads_measurement==='granted'&&adsAllowed())};
   }
-  function fireAnalytics(lead, receipt, kind='lead') {
+  function measureAccepted(result,prepared,record,kind){
+    if(!result.ok || record?.source==='ballpark-email-estimate')return;
+    // A visit linked to an earlier request is a visit, never a second acquisition.
+    const linkedVisit=kind==='booking' && prepared.action==='appointment_request';
+    if(!prepared.track && !linkedVisit)return;
+    try{fireAnalytics(record,result.id,kind==='booking'?'booking':'lead',linkedVisit);}catch{}
+  }
+  function fireAnalytics(lead, receipt, kind, linkedVisit) {
     if(!window.GFSTrackingPolicy?.anyAllowed())return;
     if(!receiptPattern.test(receipt||'')||ownerTraffic()||/^SYSTEM[ _-]*TEST\b/i.test(lead.name||'')||/system[ _-]*test/i.test(lead.source||''))return;
     const prior=conversions.find(row=>row.receipt===receipt);
     const event=prior?.event||receiptContext(lead,receipt,kind);
     const permissions=prior?.permissions||recordPermissions(lead);
+    if(linkedVisit && !permissions.analytics)return;
     if(!permissions.analytics&&!permissions.advertising)return;
     event.permissions={...permissions};
     if(event.trackingAllowed===false)return;
@@ -530,7 +538,7 @@
     if(!queue.some(row=>row.receipt===receipt))queue.push(event);
     if(queue.length>100)queue.shift();
     try{window.dispatchEvent(new CustomEvent('gfs-intake-accepted',{detail:event}));}catch{}
-    if(!publicTrackingHost()||legacyReceipts.includes(receipt))return;
+    if(linkedVisit||!publicTrackingHost()||legacyReceipts.includes(receipt))return;
     if(!prior){
       conversions.push({version:2,receipt,permissions,host:location.hostname,at:event.at,event:JSON.parse(JSON.stringify(event)),data:{fence_type:String(lead.fenceType||'').slice(0,200),source:event.label,source_page:event.path,transaction_id:receipt,utm_source:event.attribution.utm_source,utm_medium:event.attribution.utm_medium,utm_campaign:event.attribution.utm_campaign},invocations:{}});
       conversions=conversions.slice(-100);persistConversions();
@@ -587,7 +595,7 @@
     let delivered;try{delivered=await routeIntake(row.record,row.kind,{...prepared,retryId:id});}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};}
     const {acceptedRecord,...receipt}=delivered;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track)try{fireAnalytics(acceptedRecord,result.id,row.kind==='booking'?'booking':'lead');}catch{}
+    measureAccepted(result,prepared,acceptedRecord,row.kind);
     return result;
   }
   function showPendingRecovery(){

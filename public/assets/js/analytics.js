@@ -160,24 +160,43 @@
     var receipt=event?.detail||event;
     if(receipt?.trackingAllowed===false||receipt?.permissions?.analytics!==true||!window.GFSTrackingPolicy?.matchesReceipt(receipt.permissions))return;
     if(!receipt || !/^web_[a-zA-Z0-9_-]{16,80}$/.test(receipt.receipt||'') || !['lead','booking'].includes(receipt.type))return;
-    write(receipt.type,receipt.label,receipt);
+    // Only fixed labels, never a visitor-supplied source or form field.
+    const label=receipt.type==='booking'?'website-booking':
+      receipt.label==='ballpark-quote-tool'?'ballpark-quote-tool':'website';
+    write(receipt.type,label,receipt);
   }
   window.addEventListener('gfs-intake-accepted',acceptedReceipt);
+  // A phone tap can precede deferred Firebase startup. Keep only a count
+  // for this page and discard it on withdrawal or a change of choice.
+  let calls=0, callChoice;
+  window.addEventListener('gfs-consent-cleared',()=>{calls=0;});
+  document.addEventListener('click',function(e){
+    const href=e.target?.closest?.('a')?.getAttribute('href');
+    if(!/^tel:/i.test(href||'')||!window.GFSTrackingPolicy?.allowed())return;
+    if(window.GFS_DB){write('cta','call');return;}
+    const choice=window.GFSConsent.snapshot();
+    if(callChoice?.choiceId!==choice.choiceId)calls=0;
+    callChoice={choiceId:choice.choiceId,noticeVersion:choice.noticeVersion,defaultOn:choice.choiceId===null};
+    calls=Math.min(MAX,calls+1);
+  },{passive:true});
+
   var started=false;
   function start() {
     if(!window.GFSTrackingPolicy?.allowed()||!window.GFS_DB)return;
+    if(calls && window.GFSTrackingPolicy.matchesReceipt(callChoice)){
+      for(let i=0;i<calls;i++)write('cta','call');
+    }
+    calls=0;
     if(started){(window.GFS_ACCEPTED_RECEIPTS||[]).forEach(acceptedReceipt);return;}started=true;
     // 1) Pageview
     write('pv', document.title.slice(0, 100));
 
-    // 2) CTA clicks — phone taps and quote-tool entries (delegated)
+    // 2) Quote-tool entries (delegated)
     document.addEventListener('click', function (e) {
       var a = e.target && e.target.closest ? e.target.closest('a') : null;
       if (!a) return;
       var href = a.getAttribute('href') || '';
-      if (href.indexOf('tel:') === 0) {
-        write('cta', 'call');
-      } else if (href.indexOf('/quote/ballpark') >= 0 || href.indexOf('quote/ballpark') >= 0) {
+      if (href.indexOf('/quote/ballpark') >= 0 || href.indexOf('quote/ballpark') >= 0) {
         write('cta', 'ballpark');
       } else if (href.indexOf('/quote/book') >= 0 || href.indexOf('quote/book') >= 0) {
         write('cta', 'book');
