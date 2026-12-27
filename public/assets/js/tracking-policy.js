@@ -117,6 +117,25 @@
       return true;
     }catch{return false;}
   }
+  // Event identifiers only. Never truncate an unknown value into an allowed
+  // one. Search terms and creative text are not needed in measurement events.
+  const campaignWords=new Set([
+    'gfs','toledo','ohio','michigan','local','brand','nonbrand','search','display','pmax',
+    'fence','fences','fencing','wood','cedar','vinyl','aluminum','chain','link','chainlink',
+    'privacy','residential','commercial','install','installation','quote','estimate','leads',
+    'spring','summer','fall','winter','google','ads','bing','facebook','instagram','nextdoor',
+    'yelp','gbp','organic','paid','social','cpc','ppc','referral','email','qr'
+  ]);
+  function eventCampaign(values){
+    const out={};
+    for(const key of ['utm_source','utm_medium','utm_campaign']){
+      const value=values?.[key];
+      if(typeof value!=='string'||value.length>40||!/^[a-zA-Z]+(?:[-_][a-zA-Z]+)*(?:[-_]20[0-9]{2})?$/.test(value))continue;
+      const words=value.toLowerCase().split(/[-_]/);
+      if(words.every(word=>campaignWords.has(word)||/^20[0-9]{2}$/.test(word)))out[key]=value;
+    }
+    return out;
+  }
   function safeFields(value){
     try{return Object.entries(value||{}).every(([key,v])=>typeof v!=='string'||(key==='transaction_id'&&/^web_[a-zA-Z0-9_-]{16,80}$/.test(v))||(!sensitive(v)&&!/^https?:\/\//i.test(v)));}catch{return false;}
   }
@@ -145,6 +164,20 @@
     // Basic consent: commands are local until an allowed tag is initialized.
     window.dataLayer=window.dataLayer||[];
     (function(){window.dataLayer.push(arguments);})('consent',kind,{analytics_storage:allowed('analytics')?'granted':'denied',ad_storage:allowed('advertising')?'granted':'denied',ad_user_data:allowed('advertising')?'granted':'denied',ad_personalization:'denied'});
+    // Do not let an automatic Google page view copy raw query strings,
+    // fragments or a previous page's query into measurement.
+    if(context && anyAllowed()){
+      const url=new URL(location.href), query={};
+      for(const [key,value] of url.searchParams){
+        if(key.startsWith('utm_') && url.searchParams.getAll(key).length===1)query[key]=value;
+      }
+      const page=new URL(url.origin);
+      page.pathname=url.pathname;
+      for(const [key,value] of Object.entries(eventCampaign(query)))page.searchParams.set(key,value);
+      (function(){window.dataLayer.push(arguments);})('set',{
+        page_location:page.href,page_referrer:document.referrer?new URL(document.referrer,url).origin:''
+      });
+    }
     // Meta measurement stays disabled until its separate account/data-use review.
     if(typeof window.fbq==='function')window.fbq('consent','revoke');
   }
@@ -177,7 +210,7 @@
       if(typeof Event==='function')window.dispatchEvent(new Event('gfs-tracking-ready'));
     }
   }
-  window.GFSTrackingPolicy={allowed,anyAllowed,matchesReceipt,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
+  window.GFSTrackingPolicy={allowed,anyAllowed,matchesReceipt,eventCampaign,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
   for(const event of ['storage','gfs-consent-changed','gfs-owner-mode-changed','hashchange','popstate','pageshow'])window.addEventListener?.(event,refresh);
   document.addEventListener?.('DOMContentLoaded',()=>{
     enforce();if(typeof MutationObserver==='function'&&document.body)new MutationObserver(refresh).observe(document.body,{attributes:true,attributeFilter:['class']});

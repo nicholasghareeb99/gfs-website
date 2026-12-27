@@ -70,10 +70,8 @@
   function inferSource() {
     try {
       var p = new URLSearchParams(location.search);
-      if (p.get('utm_source')) return p.get('utm_source').slice(0, 60);
       if (p.get('gclid') || p.get('gbraid') || p.get('wbraid')) return 'google-ads';
       var saved=attribution();
-      if(saved.utm_source)return String(saved.utm_source).slice(0,60);
       if(saved.gclid||saved.gbraid||saved.wbraid)return 'google-ads';
       if (p.get('fbclid')) return 'facebook';
       var ref = document.referrer;
@@ -96,9 +94,14 @@
     catch (e) { return ''; }
   }
 
-  function utm(k) {
-    try { return (new URLSearchParams(location.search).get(k) || attribution()[k] || '').slice(0, 60); }
-    catch (e) { return ''; }
+  function currentCampaign(){
+    const params=new URLSearchParams(location.search);
+    const values={...attribution()};
+    for(const key of ['utm_source','utm_medium','utm_campaign']){
+      const all=params.getAll(key);
+      if(all.length)values[key]=all.length===1?all[0]:undefined;
+    }
+    return values;
   }
 
   var SID = null; // initialized only after the collection policy allows this context
@@ -107,7 +110,7 @@
   var receiptWrites = new Set();
   function write(type, label, accepted) {
     if (!window.GFSTrackingPolicy?.allowed()) return;
-    const fields=accepted?.attribution||{utm_source:inferSource(),utm_medium:utm('utm_medium'),utm_campaign:utm('utm_campaign')};
+    const fields=window.GFSTrackingPolicy.eventCampaign?.(accepted?accepted.attribution:currentCampaign())||{};
     if (!window.GFSTrackingPolicy.safeFields({label:String(label||''),...fields}) || (accepted&&!window.GFSTrackingPolicy.safeUrl(accepted.path||'/'))) return;
     if (!accepted && sent >= MAX) return;
     if (!window.GFS_DB) return;
@@ -118,9 +121,9 @@
       t: type,
       path: (location.pathname || '/').slice(0, 200),
       ref: refHost(),
-      src: inferSource(),
-      med: utm('utm_medium'),
-      camp: utm('utm_campaign'),
+      src: fields.utm_source||inferSource(),
+      med: fields.utm_medium||'',
+      camp: fields.utm_campaign||'',
       sid: SID,
       nv: NV,
       dev: (window.innerWidth < 768 ? 'mobile' : 'desktop'),
@@ -134,9 +137,7 @@
       // A delayed receipt uses its captured context, including empty fields.
       // Never fill gaps from a different visit that is current when replay runs.
       doc.ref=String(accepted.ref||'').slice(0,80);
-      doc.src=String(attr.utm_source||(attr.googlePaid?'google-ads':attr.facebook?'facebook':doc.ref||'direct')).slice(0,60);
-      doc.med=String(attr.utm_medium||'').slice(0,60);
-      doc.camp=String(attr.utm_campaign||'').slice(0,60);
+      doc.src=String(fields.utm_source||(attr.googlePaid?'google-ads':attr.facebook?'facebook':doc.ref||'direct')).slice(0,60);
       if(Number.isFinite(accepted.at)){doc.tsMs=accepted.at;doc.day=dayKey(accepted.at);}
     }
     // Receipt document IDs make retries idempotent under create-only rules.
@@ -156,9 +157,15 @@
   // Public API for other modules
   window.GFSTrack = write;
 
+  function matchesReceipt(permissions){
+    const policy=window.GFSTrackingPolicy;
+    if(typeof policy?.matchesReceipt==='function')return policy.matchesReceipt(permissions);
+    const choice=window.GFSConsent?.snapshot();
+    return Boolean(choice?.choiceId && choice.choiceId===permissions?.choiceId && choice.noticeVersion===permissions.noticeVersion);
+  }
   function acceptedReceipt(event) {
     var receipt=event?.detail||event;
-    if(receipt?.trackingAllowed===false||receipt?.permissions?.analytics!==true||!window.GFSTrackingPolicy?.matchesReceipt(receipt.permissions))return;
+    if(receipt?.trackingAllowed===false||receipt?.permissions?.analytics!==true||!matchesReceipt(receipt.permissions))return;
     if(!receipt || !/^web_[a-zA-Z0-9_-]{16,80}$/.test(receipt.receipt||'') || !['lead','booking'].includes(receipt.type))return;
     // Only fixed labels, never a visitor-supplied source or form field.
     const label=receipt.type==='booking'?'website-booking':
@@ -183,7 +190,7 @@
   var started=false;
   function start() {
     if(!window.GFSTrackingPolicy?.allowed()||!window.GFS_DB)return;
-    if(calls && window.GFSTrackingPolicy.matchesReceipt(callChoice)){
+    if(calls && matchesReceipt(callChoice)){
       for(let i=0;i<calls;i++)write('cta','call');
     }
     calls=0;

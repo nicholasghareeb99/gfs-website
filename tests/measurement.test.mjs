@@ -9,10 +9,10 @@ function storage() {
 }
 const quote = {name:'Example Visitor', phone:'4195550142', address:'123 Example Road', source:'website', contactMethod:'Call', fenceType:'Wood'};
 
-function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='https://ghareebfence.com/quote/form/', owner=false, delayed=false}={}) {
+function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='https://ghareebfence.com/quote/form/', owner=false, delayed=false, cached=false}={}) {
   const events = new EventTarget(), hits=[], tags=[], posts=[];
   if(owner) localStorage.setItem('gfs_owner','1');
-  const document = Object.assign(new EventTarget(), {readyState:'loading',referrer:'',cookie:'',title:'Example',
+  const document = Object.assign(new EventTarget(), {readyState:'loading',referrer:'',cookie:'',title:'Quote',
     querySelector:()=>null,querySelectorAll:()=>[],getElementById:()=>null});
   const page = {document,localStorage,sessionStorage,location:new URL(url),navigator:{globalPrivacyControl:gpc,onLine:true},
     crypto:globalThis.crypto,URL,URLSearchParams,FormData,Blob,File,Response,TextEncoder,AbortSignal,atob,btoa,CustomEvent,console,
@@ -20,8 +20,14 @@ function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='
     setTimeout:()=>1,clearTimeout(){},fetch:async (_,opts)=>{posts.push(opts.body);return new Response('');}};
   page.window=page;
   const context=vm.createContext(page);
-  for(const file of ['tracking-policy','leads','analytics'])
+  for(const file of ['tracking-policy','leads','analytics']){
     vm.runInContext(read('public/assets/js/'+file+'.js'),context,{filename:file+'.js'});
+    if(cached && file==='tracking-policy'){
+      // Simulate the public API of the policy shipped before this release.
+      delete page.GFSTrackingPolicy.matchesReceipt;
+      delete page.GFSTrackingPolicy.eventCampaign;
+    }
+  }
   function ready(){
     const write=async doc=>{hits.push(doc);};
     page.GFS_DB={collection:()=>({add:write,doc:()=>({set:write})})};
@@ -131,4 +137,92 @@ test('a linked visit is counted once without another Google conversion',async()=
   t.ready();
   assert.equal(t.hits.filter(h=>h.t==='booking').length,1);
   assert.deepEqual(t.tags,[]);
+});
+
+const addressUrl='https://ghareebfence.com/quote/form/?utm_campaign=123%20Example%20Road';
+test('an address in the campaign stays out of page, tap and accepted request events',async()=>{
+  const t=tab({url:addressUrl});
+  tap(t);
+  await t.submit();
+  assert.deepEqual(t.counts(),[1,1,1]);
+  assert.deepEqual(t.hits.map(h=>h.t),['pv','cta','lead']);
+  assert.doesNotMatch(JSON.stringify([t.tags,t.hits,t.page.GFS_ACCEPTED_RECEIPTS,t.page.dataLayer]),/Example|Road/);
+});
+
+test('Back after another page delivered the same receipt invokes each Google tag once',async()=>{
+  const a=tab({delayed:true});
+  await a.submit();
+  const b=tab(a.page);
+  assert.deepEqual(b.counts(),[1,1,1]);
+  a.ready();
+  a.page.dispatchEvent(new Event('pageshow'));
+  a.ready();
+  assert.deepEqual(a.tags,[]);
+  assert.equal(b.tags[0].data.transaction_id,b.tags[1].data.transaction_id);
+});
+
+test('cached policy supports explicit choices for accepted receipts and early calls',async()=>{
+  const t=tab({cached:true,delayed:true});
+  t.choose(true);
+  tap(t);
+  await t.submit();
+  t.ready();
+  assert.deepEqual(t.counts(),[1,1,1]);
+  assert.equal(t.hits.filter(h=>h.label==='call').length,1);
+  const untouched=tab({cached:true});
+  await untouched.submit();
+  assert.deepEqual(untouched.counts(),[0,0,0]);
+});
+
+test('reject unknown identifiers and personal text across all five campaign fields',async()=>{
+  const t=tab({url:'https://ghareebfence.com/quote/form/?utm_source=123-Example-Road&utm_medium=Example_Visitor&utm_campaign=123%20Example%20Road&utm_term=Test%20Street&utm_content=Test%20Person'});
+  await t.submit();
+  t.page.GFSTrack('tool','bp:unlocked');
+  assert.deepEqual(t.counts(),[1,1,1]);
+  assert.doesNotMatch(JSON.stringify([t.tags,t.hits,t.page.GFS_ACCEPTED_RECEIPTS,t.page.dataLayer]),/Example|Street|Person|Visitor/);
+  for(const bad of ['4195550142','419-555-0142','visitor@example.test','Main-St','123_example_road','vinyl'.repeat(12),'toledo--fence']){
+    const values=Object.fromEntries(['source','medium','campaign','term','content'].map(k=>['utm_'+k,bad]));
+    assert.deepEqual(Object.keys(t.page.GFSTrackingPolicy.eventCampaign(values)),[]);
+  }
+});
+
+test('approved identifiers survive on Google and siteHits, term and content stay omitted',async()=>{
+  const t=tab({url:'https://ghareebfence.com/quote/form/?utm_source=google&utm_medium=cpc&utm_campaign=Toledo_Fence-2026&utm_term=vinyl&utm_content=wood'});
+  await t.submit();
+  for(const h of t.hits)assert.deepEqual([h.src,h.med,h.camp],['google','cpc','Toledo_Fence-2026']);
+  const ga=t.tags.find(tag=>tag.name==='generate_lead').data;
+  assert.deepEqual([ga.utm_source,ga.utm_medium,ga.utm_campaign],['google','cpc','Toledo_Fence-2026']);
+  assert.doesNotMatch(JSON.stringify([t.tags,t.hits,t.page.dataLayer]),/utm_term|utm_content/);
+  const location=t.page.dataLayer.find(row=>row[0]==='set')[1].page_location;
+  assert.equal(location,'https://ghareebfence.com/quote/form/?utm_source=google&utm_medium=cpc&utm_campaign=Toledo_Fence-2026');
+});
+
+test('old queued campaign text is filtered again before replay',async()=>{
+  const a=tab({delayed:true});
+  await a.submit();
+  const key='gfs-conversion-invocations-v2';
+  const rows=JSON.parse(a.page.sessionStorage.getItem(key));
+  for(const fields of [rows[0].data,rows[0].event.attribution]){
+    fields.utm_campaign='123 Example Road';
+    fields.utm_term='Private text';
+  }
+  a.page.sessionStorage.setItem(key,JSON.stringify(rows));
+  const b=tab(a.page);
+  assert.deepEqual(b.counts(),[1,1,1]);
+  assert.doesNotMatch(JSON.stringify([b.tags,b.hits,b.page.GFS_ACCEPTED_RECEIPTS]),/Example Road|Private text/);
+});
+
+test('Back delivers only the missing platform and keeps newer receipts',async()=>{
+  const a=tab({delayed:true});
+  await a.submit();
+  const b=tab({...a.page,delayed:true});
+  b.page.GFS_ANALYTICS={logEvent:(name,data)=>b.tags.push({name,data})};
+  b.page.GFSLeads.retryConversionEvents();
+  await b.submit();
+  assert.equal(b.tags.length,2);
+  a.ready();
+  assert.deepEqual(a.tags.map(x=>x.name),['conversion','conversion']);
+  assert.equal(new Set(a.tags.map(x=>x.data.transaction_id)).size,2);
+  b.ready();
+  assert.equal(b.tags.length,2);
 });
