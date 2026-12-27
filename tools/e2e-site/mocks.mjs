@@ -3,7 +3,8 @@ import { join } from 'node:path';
 import { deliverIntake } from '../../netlify/functions/submission-created.mjs';
 import { handle as handlePrice } from '../../netlify/functions/ballpark-price.mjs';
 import { handle as handleMail } from '../../netlify/functions/ballpark-email.mjs';
-import { declaredForms, fakeGoogle, priceFunctionEnv } from '../../tests/helpers.mjs';
+import { forgetOpenTimes } from '../../netlify/lib/open-times.mjs';
+import { declaredForms, fakeGoogle, fakeSchedule, priceFunctionEnv } from '../../tests/helpers.mjs';
 import { factors, styles } from '../../tests/money-matrix-fixtures.mjs';
 import { BASE, ROOT, SITE_HOSTS, localURL } from './server.mjs';
 
@@ -56,7 +57,10 @@ export async function mockSite(context, options = {}) {
     email: options.email ?? 'on', pricing: options.pricing ?? 'private',
     catalogueDelay: options.catalogueDelay || 0, responseDelay: options.responseDelay || 0,
     intakeStatus: 200, priceStatus: 200,
+    // The staff app's booking settings and the website bookings (none unless a test gives them).
+    schedule: fakeSchedule(options.schedule),
   };
+  forgetOpenTimes();
   const fields = { styleNames: { arrayValue: { values: names.map(stringValue => ({ stringValue })) } } };
   const google = fakeGoogle({
     pricing, factors,
@@ -68,7 +72,9 @@ export async function mockSite(context, options = {}) {
     if (target.hostname === 'firestore.googleapis.com' && init.method === 'POST' && target.searchParams.has('documentId')) {
       const id = target.searchParams.get('documentId');
       if (state.documents.has(id)) return new Response(null, { status: 409 });
-      state.documents.set(id, { ...JSON.parse(init.body), createTime: new Date().toISOString() });
+      const saved = JSON.parse(init.body);
+      state.documents.set(id, { ...saved, createTime: new Date().toISOString() });
+      if (target.pathname.endsWith('/bookings')) state.schedule.bookings.push(Object.fromEntries(Object.entries(saved.fields).map(([key, value]) => [key, Object.values(value)[0]])));
       return new Response(null, { status: 201 });
     }
     if (target.hostname === 'firestore.googleapis.com' && target.pathname.endsWith('/settings/public')) {
@@ -77,6 +83,7 @@ export async function mockSite(context, options = {}) {
     if (!['firestore.googleapis.com', 'oauth2.googleapis.com'].includes(target.hostname)) {
       throw Error('Unexpected function URL ' + url);
     }
+    if (/\/settings\/bookingAvailability$|\/documents:runQuery$/.test(target.pathname)) return state.schedule.fetcher(url, init);
     return google.fetcher(url, init);
   };
 

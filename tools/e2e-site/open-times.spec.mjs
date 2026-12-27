@@ -1,0 +1,134 @@
+// The booking page lists only the open visit times, and always leaves a way to ask for another one.
+// Made-up hours, bookings and customers. The real server function answers from a mocked database.
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test, expect } from '@playwright/test';
+import { addDays, forgetOpenTimes, officeToday, weekdayOf } from '../../netlify/lib/open-times.mjs';
+import { mockSite } from './mocks.mjs';
+
+const HOURS = ['9:00 AM', '10:00 AM', '1:00 PM', '3:00 PM'];
+const WINDOWS = ['Morning (8 am - 12 pm)', 'Afternoon (12 - 5 pm)', 'Evening (5 - 6 pm)'];
+const availability = Object.fromEntries(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d, i) => [d, { enabled: i < 5, slots: HOURS }]));
+const today = officeToday(new Date());
+const workdays = Array.from({ length: 20 }, (_, i) => addDays(today, i + 1)).filter(d => !['Sat', 'Sun'].includes(weekdayOf(d)));
+const [first, second, third] = workdays;
+const schedule = () => ({ settings: { availability, blockedDates: [second], bookedSlots: { [first]: ['9:00 AM'] } }, bookings: [{ date: first, time: '1:00 PM', name: 'Other Customer' }] });
+const texts = select => select.locator('option').evaluateAll(all => all.map(o => o.value).filter(Boolean));
+const shots = process.env.GFS_BOOKING_SHOTS;
+async function picture(page, info, name) {
+  if (!shots) return;
+  await mkdir(shots, { recursive: true });
+  await page.locator('#bk-date').evaluate(el => scrollTo(0, el.getBoundingClientRect().top + scrollY - 190));
+  await page.screenshot({ path: join(shots, info.project.name + '-' + name + '.png'), scale: 'css' });
+}
+async function open(page) {
+  await page.goto('/quote/book/');
+  return { day: page.locator('#bk-date'), time: page.locator('#bk-time'), other: page.locator('#bk-other'), form: page.locator('form[data-booking-form]') };
+}
+async function fillCustomer(form) {
+  await form.locator('[name=name]').fill('Test Customer');
+  await form.locator('[name=phone]').fill('(419) 555-0142');
+  await form.locator('[name=contactMethod][value=Text]').check({ force: true });
+  await form.locator('[name=address]').fill('1 Main St, Toledo, OH');
+}
+
+test('only open days and hours are listed, and a sent request takes its hour away', async ({ page, context }, info) => {
+  const world = await mockSite(context, { schedule: schedule() });
+  const { day, time, other, form } = await open(page);
+  await expect(day).toHaveJSProperty('tagName', 'SELECT');
+  const days = await texts(day);
+  expect(days[0]).toBe(first);
+  expect(days).not.toContain(second);
+  expect(days).toContain(third);
+  expect(days.some(d => ['Sat', 'Sun'].includes(weekdayOf(d)))).toBe(false);
+  await day.selectOption(first);
+  expect(await texts(time)).toEqual(['10:00 AM', '3:00 PM']);
+  for (const control of [day, time, other]) expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  await time.selectOption('10:00 AM');
+  await picture(page, info, 'open');
+  await fillCustomer(form);
+  await form.locator('button[type=submit]').click();
+  await expect(form.locator('.form-success')).toContainText('to confirm the visit');
+  expect(world.deliveries[0].data).toMatchObject({ date: first, time: '10:00 AM' });
+  forgetOpenTimes();   // a minute later
+  const next = await open(page);
+  await expect(next.day).toHaveJSProperty('tagName', 'SELECT');
+  await next.day.selectOption(first);
+  expect(await texts(next.time)).toEqual(['3:00 PM']);
+  expect(world.unexpected).toEqual([]);
+});
+
+test('another day or time can always be asked for', async ({ page, context }, info) => {
+  const world = await mockSite(context, { schedule: schedule() });
+  const { day, time, other, form } = await open(page);
+  await expect(other).toHaveText('Ask for another day or time');
+  await other.click();
+  await expect(day).toHaveAttribute('type', 'date');
+  expect(await texts(time)).toEqual(WINDOWS);
+  await day.fill(second);
+  await time.selectOption(WINDOWS[1]);
+  await picture(page, info, 'other');
+  await fillCustomer(form);
+  await form.locator('button[type=submit]').click();
+  await expect(form.locator('.form-success')).toHaveClass(/show/);
+  expect(world.deliveries[0].data).toMatchObject({ date: second, time: WINDOWS[1] });
+  await expect(other).toHaveText('Show the open times');
+  await other.click();
+  await expect(day).toHaveJSProperty('tagName', 'SELECT');
+});
+
+test('two customers want the same hour: the second request still goes through', async ({ page, context }, info) => {
+  await page.clock.install();
+  const world = await mockSite(context, { schedule: schedule() });
+  const { day, time, form } = await open(page);
+  await expect(day).toHaveJSProperty('tagName', 'SELECT');
+  await day.selectOption(first);
+  await time.selectOption('3:00 PM');
+  world.schedule.bookings.push({ date: first, time: '3:00 PM', name: 'Other Customer' });
+  forgetOpenTimes();
+  await page.clock.fastForward(61_000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#bk-slot-note')).toContainText('Someone else just asked for 3:00 PM too');
+  await expect(time).toHaveValue('3:00 PM');
+  await picture(page, info, 'same-hour');
+  await fillCustomer(form);
+  await form.locator('button[type=submit]').click();
+  await expect(form.locator('.form-success')).toHaveClass(/show/);
+  expect(world.deliveries[0].data).toMatchObject({ date: first, time: '3:00 PM' });
+});
+
+for (const [name, set] of [
+  ['the hours were never saved', world => { world.schedule.settings = { bookedSlots: {}, syncedAt: 'x' }; }],
+  ['the hours cannot be read', world => { world.schedule.hoursStatus = 500; }],
+  ['everything is taken', world => { world.schedule.settings.availability = Object.fromEntries(Object.keys(availability).map(d => [d, { enabled: false, slots: [] }])); }],
+  ['the server has no answer', world => { world.priceStatus = 503; }],
+]) {
+  test('today\'s three parts of the day when ' + name, async ({ page, context }, info) => {
+    const world = await mockSite(context, { schedule: schedule() });
+    set(world);
+    const answered = page.waitForResponse('**/.netlify/functions/ballpark-price');
+    const { day, time, other } = await open(page);
+    await answered;
+    await expect(day).toHaveAttribute('type', 'date');
+    await expect(day).toHaveAttribute('min', addDays(today, 1));
+    expect(await texts(time)).toEqual(WINDOWS);
+    await expect(other).toHaveCount(0);
+    if (name === 'the hours cannot be read') await picture(page, info, 'fallback');
+  });
+}
+
+test('a device in another part of the world shows the same Toledo days', async ({ browser }) => {
+  for (const timezoneId of ['Pacific/Auckland', 'Pacific/Honolulu']) {
+    const context = await browser.newContext({ timezoneId });
+    await mockSite(context, { schedule: schedule() });
+    const page = await context.newPage();
+    const { day, time } = await open(page);
+    await expect(day).toHaveJSProperty('tagName', 'SELECT');
+    expect((await texts(day))[0]).toBe(first);
+    await expect(day.locator('option[value="' + first + '"]')).toHaveText(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(first + 'T12:00:00Z')));
+    await day.selectOption(first);
+    expect(await texts(time)).toEqual(['10:00 AM', '3:00 PM']);
+    await context.close();
+  }
+});

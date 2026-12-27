@@ -99,3 +99,35 @@ export function fakeGoogle({ pricing, receipts = [], factors = { remWood: 5, rem
   };
   return { calls, fetcher, counts, commits };
 }
+// Plain values as Firestore's REST answer writes them.
+export function asFirestore(value) {
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(asFirestore) } };
+  if (value && typeof value === 'object') return { mapValue: { fields: firestoreMap(value) } };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'number') return { integerValue: String(value) };
+  return { stringValue: String(value) };
+}
+export const firestoreMap = map => Object.fromEntries(Object.entries(map).map(([key, value]) => [key, asFirestore(value)]));
+// The two records the open visit times are read from. settings: undefined = no document. Every request is kept in calls.
+export function fakeSchedule({ settings, bookings = [], hoursStatus = 200, searchStatus = 200 } = {}) {
+  const calls = [];
+  const world = { settings, bookings, hoursStatus, searchStatus, calls };
+  world.fetcher = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body });
+    if (url.includes('oauth2')) return Response.json({ access_token: 'token', expires_in: 3600 });
+    if (options.headers?.Authorization !== 'Bearer token') return new Response('{}', { status: 403 });
+    if (url.includes('/settings/bookingAvailability?')) {
+      if (world.hoursStatus !== 200) return new Response('{}', { status: world.hoursStatus });
+      return world.settings ? Response.json({ fields: firestoreMap(world.settings) }) : new Response('{}', { status: 404 });
+    }
+    if (url.endsWith('/documents:runQuery')) {
+      if (world.searchStatus !== 200) return new Response('{}', { status: world.searchStatus });
+      const { select, where } = JSON.parse(options.body).structuredQuery;
+      const wanted = select.fields.map(f => f.fieldPath), from = where.fieldFilter.value.stringValue;
+      const rows = world.bookings.filter(b => b.date >= from).map(b => ({ document: { fields: firestoreMap(Object.fromEntries(Object.entries(b).filter(([key]) => wanted.includes(key)))) } }));
+      return Response.json(rows.length ? rows : [{ readTime: '2027-01-01T00:00:00Z' }]);
+    }
+    throw Error('Unexpected request ' + url);
+  };
+  return world;
+}
