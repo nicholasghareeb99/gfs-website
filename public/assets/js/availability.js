@@ -112,13 +112,13 @@
     timeSelect.value = open.includes(before) ? before : '';
     note(slotNote, day ? 'These times are open. We confirm the visit with you before we come.' : 'Pick a day to see its open times.');
   }
-  // The hour this customer picked was asked for by someone else while the page was open. It stays picked: they can
+  // The hour this customer picked left the list while the page was open. It stays picked: they can
   // send it, and the office sorts it out with both.
   function keepPicked(day, time) {
     if (!day || !time || (days.find(d => d.date === day)?.times || []).includes(time)) return;
     timeSelect.appendChild(option(time, time));
     timeSelect.value = time;
-    note(slotNote, 'Someone else just asked for ' + time + ' too. You can still send your request, or pick another time.', 'var(--stop)');
+    note(slotNote, time + ' may be taken by now. You can still send your request, or pick another time.', 'var(--stop)');
   }
   function showOpenTimes() {
     if (dateField !== daySelect) {
@@ -192,8 +192,8 @@
 
   async function first() {
     const answer = await ask();
-    // Someone who already picked a day or a time while we were asking keeps what they see.
-    if (!answer || sent || dateInput.value || timeSelect.value) return;
+    // Someone who is in the day or time field already, or picked one while we were asking, keeps what they see.
+    if (!answer || sent || dateInput.value || timeSelect.value || [dateInput, timeSelect].includes(document.activeElement)) return;
     days = answer.days;
     weekdays = answer.weekdays;
     draw();

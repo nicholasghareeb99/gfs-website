@@ -28,7 +28,8 @@ async function open(page) {
 async function fillCustomer(form) {
   await form.locator('[name=name]').fill('Test Customer');
   await form.locator('[name=phone]').fill('(419) 555-0142');
-  await form.locator('[name=contactMethod][value=Text]').check({ force: true });
+  await form.locator('label').filter({ hasText: 'Text me' }).click();
+  await expect(form.locator('[name=contactMethod][value=Text]')).toBeChecked();
   await form.locator('[name=address]').fill('1 Main St, Toledo, OH');
 }
 
@@ -94,7 +95,7 @@ test('two customers want the same hour: the second request still goes through', 
   forgetOpenTimes();
   await page.clock.fastForward(61_000);
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(page.locator('#bk-slot-note')).toContainText('Someone else just asked for 3:00 PM too');
+  await expect(page.locator('#bk-slot-note')).toHaveText('3:00 PM may be taken by now. You can still send your request, or pick another time.');
   await expect(time).toHaveValue('3:00 PM');
   await picture(page, info, 'same-hour');
   await fillCustomer(form);
@@ -121,6 +122,21 @@ for (const [name, set] of [
     await expect(other).toHaveCount(0);
     await expect(page.locator('#bk-date-note')).toHaveText('Pick the day you would like us to come.');
     if (name === 'the hours cannot be read') await picture(page, info, 'fallback');
+  });
+}
+
+for (const [what, act] of [['has the focus', day => day.focus()], ['has a value', day => day.fill(third).then(() => day.blur())]]) {
+  test('a late answer leaves the date field alone when it ' + what, async ({ page, context }) => {
+    const world = await mockSite(context, { schedule: schedule() });
+    world.responseDelay = 2500;
+    const answered = page.waitForResponse('**/.netlify/functions/ballpark-price');
+    const { day, time, other } = await open(page);
+    await act(day);
+    await answered;
+    await page.waitForTimeout(300);
+    await expect(day).toHaveAttribute('type', 'date');
+    expect(await texts(time)).toEqual(WINDOWS);
+    await expect(other).toHaveCount(0);
   });
 }
 
