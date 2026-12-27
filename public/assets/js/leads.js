@@ -294,6 +294,10 @@
     const privacy=window.GFSConsent?.snapshot();
     parts.push('privacy_context='+ (window.GFSTrackingPolicy?.contextAllowed()?'public':'excluded'));
     parts.push('privacy_state='+ (privacy?.choiceId?'browser_choice_unverified':'not_recorded'));
+    // Never describe an opt-out default as explicit consent. Old requests
+    // without this marker (including GPC requests) stay unmeasured.
+    if(privacy?.authority==='not_recorded' && privacy.analytics && privacy.advertising)
+      parts.push('privacy_default_on='+encodeURIComponent(privacy.noticeVersion));
     if(privacy?.choiceId){parts.push('privacy_choice_id='+encodeURIComponent(privacy.choiceId),'privacy_notice='+encodeURIComponent(privacy.noticeVersion),'privacy_recorded_at_client='+privacy.recordedAtClient,'privacy_analytics='+ (privacy.analytics?'granted':'denied'),'privacy_ads_measurement='+ (privacy.advertising?'granted':'denied'),'privacy_ad_personalization=denied');}
     return parts.join(' | ');
   }
@@ -422,10 +426,16 @@
   let conversionTimer = null, conversionPolls = 0;
   function ownerTraffic(){try{return localStorage.getItem('gfs_owner')==='1';}catch{return false;}}
   function publicTrackingHost(){return ['ghareebfencingsolutions.com','www.ghareebfencingsolutions.com','ghareebfence.com','www.ghareebfence.com'].includes(location.hostname)&&window.GFSTrackingPolicy?.contextAllowed()===true;}
+  // A cached policy without the default-on check can only verify saved choices.
+  function matchesReceipt(permissions){
+    if(window.GFSTrackingPolicy.matchesReceipt)return window.GFSTrackingPolicy.matchesReceipt(permissions);
+    const choice=window.GFSConsent?.snapshot();
+    return choice?.choiceId && choice.choiceId===permissions.choiceId && choice.noticeVersion===permissions.noticeVersion;
+  }
   let conversions = [], legacyReceipts = [];
   try {
     const saved=window.GFSTrackingPolicy?.anyAllowed()?JSON.parse(sessionStorage.getItem(conversionKey)||'[]'):[];
-    if(Array.isArray(saved))conversions=saved.filter(row=>row?.version===2 && receiptPattern.test(row.receipt||'') && row.host===location.hostname && Number.isFinite(row.at) && row.at<=Date.now() && Date.now()-row.at<conversionTTL && row.event?.receipt===row.receipt && row.data?.transaction_id===row.receipt && typeof row.permissions?.analytics==='boolean' && typeof row.permissions?.advertising==='boolean' && row.permissions.choiceId===window.GFSConsent?.snapshot().choiceId && row.permissions.noticeVersion===window.GFSConsent?.noticeVersion).slice(-100);
+    if(Array.isArray(saved))conversions=saved.filter(row=>row?.version===2 && receiptPattern.test(row.receipt||'') && row.host===location.hostname && Number.isFinite(row.at) && row.at<=Date.now() && Date.now()-row.at<conversionTTL && row.event?.receipt===row.receipt && row.data?.transaction_id===row.receipt && typeof row.permissions?.analytics==='boolean' && typeof row.permissions?.advertising==='boolean' && matchesReceipt(row.permissions)).slice(-100);
     const legacy=JSON.parse(sessionStorage.getItem('gfs_conversion_receipts')||'[]');
     if(Array.isArray(legacy))legacyReceipts=legacy.filter(id=>receiptPattern.test(id));
   }catch{}
@@ -462,8 +472,7 @@
     if(!publicTrackingHost()||ownerTraffic())return;
     conversions=conversions.filter(row=>row.at<=Date.now()&&Date.now()-row.at<conversionTTL);
     for(const row of conversions){
-      const choice=window.GFSConsent?.snapshot();
-      if(!choice?.choiceId||row.permissions.choiceId!==choice.choiceId||row.permissions.noticeVersion!==choice.noticeVersion)continue;
+      if(!matchesReceipt(row.permissions))continue;
       if(legacyReceipts.includes(row.receipt))continue; // Legacy markers cannot identify which platforms ran.
       if(window.GFSTrackingPolicy&&(!window.GFSTrackingPolicy.safeUrl(row.event.path)||!window.GFSTrackingPolicy.safeFields(row.data)))continue;
       if(row.permissions.analytics&&window.GFSTrackingPolicy.allowed('analytics')){
@@ -497,7 +506,14 @@
   function recordPermissions(record){
     const fields={},duplicates=new Set();
     for(const part of String(record.meta||'').split(' | ')){const at=part.indexOf('='),key=part.slice(0,at);if(!key.startsWith('privacy_'))continue;if(Object.hasOwn(fields,key))duplicates.add(key);try{fields[key]=decodeURIComponent(part.slice(at+1));}catch{duplicates.add(key);}}
-    const choice=window.GFSConsent?.snapshot(),sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId;
+    const choice=window.GFSConsent?.snapshot();
+    if(fields.privacy_state==='not_recorded'){
+      const permissions={choiceId:null,noticeVersion:fields.privacy_default_on,defaultOn:true};
+      const eligible=duplicates.size===0 && fields.privacy_context==='public' &&
+        Object.keys(fields).length===3 && matchesReceipt(permissions);
+      return {...permissions,analytics:eligible&&window.GFSTrackingPolicy.allowed('analytics'),advertising:eligible&&adsAllowed()};
+    }
+    const sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId&&fields.privacy_notice===choice.noticeVersion;
     return {choiceId:choice?.choiceId||null,noticeVersion:choice?.noticeVersion||null,analytics:Boolean(sameChoice&&fields.privacy_analytics==='granted'&&window.GFSTrackingPolicy.allowed('analytics')),advertising:Boolean(sameChoice&&fields.privacy_ads_measurement==='granted'&&adsAllowed())};
   }
   function fireAnalytics(lead, receipt, kind='lead') {

@@ -132,6 +132,12 @@
     }catch{return false;}
   }
   function allowed(purpose='analytics'){return contextAllowed()&&window.GFSConsent?.allows(purpose)===true;}
+  // Both the captured state and the current policy must permit a receipt.
+  function matchesReceipt(permissions){
+    const choice=window.GFSConsent?.snapshot();
+    if(!choice || permissions?.noticeVersion!==choice.noticeVersion || permissions.choiceId!==choice.choiceId)return false;
+    return Boolean(choice.choiceId) || (permissions.defaultOn===true && choice.authority==='not_recorded' && choice.analytics && choice.advertising);
+  }
   function anyAllowed(){return allowed('analytics')||allowed('advertising');}
   function consentSignals(kind='update'){
     const context=contextAllowed();
@@ -171,7 +177,7 @@
       if(typeof Event==='function')window.dispatchEvent(new Event('gfs-tracking-ready'));
     }
   }
-  window.GFSTrackingPolicy={allowed,anyAllowed,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
+  window.GFSTrackingPolicy={allowed,anyAllowed,matchesReceipt,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
   for(const event of ['storage','gfs-consent-changed','gfs-owner-mode-changed','hashchange','popstate','pageshow'])window.addEventListener?.(event,refresh);
   document.addEventListener?.('DOMContentLoaded',()=>{
     enforce();if(typeof MutationObserver==='function'&&document.body)new MutationObserver(refresh).observe(document.body,{attributes:true,attributeFilter:['class']});

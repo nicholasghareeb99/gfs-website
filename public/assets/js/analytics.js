@@ -158,8 +158,7 @@
 
   function acceptedReceipt(event) {
     var receipt=event?.detail||event;
-    const choice=window.GFSConsent?.snapshot();
-    if(receipt?.trackingAllowed===false||receipt?.permissions?.analytics!==true||!choice?.choiceId||receipt.permissions.choiceId!==choice.choiceId||receipt.permissions.noticeVersion!==choice.noticeVersion)return;
+    if(receipt?.trackingAllowed===false||receipt?.permissions?.analytics!==true||!window.GFSTrackingPolicy?.matchesReceipt(receipt.permissions))return;
     if(!receipt || !/^web_[a-zA-Z0-9_-]{16,80}$/.test(receipt.receipt||'') || !['lead','booking'].includes(receipt.type))return;
     write(receipt.type,receipt.label,receipt);
   }
