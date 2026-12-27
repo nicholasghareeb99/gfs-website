@@ -226,3 +226,48 @@ test('Back delivers only the missing platform and keeps newer receipts',async()=
   b.ready();
   assert.equal(b.tags.length,2);
 });
+
+function lastLocation(t){
+  return t.page.dataLayer.findLast(row=>row[0]==='set')?.[1].page_location;
+}
+
+test('paid landing preserves click ID case but drops address, extras and fragment',()=>{
+  const url=addressUrl+'&gclid=TeSter-123&other=private#hidden';
+  const t=tab({url});
+  assert.equal(lastLocation(t),'https://ghareebfence.com/quote/form/?gclid=TeSter-123');
+  assert.doesNotMatch(JSON.stringify(t.page.dataLayer),/Example|Road|private|hidden/);
+  t.choose(true,false);
+  assert.equal(lastLocation(t),'https://ghareebfence.com/quote/form/');
+  const refused=tab({url,localStorage:t.page.localStorage});
+  assert.equal(lastLocation(refused),'https://ghareebfence.com/quote/form/');
+  assert.doesNotMatch(JSON.stringify(refused.page.dataLayer),/gclid|TeSter|Road/);
+  assert.equal(lastLocation(tab({url,gpc:true})),undefined);
+});
+
+test('only one valid value per Google click key can accompany an approved campaign',()=>{
+  const base='https://ghareebfence.com/?utm_campaign=Toledo_Fence';
+  const ids='&gclid=AbC_123&gbraid=0AbcDE-f_456&wbraid=TestBraid789';
+  const t=tab({url:base+ids+'&fbclid=TestOther123&gfs_campaign_id=1234'});
+  assert.equal(lastLocation(t),base+ids);
+  t.choose(false,false);
+  assert.doesNotMatch(lastLocation(t)||'',/gclid|gbraid|wbraid/);
+  for(const key of ['gclid','gbraid','wbraid']){
+    const duplicate=tab({url:base+ids+'&'+key+'=Other123'});
+    const params=new URL(lastLocation(duplicate)).searchParams;
+    assert.equal(params.has(key),false);
+    assert.equal(params.size,3);
+    for(const bad of ['','123 Example Road','123-Example-Road','419_555_0142','visitor@example.test','a'.repeat(300)]){
+      assert.equal(t.page.GFSTrackingPolicy.validAttributionId(key,bad),false);
+    }
+  }
+  assert.equal(lastLocation(tab({url:base+'&gclid=123%20Example%20Road'})),base);
+});
+
+test('campaign word list covers local ads, print, social and repair searches',()=>{
+  const {eventCampaign}=tab().page.GFSTrackingPolicy;
+  for(const name of ['Conquest_Superior-Competitor','remarketing_retargeting','video-reels','brochure_flyer',
+    'yardsign_sign_truck','door-hanger_postcard','chatgpt_openai','tiktok_youtube','google_ads',
+    'Monroe_Perrysburg_Maumee','Sylvania_Oregon','split_rail_gate','gates-repair-near-me']){
+    assert.equal(eventCampaign({utm_campaign:name}).utm_campaign,name);
+  }
+});

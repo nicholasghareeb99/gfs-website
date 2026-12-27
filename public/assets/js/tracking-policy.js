@@ -89,7 +89,16 @@
   'use strict';
   const PRIVATE_KEYS=new Set(['edit','token','access_token','id_token','idtoken','oobcode','email','phone','name','address','customer','customerid','job','jobid','share','sharetoken','portal','quotetoken']);
   const attributionIdKeys=Object.freeze(['gfs_campaign_id','gfs_adgroup_id','gfs_ad_id','gfs_geo_physical','gfs_geo_interest']);
+  const googleClickKeys=['gclid','gbraid','wbraid'];
   function validAttributionId(key,value){
+    if(googleClickKeys.includes(key)){
+      // Opaque, case-sensitive URL tokens. This tests shape, not authenticity.
+      if(typeof value!=='string'||value.length<6||value.length>(key==='gclid'?100:256))return false;
+      if(!/^[A-Za-z0-9_-]+$/.test(value)||!/[A-Za-z]/.test(value))return false;
+      if(sensitive(value.replaceAll('_','-')))return false;
+      return !/^\d+[-_]/.test(value) &&
+        !/(?:^|[-_])(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|blvd|boulevard|court|ct)(?:[-_]|$)/i.test(value);
+    }
     // Only these typed Google reporting fields can contain long numeric IDs.
     // Treat IDs as strings: Google IDs can exceed JavaScript's safe integers.
     if(!attributionIdKeys.includes(key)||typeof value!=='string'||! /^[1-9]\d{0,19}$/.test(value))return false;
@@ -124,7 +133,11 @@
     'fence','fences','fencing','wood','cedar','vinyl','aluminum','chain','link','chainlink',
     'privacy','residential','commercial','install','installation','quote','estimate','leads',
     'spring','summer','fall','winter','google','ads','bing','facebook','instagram','nextdoor',
-    'yelp','gbp','organic','paid','social','cpc','ppc','referral','email','qr'
+    'yelp','gbp','organic','paid','social','cpc','ppc','referral','email','qr',
+    'conquest','superior','competitor','remarketing','retargeting','video','reels','brochure',
+    'flyer','yardsign','sign','truck','door','hanger','postcard','chatgpt','openai','tiktok',
+    'youtube','monroe','perrysburg','maumee','sylvania','oregon','split','rail','gate','gates',
+    'repair','near','me'
   ]);
   function eventCampaign(values){
     const out={};
@@ -161,19 +174,29 @@
   function consentSignals(kind='update'){
     const context=contextAllowed();
     if(!context&&!window.dataLayer&&typeof window.fbq!=='function')return;
+    const analytics=allowed('analytics'),advertising=allowed('advertising');
     // Basic consent: commands are local until an allowed tag is initialized.
     window.dataLayer=window.dataLayer||[];
-    (function(){window.dataLayer.push(arguments);})('consent',kind,{analytics_storage:allowed('analytics')?'granted':'denied',ad_storage:allowed('advertising')?'granted':'denied',ad_user_data:allowed('advertising')?'granted':'denied',ad_personalization:'denied'});
+    (function(){window.dataLayer.push(arguments);})('consent',kind,{analytics_storage:analytics?'granted':'denied',ad_storage:advertising?'granted':'denied',ad_user_data:advertising?'granted':'denied',ad_personalization:'denied'});
     // Do not let an automatic Google page view copy raw query strings,
     // fragments or a previous page's query into measurement.
-    if(context && anyAllowed()){
+    // Replace any previous click-bearing location even on full withdrawal.
+    if(context && (analytics||advertising||kind==='update')){
       const url=new URL(location.href), query={};
       for(const [key,value] of url.searchParams){
         if(key.startsWith('utm_') && url.searchParams.getAll(key).length===1)query[key]=value;
       }
       const page=new URL(url.origin);
       page.pathname=url.pathname;
-      for(const [key,value] of Object.entries(eventCampaign(query)))page.searchParams.set(key,value);
+      if(analytics||advertising){
+        for(const [key,value] of Object.entries(eventCampaign(query)))page.searchParams.set(key,value);
+      }
+      if(advertising){
+        for(const key of googleClickKeys){
+          const values=url.searchParams.getAll(key);
+          if(values.length===1 && validAttributionId(key,values[0]))page.searchParams.set(key,values[0]);
+        }
+      }
       (function(){window.dataLayer.push(arguments);})('set',{
         page_location:page.href,page_referrer:document.referrer?new URL(document.referrer,url).origin:''
       });
