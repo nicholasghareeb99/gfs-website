@@ -172,7 +172,7 @@
   window.addEventListener('gfs-consent-cleared',()=>{calls=0;});
   document.addEventListener('click',function(e){
     const href=e.target?.closest?.('a')?.getAttribute('href');
-    if(!/^tel:/i.test(href||'')||!window.GFSTrackingPolicy?.allowed())return;
+    if(!(href||'').toLowerCase().startsWith('tel:')||!window.GFSTrackingPolicy?.allowed())return;
     if(window.GFS_DB){write('cta','call');return;}
     const choice=window.GFSConsent.snapshot();
     if(callChoice?.choiceId!==choice.choiceId)calls=0;

@@ -178,3 +178,40 @@ test('the page never calls a request a booked visit, and keeps the three parts o
   assert.doesNotMatch(script + read('public/quote/book/index.html'), /We (?:usually )?measure Monday/, 'the days are never fixed text');
   assert.match(read('public/quote/book/index.html'), /This is a visit request\. Our team will contact you to confirm the date and time\./);
 });
+
+test('switching visit modes restores each time without moving it to another day', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const fields = {};
+  function element() {
+    return {
+      value: '', style: {}, setCustomValidity() {}, setAttribute() {}, focus() {}, remove() {},
+      addEventListener(type, fn) { this[type] = fn; },
+      replaceWith(next) { fields[this.id] = next; },
+      replaceChildren() { this.value = ''; },
+      appendChild() {},
+      parentElement: { after(button) { fields[button.id] = button; } },
+    };
+  }
+  for (const id of ['bk-date', 'bk-time']) fields[id] = { ...element(), id, name: id.slice(3) };
+  const document = { createElement: element, getElementById: id => fields[id], addEventListener() {} };
+  const days = [{date:'2099-01-05',times:['10:00 AM']},{date:'2099-01-06',times:['11:00 AM']}];
+  const sessionStorage = { getItem: () => JSON.stringify({at:Date.now(),answer:{hoursSet:true,days}}) };
+  runInNewContext(read('public/assets/js/availability.js'), {document, sessionStorage});
+  await new Promise(resolve => setImmediate(resolve));
+  const swap = fields['bk-other'], time = fields['bk-time'];
+  fields['bk-date'].value = days[0].date;
+  fields['bk-date'].change();
+  time.value = '10:00 AM';
+  swap.click();
+  assert.equal(time.value, '');
+  time.value = 'Morning (8 am - 12 pm)';
+  swap.click();
+  assert.equal(time.value, '10:00 AM');
+  fields['bk-date'].value = days[1].date;
+  fields['bk-date'].change();
+  assert.equal(time.value, '');
+  swap.click();
+  assert.equal(time.value, 'Morning (8 am - 12 pm)');
+  swap.click();
+  assert.equal(time.value, '');
+});

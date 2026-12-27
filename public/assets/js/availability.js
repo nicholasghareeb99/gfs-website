@@ -140,10 +140,20 @@
   swap.className = 'btn btn-outline';
   swap.style.cssText = 'grid-column:1/-1;min-height:44px;justify-self:start;';
   swap.setAttribute('data-gfs-protected', '');
+  // The date controls are separate, but both modes share one time field.
+  // Remember each value only on this page, never across projects or visits.
+  let openHour = '', preferredWindow = '';
   swap.addEventListener('click', () => {
+    if (askOther) preferredWindow = timeSelect.value;
+    else openHour = timeSelect.value;
     askOther = !askOther;
     timeSelect.value = '';
     draw();
+    if (askOther) timeSelect.value = preferredWindow;
+    else if (openHour) {
+      timeSelect.value = openHour;
+      keepPicked(daySelect.value, openHour);
+    }
     dateField.focus();
   });
 
