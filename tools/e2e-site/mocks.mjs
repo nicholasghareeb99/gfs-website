@@ -77,7 +77,8 @@ export async function mockSite(context, options = {}) {
       if (target.pathname.endsWith('/bookings')) state.schedule.bookings.push(Object.fromEntries(Object.entries(saved.fields).map(([key, value]) => [key, Object.values(value)[0]])));
       return new Response(null, { status: 201 });
     }
-    if (target.hostname === 'firestore.googleapis.com' && target.searchParams.has('mask.fieldPaths')) {
+    if (target.hostname === 'firestore.googleapis.com' && target.searchParams.get('mask.fieldPaths') === 'createdAtMs' &&
+        /\/(bookings|websiteLeads)\/web_[^/]+$/.test(target.pathname)) {
       const id = target.pathname.split('/').pop();
       const doc = state.documents.get(id);
       const collection = doc?.fields.date ? 'bookings' : 'websiteLeads';

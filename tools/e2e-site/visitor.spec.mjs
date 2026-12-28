@@ -47,7 +47,9 @@ test('early length survives, Back restores the receipt and edits are unsent', as
   await expect(form).toBeVisible();
   await expect(form.locator('[name=name]')).toHaveValue('Example Visitor');
   await length.fill('200');
-  await expect(page.locator('#bp-success')).toHaveText('Changes not sent yet');
+  await expect(page.getByRole('heading',{name:'Changes not sent yet'})).toBeVisible();
+  await expect(page.getByRole('button',{name:'View range',exact:true})).toBeHidden();
+  await expect(page.locator('#bp-success')).toBeHidden();
   await expect(range).not.toContainText('$');
   expect(world.intakeAttempts).toHaveLength(1);
 });
@@ -56,10 +58,12 @@ test('new length or material never silently replaces a saved project', async ({p
   await mockSite(context);
   const length = page.locator('#bp-linear-feet');
   await page.goto(calculator);
-  await length.fill('255');
+  await length.pressSequentially('255');
+  await expect(page.locator('#bp-summary-length')).toHaveText('255 ft');
   await cedar(page);
   const draft = () => page.evaluate(() => sessionStorage.getItem('gfs_ballpark_draft'));
   const saved = await draft();
+  expect(JSON.parse(saved).linearFeet).toBe(255);
   await page.goto(calculator+'?feet=143#plan');
   const resume = page.getByRole('button',{name:'Continue my saved project (255 ft, Cedar)'});
   await expect(resume).toBeVisible();
@@ -72,6 +76,7 @@ test('new length or material never silently replaces a saved project', async ({p
   await expect(page.locator('#bp-style-results')).toContainText('Vinyl');
   await page.keyboard.press('Escape');
   await length.fill('255');
+  await expect(page.locator('#bp-summary-length')).toHaveText('255 ft');
   await page.goto(calculator+'?feet=143');
   await press(page.getByRole('button',{name:'Use 143 ft'}));
   await expect(length).toHaveValue('143');

@@ -63,7 +63,8 @@
 @keyframes bpmSheen{0%{transform:translateX(-120%)}40%,100%{transform:translateX(120%)}}
 
 /* Style picker: tiles cascade in, chosen tile glows */
-.bp-draft-choice{width:min(400px,92vw);padding:20px;border:0;border-radius:14px}
+#bp-step-4.bp-unsent #bp-success{display:none}
+.bp-draft-choice{margin:auto;width:min(400px,92vw);padding:20px;border:0;border-radius:14px}
 .bp-draft-choice .btn{width:100%;min-height:48px;white-space:normal;text-align:center}
 .bp-draft-choice .btn+.btn{margin-top:12px}
 .bp-draft-choice::backdrop{background:rgba(6,12,20,.6)}

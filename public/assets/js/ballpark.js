@@ -2318,6 +2318,8 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       if (projectChanged()) note.textContent = 'Changes not sent yet';
       else if (note.textContent === 'Changes not sent yet') note.textContent = 'Your project request has been received.';
     }
+    if (projectChanged()) el('bp-step-4')?.classList.add('bp-unsent');
+    else el('bp-step-4')?.classList.remove('bp-unsent');
     const formTitle = el('bp-contact-title'), formHint = el('bp-contact-hint');
     if (formTitle) formTitle.textContent = state.priceUnlocked ? 'Your request is in.' : reviewHeight || noPrices ? 'Request your free quote.' : 'Unlock your estimate.';
     if (formHint) formHint.textContent = state.priceUnlocked ? 'We have your details and will reach out the way you asked.' : reviewHeight ? 'Send your selections to our team for a height and price review. No automatic price range is available for this height.' : noPrices ? (pricesOnRequest() ? 'Send your plan and our team will get your price to you.' : 'Our price list is not loading right now. Send your details and we will get your price to you.') : 'Share your details to view the range and request a project review from our team.';
@@ -4799,7 +4801,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   // ---- PROGRESS: STEP RAIL, DONE CHECKS, PRICE-CARD CHECKLIST ----------------------------
   const RAIL = [['bp-step-1', 'Length'], ['bp-step-2', 'Style'], ['bp-step-3', 'Gates & details'], ['bp-step-4', 'Your price']];
   function stepsDone() {
-    return [Number(state.linearFeet) > 0, !!FENCE_PRICING[state.fenceId] && !sectionsIssue(), !!state.sawDetails, !!state.priceUnlocked];
+    return [Number(state.linearFeet) > 0, !!FENCE_PRICING[state.fenceId] && !sectionsIssue(), !!state.sawDetails, !!state.priceUnlocked && !projectChanged()];
   }
   function ensureProgress() {
     const first = el('bp-step-1');
@@ -5550,8 +5552,8 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       }
       draftSettled = true;          // saves allowed from here on
       saveDraft();                  // persist the restored state once
-      if (resumed) {
-        track('resumed');
+      if (resumed) track('resumed');
+      if (resumed && !state.priceUnlocked) {
         // Let the visitor know their earlier numbers came back.
         var note = document.createElement('div');
         note.textContent = '\u2713 Picked up where you left off \u2014 review your saved measurements and selections before continuing.';

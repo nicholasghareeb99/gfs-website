@@ -116,13 +116,12 @@
     }
     panel.appendChild(text);
     context.status=text;
-    context.receiptMessage=text.textContent;
     if(context.carried.size){const note=document.createElement('p');note.textContent='Your contact details were carried from this project’s last received request. Please review them before sending.';panel.appendChild(note);}
     if(flow.original){const ref=document.createElement('small');ref.textContent='Reference: '+flow.original.id;ref.style.cssText='display:block;overflow-wrap:anywhere;margin-bottom:10px';panel.appendChild(ref);}
     const buttons=document.createElement('div');buttons.style.cssText='display:flex;flex-wrap:wrap;gap:8px';panel.appendChild(buttons);
-    function button(label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent=label;b.addEventListener('click',()=>{if(!context.busy)fn();});buttons.appendChild(b);}
+    function button(label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent=label;b.addEventListener('click',()=>{if(!context.busy)fn();});buttons.appendChild(b);return b;}
     const restored = result?.restored && context.kind==='ballpark';
-    if(restored)button('View range',context.callbacks.onView);
+    context.viewRange=restored ? button('View range',context.callbacks.onView) : null;
     if(!flow.unresolvedHandoff)button(expired(flow)?'Continue this project':context.kind==='booking'?'Edit visit request':restored?'Edit project':'Update this project',()=>{
       if (restored && validContact(flow.contact) && matchesBallpark(form, flow.contact.receipt)) {
         fillContact(form, context, flow.contact);
@@ -149,9 +148,10 @@
   }
   function markChanges(form,changed){
     const context=forms.get(form);
-    if(!context?.status || context.kind!=='ballpark' || context.mode==='update')return;
-    const message=changed?'Changes not sent yet':context.receiptMessage;
-    if(context.status.textContent!==message)context.status.textContent=message;
+    if(!context?.status || context.kind!=='ballpark')return;
+    // Step 4 explains unsent changes. Show only actions that still apply.
+    if(context.viewRange)context.viewRange.style.display=changed?'none':'';
+    context.status.style.display=changed?'none':'';
   }
   function matchesBallpark(form,id){
     const flow=get(forms.get(form)?.flowId);
