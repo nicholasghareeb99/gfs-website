@@ -101,6 +101,18 @@ function fakeNetlify({ loseFirstResponse = false, rejectWrite = false } = {}) {
   const databaseStatuses = [];
 
   async function receive(url, { method, headers, body }) {
+    if (url === '/.netlify/functions/ballpark-price') {
+      const {receipt,confirm} = JSON.parse(body);
+      // Exercise the duplicate-write fallback when the first lookup still sees no record.
+      if (loseFirstResponse && submissions.length === 1) return Response.json({waiting:receipt}, {status:409});
+      const post = submissions.findLast(s => 'web_' + s.fields.submission_id === receipt);
+      if (post) {
+        try { await sync(post); } catch { return Response.json({}, {status:503}); }
+      }
+      const collection = confirm === 'booking' ? 'bookings' : 'websiteLeads';
+      return documents.has(collection + '/' + receipt)
+        ? Response.json({received:receipt}) : Response.json({waiting:receipt}, {status:409});
+    }
     assert.equal(url, formPath);
     assert.equal(method, 'POST');
     const multipart = body instanceof FormData;
@@ -118,7 +130,11 @@ function fakeNetlify({ loseFirstResponse = false, rejectWrite = false } = {}) {
     return new Response('', { status: 200 });
   }
 
-  async function sync(submission) {
+  function sync(submission) {
+    return submission.delivery ??= deliver(submission);
+  }
+
+  async function deliver(submission) {
     const readFields = new Set();
     const data = new Proxy(submission.data, {
       get(target, field) {
@@ -270,7 +286,7 @@ test('an identical retry gets the same receipt after the database reports a dupl
   const page = quotePage('estimate', estimate, netlify);
   await page.send();
   assert.ok(page.error.classList.contains('show'));
-  assert.match(page.error.textContent, /has not been confirmed/);
+  assert.match(page.error.textContent, /Waiting for confirmation/);
   const [first] = netlify.submissions;
   const initial = await netlify.sync(first);
 
@@ -291,7 +307,8 @@ test('a refused office write reports the failure and leaves the request in Netli
   const netlify = fakeNetlify({ rejectWrite: true });
   const page = quotePage('estimate', estimate, netlify);
   await page.send();
-  assert.ok(page.success.classList.contains('show'));
+  assert.ok(!page.success.classList.contains('show'));
+  assert.match(page.error.textContent, /Waiting for confirmation/);
   assert.equal(netlify.submissions.length, 1);
   const [post] = netlify.submissions;
   const saved = { ...post.data };

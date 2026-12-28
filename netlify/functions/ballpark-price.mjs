@@ -20,6 +20,7 @@
 //                                                     or 200 {needsQuote:true}
 //   { renew:true, receipt }                        -> 200 {session, expiresIn}   (a returning customer; see docs)
 //   { receipt, session, parts, ... }               -> as above, priced under the session instead of the 24 hour lead age
+//   { confirm:'estimate'|'booking', receipt } -> 200 {received:receipt} only after the matching office write.
 //   { openTimes:true }                             -> 200 {hoursSet:true, weekdays:['Mon', ...], days:[{date, times}]}: the open visit
 //                                                     times, for the booking page. Nothing about prices; see
 //                                                     ../lib/open-times.mjs. While the office has no hours saved:
@@ -145,6 +146,12 @@ export function readRequest(body) {
   let data;
   try { data = JSON.parse(body); } catch { return null; }
   if (!isObject(data)) return null;
+  // A form post and its office write are asynchronous. Only confirm a
+  // browser-generated reference, and never return the customer record.
+  if (data.confirm === 'booking' || data.confirm === 'estimate') {
+    return onlyKeys(data, ['confirm','receipt']) && typeof data.receipt === 'string' &&
+      /^web_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(data.receipt) ? data : null;
+  }
   if (data.ping === true) return Object.keys(data).length === 1 ? { ping: true } : null;
   if (data.openTimes === true) return Object.keys(data).length === 1 ? { openTimes: true } : null;
   if (data.renew === true) return onlyKeys(data, ['renew', 'receipt']) && typeof data.receipt === 'string' && RECEIPT_RE.test(data.receipt) ? { renew: true, receipt: data.receipt } : null;
@@ -415,6 +422,20 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   }
   try {
     const token = await accessToken(fetcher, config.key, now);
+    if (input.confirm) {
+      const collection = input.confirm === 'booking' ? 'bookings' : 'websiteLeads';
+      const url = docUrl(config.project, collection + '/' + input.receipt);
+      const check = await fetcher(url + '?mask.fieldPaths=createdAtMs', {
+        headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(5000)
+      });
+      if (check.status === 404) return reply(409, { waiting: input.receipt });
+      if (!check.ok) return reply(503, { error: 'Confirmation unavailable' });
+      const saved = await check.json();
+      if (!saved.name?.endsWith('/documents/' + collection + '/' + input.receipt) || !saved.fields?.createdAtMs) {
+        return reply(503, { error: 'Confirmation unavailable' });
+      }
+      return reply(200, { received: input.receipt });
+    }
     // The intake function writes the lead a few seconds after the form is
     // sent; the page retries on 409.
     const lead = await fetchLead(fetcher, config.project, token, input.receipt, now);

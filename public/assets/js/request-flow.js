@@ -17,10 +17,13 @@
   function explicitFlow(id){try{const ids=new URLSearchParams(location.search).getAll('projectFlow');return ids.length===1&&ids[0]===id;}catch{return false;}}
   function prefillBooking(form,context,flow){
     purgeContacts();if(context.kind!=='booking'||flow.unresolvedHandoff||!flow.original||!explicitFlow(flow.id)||!validContact(flow.contact))return;
+    fillContact(form, context, flow.contact);
+  }
+  function fillContact(form, context, contact){
     for(const key of Object.keys(CONTACT_LIMITS)){
       const field=Array.from(form.elements||[]).find(el=>el.name===key&&el.type!=='hidden');
-      if(!field||String(field.value||'').trim()||!flow.contact[key])continue;
-      field.value=flow.contact[key];context.carried.set(field,field.value);field.addEventListener?.('input',()=>context.carried.delete(field));
+      if(!field||String(field.value||'').trim()||!contact[key])continue;
+      field.value=contact[key];context.carried.set(field,field.value);field.addEventListener?.('input',()=>context.carried.delete(field));
     }
   }
   function clearCarried(context){for(const [field,value] of context.carried)if(field.value===value)field.value='';context.carried.clear();}
@@ -67,7 +70,7 @@
     if(inflight.has(flow.id))return {decision:'inflight',errors:['This project request is still being sent. Please wait for its result.']};
     // An original acquisition cannot be replaced by a later response or a different flow.
     const latest=flow.receipts.slice().reverse().find(r=>kind==='booking'?r.kind==='booking':record.source==='ballpark-email-estimate'?r.action==='email_estimate':r.collection==='websiteLeads'&&r.action!=='email_estimate');
-    if(latest&&latest.key===key&&latest.kind===kind)return {reuse:{ok:true,id:latest.id,receipt:'netlify',sync:'pending',reused:true,flowId:flow.id,acquisitionReceipt:flow.original?.id||latest.id,requestAction:latest.action||null},flowId:flow.id};
+    if(latest&&latest.key===key&&latest.kind===kind)return {reuse:{ok:true,id:latest.id,receipt:'netlify',sync:latest.confirmed?'confirmed':'pending',reused:true,flowId:flow.id,acquisitionReceipt:flow.original?.id||latest.id,requestAction:latest.action||null},flowId:flow.id};
     let action=null;
     if(flow.original){
       if(kind==='booking')action='appointment_request';
@@ -84,7 +87,7 @@
     if(!prepared.flowId||!result.ok||!RECEIPT.test(result.id||''))return result;
     const flow=get(prepared.flowId);if(!flow)return {...result,contextUnavailable:true};
     const collection=prepared.kind==='booking'?'bookings':'websiteLeads';
-    if(!flow.receipts.some(r=>r.id===result.id))flow.receipts.push({id:result.id,key:prepared.key,kind:prepared.kind,collection,action:prepared.action||null});
+    if(!flow.receipts.some(r=>r.id===result.id))flow.receipts.push({id:result.id,key:prepared.key,kind:prepared.kind,collection,confirmed:result.sync==='confirmed',action:prepared.action||null});
     flow.receipts=flow.receipts.slice(-20);
     if(!flow.original&&!prepared.action)flow.original={id:result.id,collection};
     rememberContact(flow,acceptedRecord,result.id);
@@ -108,12 +111,22 @@
       const hasVisit=flow.receipts.some(r=>r.kind==='booking');
       text.textContent=!hasVisit?'Your earlier project request has been received. Choose a preferred date and time below; no visit has been requested or confirmed yet.':result?.ok?'Your visit request has been received. Our team will contact you to confirm availability.':'Your earlier visit request has been received. Any changes need office confirmation.';
     }
+    if (!result && flow.original && !flow.receipts.some(r=>r.id===flow.original.id && r.confirmed)) {
+      text.textContent='Your earlier project reference is saved in this tab.';
+    }
     panel.appendChild(text);
+    context.status=text;
+    context.receiptMessage=text.textContent;
     if(context.carried.size){const note=document.createElement('p');note.textContent='Your contact details were carried from this project’s last received request. Please review them before sending.';panel.appendChild(note);}
     if(flow.original){const ref=document.createElement('small');ref.textContent='Reference: '+flow.original.id;ref.style.cssText='display:block;overflow-wrap:anywhere;margin-bottom:10px';panel.appendChild(ref);}
     const buttons=document.createElement('div');buttons.style.cssText='display:flex;flex-wrap:wrap;gap:8px';panel.appendChild(buttons);
     function button(label,fn){const b=document.createElement('button');b.type='button';b.className='btn btn-outline btn-sm';b.textContent=label;b.addEventListener('click',()=>{if(!context.busy)fn();});buttons.appendChild(b);}
-    if(!flow.unresolvedHandoff)button(expired(flow)?'Continue this project':context.kind==='booking'?'Edit visit request':'Update this project',()=>{
+    const restored = result?.restored && context.kind==='ballpark';
+    if(restored)button('View range',context.callbacks.onView);
+    if(!flow.unresolvedHandoff)button(expired(flow)?'Continue this project':context.kind==='booking'?'Edit visit request':restored?'Edit project':'Update this project',()=>{
+      if (restored && validContact(flow.contact) && matchesBallpark(form, flow.contact.receipt)) {
+        fillContact(form, context, flow.contact);
+      }
       flow.at=Date.now();save();context.mode='update';form.style.display='';context.callbacks.onUpdate?.();
       text.textContent=context.kind==='booking'?'Review the visit details, then submit your request.':'Edit the details, then submit the update for this project.';
       const submit=form.querySelector('[type="submit"]');if(submit){submit.disabled=false;submit.textContent=context.kind==='booking'?'Request visit for this project':'Send project update';}
@@ -130,9 +143,33 @@
     }
     if(storageFailed){const note=document.createElement('small');note.textContent='Keep this page open. This browser cannot retain the project reference after navigation.';panel.appendChild(note);}
   }
+  function confirmSaved(flowId, id){
+    const receipt=get(flowId)?.receipts.find(r=>r.id===id);
+    if(receipt){receipt.confirmed=true;save();}
+  }
+  function markChanges(form,changed){
+    const context=forms.get(form);
+    if(!context?.status || context.kind!=='ballpark' || context.mode==='update')return;
+    const message=changed?'Changes not sent yet':context.receiptMessage;
+    if(context.status.textContent!==message)context.status.textContent=message;
+  }
+  function matchesBallpark(form,id){
+    const flow=get(forms.get(form)?.flowId);
+    const latest=flow?.receipts.slice().reverse().find(r=>r.kind==='ballpark' && r.action!=='email_estimate');
+    return !!flow?.original && !expired(flow) && latest?.confirmed && latest.id===id;
+  }
+  function newProject(form){
+    const context=forms.get(form);
+    if(!context)return;
+    const fresh=create(true);
+    selectPage(fresh);
+    context.flowId=fresh.id;
+    context.mode='initial';
+    render(form);
+  }
   function showResult(form,result){const context=forms.get(form);if(!context)return;if(result?.ok)context.mode='initial';render(form,result);}
   function setBusy(form,busy){const context=forms.get(form);if(!context)return;context.busy=!!busy;for(const b of context.panel.querySelectorAll('button'))b.disabled=!!busy;}
   function cancel(prepared){if(prepared?.flowId)inflight.delete(prepared.flowId);}
   purgeContacts();armContactExpiry();
-  window.GFSRequestFlow={bindForm,optionsFor,prepare,commit,showResult,summary,bookingUrl,setBusy,cancel};
+  window.GFSRequestFlow={confirmSaved,markChanges,matchesBallpark,newProject,bindForm,optionsFor,prepare,commit,showResult,summary,bookingUrl,setBusy,cancel};
 })();

@@ -77,6 +77,13 @@ export async function mockSite(context, options = {}) {
       if (target.pathname.endsWith('/bookings')) state.schedule.bookings.push(Object.fromEntries(Object.entries(saved.fields).map(([key, value]) => [key, Object.values(value)[0]])));
       return new Response(null, { status: 201 });
     }
+    if (target.hostname === 'firestore.googleapis.com' && target.searchParams.has('mask.fieldPaths')) {
+      const id = target.pathname.split('/').pop();
+      const doc = state.documents.get(id);
+      const collection = doc?.fields.date ? 'bookings' : 'websiteLeads';
+      if (!doc || !target.pathname.endsWith('/' + collection + '/' + id)) return Response.json({}, {status:404});
+      return Response.json({name:target.pathname, fields:{createdAtMs:doc.fields.createdAtMs}});
+    }
     if (target.hostname === 'firestore.googleapis.com' && target.pathname.endsWith('/settings/public')) {
       return Response.json({ fields });
     }
@@ -97,6 +104,7 @@ export async function mockSite(context, options = {}) {
     if (data.photo instanceof File) data.photo = { url: 'https://uploads.example.test/synthetic.png' };
     const result = await deliverIntake(data, { env: environment, fetcher });
     state.deliveries.push({ data, result });
+    if (options.loseFirstReply && state.deliveries.length === 1) return route.abort();
     return route.fulfill({ status: 200, body: 'Mock Netlify receipt' });
   }
 
@@ -112,6 +120,7 @@ export async function mockSite(context, options = {}) {
       if (pathname === '/_netlify-forms.html') return intake(route, request);
       if (pathname === '/.netlify/functions/ballpark-price') {
         const input = await request.clone().json();
+        if (input.confirm) return replyWithWebResponse(route, await handlePrice(request, { env: environment, fetcher }));
         if (!input.ping && state.responseDelay) await new Promise(resolve => setTimeout(resolve, state.responseDelay));
         const response = !input.ping && state.priceStatus !== 200
           ? Response.json({ error: 'Fixture pricing interruption' }, { status: state.priceStatus, headers: { 'Retry-After': '60' } })
