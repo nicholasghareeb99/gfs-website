@@ -347,6 +347,33 @@
     if (record.estimate_email_opt_in) fields.push(record.estimate_email_opt_in);
     return JSON.stringify(fields);
   }
+  async function confirmedIntake(row, poll) {
+    const receipt = 'web_' + row.id;
+    const confirm = row.kind === 'booking' ? 'booking' : 'estimate';
+    for (const delay of poll ? [0, 600, 1400, 2600] : [0]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      const response = await fetch('/.netlify/functions/ballpark-price', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({confirm, receipt}), signal: AbortSignal.timeout(6000)
+      });
+      const result = await response.json();
+      if (response.ok && result.received === receipt) return true;
+      if (response.status !== 409 || result.waiting !== receipt) throw Error('Confirmation unavailable');
+    }
+    return false;
+  }
+  async function reuseReceipt(result, kind) {
+    if (result.sync === 'confirmed') return result;
+    // Older tabs saved a reference on transport success alone. Check it
+    // without ever making another submission for that reference.
+    try {
+      if (await confirmedIntake({id:result.id.slice(4), kind}, false)) {
+        window.GFSRequestFlow?.confirmSaved?.(result.flowId, result.id);
+        return {...result, sync:'confirmed'};
+      }
+    } catch { /* Keep the same reference for the next check. */ }
+    return {ok:false, errors:['Waiting for confirmation. Please retry or call (419) 214-2107.']};
+  }
   async function routeIntake(record,kind,requestScope={}){
     const baseFingerprint=intakeFingerprint(kind,record);
     const scopeSuffix=requestScope.scope?'|flow='+requestScope.scope:'';
@@ -361,6 +388,7 @@
       let row=requestScope.retryId?find(x=>x.id===requestScope.retryId&&matches(x)):find(matches);
       if(requestScope.retryId&&!row)return{ok:false,errors:['This saved request changed or is no longer pending. Review the form before sending.']};
       if(!row&&requestScope.scope&&requestScope.legacyRecoveryAllowed)row=find(x=>x.fingerprint===baseFingerprint);
+      const retrying = Boolean(row);
       if(!row){row={id:crypto.randomUUID(),kind,record,fingerprint,at:Date.now(),origin:location.origin};if(requestScope.flowId&&/^[a-f0-9]{64}$/.test(requestScope.key||''))row.flowKey=requestScope.key;}
       memoryPending.delete(row.id);memoryPending.set(row.id,row);while(memoryPending.size>25)memoryPending.delete(memoryPending.keys().next().value);
       if(!pending.some(x=>x.id===row.id))pending.push(row);
@@ -382,16 +410,19 @@
         body.append('photo',new Blob([bytes],{type:prefix.slice(5,prefix.indexOf(';'))}),'customer-property.'+(prefix.includes('jpeg')?'jpg':prefix.includes('png')?'png':'webp'));headers={};
       }
       try{
-        const response=await fetch('/_netlify-forms.html',{method:'POST',headers,body,signal:AbortSignal.timeout(18000)});
-        if(!response.ok)throw Error('Form delivery failed');
+        // A lost reply may follow a successful write. Check before resending.
+        if (!retrying || !await confirmedIntake(row, false)) {
+          const response=await fetch('/_netlify-forms.html',{method:'POST',headers,body,signal:AbortSignal.timeout(18000)});
+          if (!response.ok || !await confirmedIntake(row, true)) throw Error('Still waiting');
+        }
         memoryPending.delete(row.id);
         try{const current=readPending(storageKey);if(current.some(x=>x&&x.id===row.id))localStorage.setItem(storageKey,JSON.stringify(current.filter(x=>x.id!==row.id)));}catch{}
-        return {ok:true,id:'web_'+row.id,receipt:'netlify',sync:'pending',acceptedRecord:submittedRecord};
+        return {ok:true,id:'web_'+row.id,receipt:'netlify',sync:'confirmed',acceptedRecord:submittedRecord};
       }catch{
         // The reply may have been lost after the office received it: a retry from here sends the same receipt id.
         return {ok:false,pendingRetention:durable?'browser':'tab',errors:[durable
-          ?'Your request has not been confirmed. Please retry or call (419) 214-2107. Your details are saved in this browser, and retrying resends the same request rather than a new one.'
-          :'Your request has not been confirmed. Please retry from this page or call (419) 214-2107. This browser is not saving your details: they are kept only in this open tab, so closing or reloading it loses them.']};
+          ?'Waiting for confirmation. Your details are saved in this browser. Please retry with the same reference or call (419) 214-2107.'
+          :'Waiting for confirmation. Please retry from this page or call (419) 214-2107. This browser is not saving your details: they are kept only in this open tab, so closing or reloading it loses them.']};
       }
     })();inflight.set(fingerprint,run);try{return await run;}finally{inflight.delete(fingerprint);}
   }
@@ -399,7 +430,7 @@
     let prepared={record,kind,track:record.source!=='ballpark-email-estimate'&&!/(?:request_action=)(?:email_estimate|appointment_request|project_update)(?:\s*\||$)/.test(record.meta||'')};
     try{if(window.GFSRequestFlow)prepared=await window.GFSRequestFlow.prepare(record,kind,options);}catch{return{ok:false,errors:['We could not prepare this project request. Please retry or call our office.']};}
     if(prepared.decision)return{ok:false,requiresDecision:prepared.decision,errors:prepared.errors};
-    if(prepared.reuse)return prepared.reuse;
+    if(prepared.reuse)return reuseReceipt(prepared.reuse,kind);
     let delivered;
     try{delivered=await routeIntake(prepared.record,kind,prepared);}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This request could not be confirmed. Please retry or call our office.']};}
     const {acceptedRecord,...receipt}=delivered;
@@ -621,7 +652,7 @@
     let prepared={record:row.record,kind:row.kind,track:!followup};
     try{if(window.GFSRequestFlow)prepared=await window.GFSRequestFlow.prepare(row.record,row.kind,{flowId:scope||undefined,mode:followup?'update':'initial'});}catch{return{ok:false,errors:['We could not prepare this saved request. Please retry or call (419) 214-2107 with its reference.']};}
     if(prepared.decision)return{ok:false,requiresDecision:prepared.decision,errors:prepared.errors};
-    if(prepared.reuse)return prepared.reuse.id==='web_'+id?prepared.reuse:{ok:false,errors:['This project already has a different received request. Please call our office before retrying.']};
+    if(prepared.reuse)return prepared.reuse.id==='web_'+id?reuseReceipt(prepared.reuse,row.kind):{ok:false,errors:['This project already has a different received request. Please call our office before retrying.']};
     if(Boolean(prepared.action)!==followup&&scope){window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This project context changed. Please call our office with the saved reference.']};}
     // prepare reserves the original flow; its decorated follow-up record must
     // not replace the exact payload already sent under this request UUID.
@@ -794,7 +825,7 @@
       if(submitBtn?.disabled)return;
       const successEl = form.querySelector('.form-success');
       const errorEl = form.querySelector('.form-error');
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label = submitBtn.textContent; submitBtn.textContent = 'Sending...'; }
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label ||= submitBtn.textContent; submitBtn.textContent = 'Sending...'; }
       if (successEl) successEl.classList.remove('show');
       if (errorEl) errorEl.classList.remove('show');
       window.GFSRequestFlow?.setBusy(form,true);
@@ -837,7 +868,7 @@
 
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = submitBtn.dataset.label || 'Submit';
+        submitBtn.textContent = result.pendingRetention ? 'Retry with the same reference' : submitBtn.dataset.label || 'Submit';
       }
     });
     const button = form.querySelector('[type="submit"]');
@@ -845,8 +876,33 @@
     form.querySelector('[data-form-fallback]')?.setAttribute('hidden', '');
   }
 
+  const otherStates = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MN MS MO MT NE NV NH NJ NM NY NC ND OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+  const otherNames = /(?:^|[\s,])(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)$/i;
+  function addressHint(input) {
+    if (!input?.parentElement) return;
+    const end = input.value.trim().replace(/,?\s+(?:USA|United States)$/i,'').replace(/,?\s+\d{5}(?:-\d{4})?$/,'').trim();
+    const code = end.match(/(?:^|[\s,])([a-z]{2})$/i)?.[1];
+    const outside = otherStates.has(code?.toUpperCase()) || otherNames.test(end);
+    let note = input.parentElement.querySelector('[data-coverage-note]');
+    if (outside && !note) {
+      note = document.createElement('small');
+      note.dataset.coverageNote = '';
+      note.id = input.id + '-coverage';
+      note.setAttribute('role','status');
+      note.style.cssText = 'display:block;margin-top:6px;line-height:1.5';
+      input.after(note);
+      input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
+    }
+    if (note) note.textContent = outside ? "We work in Northwest Ohio and Southeast Michigan. We'll check your address before we confirm a visit." : '';
+  }
+
   function init() {
+    document.querySelectorAll('input[name="address"]').forEach(input => {
+      input.addEventListener('input', () => addressHint(input));
+      input.addEventListener('change', () => addressHint(input));
+    });
     document.querySelectorAll('[data-lead-form]').forEach(bindForm);
+    document.querySelectorAll('input[name="address"]').forEach(addressHint);
     showPendingRecovery();
     retryConversionEvents();
   }
@@ -907,5 +963,5 @@
   }
 
   // Public API
-  window.GFSLeads = { submit, submitBooking, buildLead, validate, bindForm, getAttribution, retryConversionEvents, retryPendingRequest, wireReach, flagReach, reachOf, collectForm };
+  window.GFSLeads = { addressHint, submit, submitBooking, buildLead, validate, bindForm, getAttribution, retryConversionEvents, retryPendingRequest, wireReach, flagReach, reachOf, collectForm };
 })();

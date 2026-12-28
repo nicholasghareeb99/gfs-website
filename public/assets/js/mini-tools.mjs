@@ -20,8 +20,8 @@ function frame(root,tag,title,intro,stage,actions) {
 }
 
 function range(id,label,value,min,max,unit) {
-  return `<label class="mini-range">${label}<output for="${id}">${value}${unit}</output>
-    <input id="${id}" type="range" value="${value}" min="${min}" max="${max}"></label>`;
+  return `<div class="mini-range"><label for="${id}">${label}</label><output for="${id}">${value}${unit}</output>
+    <input id="${id}" type="range" value="${value}" min="${min}" max="${max}"></div>`;
 }
 
 function size(root) {

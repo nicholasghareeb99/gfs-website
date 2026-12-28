@@ -25,6 +25,11 @@ function storage(mode) {
 function page({ mode = 'ok', replies = [], withFlow = true } = {}) {
   const sent = [], local = storage(mode), session = storage(mode);
   const fetch = async (url, options = {}) => {
+    if (url === '/.netlify/functions/ballpark-price') {
+      const {receipt} = JSON.parse(options.body);
+      return sent.filter((_, i) => (replies[i] ?? "ok") === "ok").some(fields => 'web_' + fields.submission_id === receipt)
+        ? Response.json({received:receipt}) : Response.json({waiting:receipt}, {status:409});
+    }
     sent.push(Object.fromEntries(new URLSearchParams(String(options.body || ''))));
     const r = replies[sent.length - 1] ?? 'ok';
     if (r === 'lost') throw new TypeError('Failed to fetch');

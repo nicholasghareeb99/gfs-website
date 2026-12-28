@@ -11,6 +11,15 @@ fs.cpSync('public', 'dist', { recursive: true });
 const redirects = path.join('dist', '_redirects');
 fs.writeFileSync(redirects, expandViewerRedirects(fs.readFileSync(redirects, 'utf8')));
 
+// Ballpark has long maintenance notes beside the drawing and pricing logic.
+// Only drop blocks of three or more full-line notes from this first-party
+// module. Keep line numbers, short comments, notices and editable source.
+const calculator = 'dist/assets/js/ballpark.js';
+const source = fs.readFileSync(calculator, 'utf8');
+const built = source.replace(/^(?:[ \t]*\/\/ [^\r\n]*\r?\n){3,}/gm, notes =>
+  /copyright|@license|@preserve|SPDX/i.test(notes) ? notes : notes.replace(/[^\r\n]/g, ''));
+fs.writeFileSync(calculator, built);
+
 // 2. Merge each run of back-to-back local stylesheets into one file.
 //    Order is kept exactly, so the cascade is unchanged. public/ is never touched.
 const LINK = /<link rel="stylesheet" href="((?:\.{1,2}\/|\/)(?:\.\.\/)*assets\/css\/[^"?#]+\.css)(?:\?[^"]*)?">/;

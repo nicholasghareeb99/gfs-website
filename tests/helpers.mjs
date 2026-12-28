@@ -38,6 +38,11 @@ export function loadLeads({ pathname = '/quote/form/', requestFlow = false, fetc
     navigator: { onLine: true, userAgent: 'node-test' },
     crypto: globalThis.crypto,
     fetch: fetcher ?? (async (url, options = {}) => {
+      if (url === '/.netlify/functions/ballpark-price') {
+        const {receipt} = JSON.parse(options.body);
+        return sent.map(s => s.fields).some(fields => 'web_' + fields.submission_id === receipt)
+          ? Response.json({received:receipt}) : Response.json({waiting:receipt}, {status:409});
+      }
       sent.push({ url: String(url), fields: Object.fromEntries(new URLSearchParams(String(options.body || ''))) });
       return new Response('', { status: 200 });
     }),

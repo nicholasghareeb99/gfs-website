@@ -5,6 +5,12 @@
   'use strict';
 
   function init() {
+    const quick = document.querySelector('.mobile-cta');
+    if (quick && window.ResizeObserver) {
+      new ResizeObserver(() => {
+        document.body.style.setProperty('--quick-height', quick.offsetHeight + 'px');
+      }).observe(quick);
+    }
     // Keep the phone bar clear of forms and the hero’s own quote and photo links.
     if ('IntersectionObserver' in window) {
       const visibleActions = new Set();

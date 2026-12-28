@@ -17,7 +17,10 @@ function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='
   const page = {document,localStorage,sessionStorage,location:new URL(url),navigator:{globalPrivacyControl:gpc,onLine:true},
     crypto:globalThis.crypto,URL,URLSearchParams,FormData,Blob,File,Response,TextEncoder,AbortSignal,atob,btoa,CustomEvent,console,
     addEventListener:events.addEventListener.bind(events),dispatchEvent:events.dispatchEvent.bind(events),
-    setTimeout:()=>1,clearTimeout(){},fetch:async (_,opts)=>{posts.push(opts.body);return new Response('');}};
+    setTimeout:()=>1,clearTimeout(){},fetch:async (url,opts)=>{
+      if(url==='/.netlify/functions/ballpark-price')return Response.json({received:'web_'+new URLSearchParams(posts.at(-1)).get('submission_id')});
+      posts.push(opts.body);return new Response('');
+    }};
   page.window=page;
   const context=vm.createContext(page);
   for(const file of ['tracking-policy','leads','analytics']){
