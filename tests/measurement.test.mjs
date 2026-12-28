@@ -228,31 +228,59 @@ test('Back delivers only the missing platform and keeps newer receipts',async()=
 });
 
 function lastLocation(t){
-  return t.page.dataLayer.findLast(row=>row[0]==='set')?.[1].page_location;
+  return t.page.dataLayer?.findLast(row=>row[0]==='set')?.[1].page_location;
 }
 
+// Synthetic, deterministic, case-sensitive tokens for the URL checks.
+const clickId=n=>'Ca8qZ_1xR7NmK-3bYj0UgF9wL5eH2pSv'.repeat(9).slice(0,n);
+
+test('short address and phone strings never reach the Google landing URL',()=>{
+  for(const value of ['123ExampleRoad','1MainStToledoOH','Home_123_Example_Way','4195550142','Call_419_555_0142','Call419x555x0142','TeSter-123']){
+    const t=tab({url:addressUrl+'&gclid='+value});
+    assert.equal(t.page.GFSTrackingPolicy.validAttributionId('gclid',value),false,value);
+    assert.ok(!lastLocation(t)?.includes('gclid='),value);
+  }
+});
+
+test('Google click IDs keep case and require the right length, alphabet and character mix',()=>{
+  const {validAttributionId}=tab().page.GFSTrackingPolicy;
+  for(const key of ['gclid','gbraid','wbraid']){
+    const [min,max]=key==='gclid'?[40,100]:[24,256];
+    for(const n of [min,max,...(key==='gclid'?[55,91]:[33])]){
+      const url='https://ghareebfence.com/?'+key+'='+clickId(n);
+      assert.equal(lastLocation(tab({url})),url);
+    }
+    for(const bad of [clickId(min-1),clickId(max+1),clickId(min).toUpperCase(),clickId(min).toLowerCase(),
+      clickId(min).replace(/\d/g,'x'),clickId(min).replace('_','.')]){
+      assert.equal(validAttributionId(key,bad),false);
+    }
+  }
+  const url='https://ghareebfence.com/?gclid='+clickId(40)+'0123456789aZ';
+  assert.equal(lastLocation(tab({url})),url);
+});
+
 test('paid landing preserves click ID case but drops address, extras and fragment',()=>{
-  const url=addressUrl+'&gclid=TeSter-123&other=private#hidden';
+  const url=addressUrl+'&gclid='+clickId(55)+'&other=private#hidden';
   const t=tab({url});
-  assert.equal(lastLocation(t),'https://ghareebfence.com/quote/form/?gclid=TeSter-123');
+  assert.equal(lastLocation(t),'https://ghareebfence.com/quote/form/?gclid='+clickId(55));
   assert.doesNotMatch(JSON.stringify(t.page.dataLayer),/Example|Road|private|hidden/);
   t.choose(true,false);
   assert.equal(lastLocation(t),'https://ghareebfence.com/quote/form/');
   const refused=tab({url,localStorage:t.page.localStorage});
   assert.equal(lastLocation(refused),'https://ghareebfence.com/quote/form/');
-  assert.doesNotMatch(JSON.stringify(refused.page.dataLayer),/gclid|TeSter|Road/);
+  assert.doesNotMatch(JSON.stringify(refused.page.dataLayer),/gclid|Ca8qZ|Road/);
   assert.equal(lastLocation(tab({url,gpc:true})),undefined);
 });
 
 test('only one valid value per Google click key can accompany an approved campaign',()=>{
   const base='https://ghareebfence.com/?utm_campaign=Toledo_Fence';
-  const ids='&gclid=AbC_123&gbraid=0AbcDE-f_456&wbraid=TestBraid789';
+  const ids='&gclid='+clickId(91)+'&gbraid='+clickId(33)+'&wbraid='+clickId(48);
   const t=tab({url:base+ids+'&fbclid=TestOther123&gfs_campaign_id=1234'});
   assert.equal(lastLocation(t),base+ids);
   t.choose(false,false);
   assert.doesNotMatch(lastLocation(t)||'',/gclid|gbraid|wbraid/);
   for(const key of ['gclid','gbraid','wbraid']){
-    const duplicate=tab({url:base+ids+'&'+key+'=Other123'});
+    const duplicate=tab({url:base+ids+'&'+key+'='+clickId(55)});
     const params=new URL(lastLocation(duplicate)).searchParams;
     assert.equal(params.has(key),false);
     assert.equal(params.size,3);

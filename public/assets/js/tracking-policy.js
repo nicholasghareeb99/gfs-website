@@ -93,11 +93,9 @@
   function validAttributionId(key,value){
     if(googleClickKeys.includes(key)){
       // Opaque, case-sensitive URL tokens. This tests shape, not authenticity.
-      if(typeof value!=='string'||value.length<6||value.length>(key==='gclid'?100:256))return false;
-      if(!/^[A-Za-z0-9_-]+$/.test(value)||!/[A-Za-z]/.test(value))return false;
-      if(sensitive(value.replaceAll('_','-')))return false;
-      return !/^\d+[-_]/.test(value) &&
-        !/(?:^|[-_])(?:street|st|road|rd|avenue|ave|lane|ln|drive|dr|blvd|boulevard|court|ct)(?:[-_]|$)/i.test(value);
+      const [min,max]=key==='gclid'?[40,100]:[24,256];
+      return typeof value==='string' && value.length>=min && value.length<=max &&
+        /^[A-Za-z0-9_-]+$/.test(value) && /[A-Z]/.test(value) && /[a-z]/.test(value) && /[0-9]/.test(value);
     }
     // Only these typed Google reporting fields can contain long numeric IDs.
     // Treat IDs as strings: Google IDs can exceed JavaScript's safe integers.
@@ -118,6 +116,9 @@
         if(attributionIdKeys.includes(key)){
           // Google may leave unavailable location macros empty; keep them unknown.
           if(url.searchParams.getAll(key).length!==1||(value!==''&&!validAttributionId(key,value)))return false;
+        }else if(googleClickKeys.includes(key) && validAttributionId(key,value)){
+          // A valid opaque token may contain ten consecutive digits.
+          continue;
         }else if(sensitive(value))return false;
       }
       const hash=decodeURIComponent(url.hash);
