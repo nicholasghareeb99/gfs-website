@@ -89,7 +89,14 @@
   'use strict';
   const PRIVATE_KEYS=new Set(['edit','token','access_token','id_token','idtoken','oobcode','email','phone','name','address','customer','customerid','job','jobid','share','sharetoken','portal','quotetoken']);
   const attributionIdKeys=Object.freeze(['gfs_campaign_id','gfs_adgroup_id','gfs_ad_id','gfs_geo_physical','gfs_geo_interest']);
+  const googleClickKeys=['gclid','gbraid','wbraid'];
   function validAttributionId(key,value){
+    if(googleClickKeys.includes(key)){
+      // Opaque, case-sensitive URL tokens. This tests shape, not authenticity.
+      const [min,max]=key==='gclid'?[40,100]:[24,256];
+      return typeof value==='string' && value.length>=min && value.length<=max &&
+        /^[A-Za-z0-9_-]+$/.test(value) && /[A-Z]/.test(value) && /[a-z]/.test(value) && /[0-9]/.test(value);
+    }
     // Only these typed Google reporting fields can contain long numeric IDs.
     // Treat IDs as strings: Google IDs can exceed JavaScript's safe integers.
     if(!attributionIdKeys.includes(key)||typeof value!=='string'||! /^[1-9]\d{0,19}$/.test(value))return false;
@@ -109,6 +116,9 @@
         if(attributionIdKeys.includes(key)){
           // Google may leave unavailable location macros empty; keep them unknown.
           if(url.searchParams.getAll(key).length!==1||(value!==''&&!validAttributionId(key,value)))return false;
+        }else if(googleClickKeys.includes(key) && validAttributionId(key,value)){
+          // A valid opaque token may contain ten consecutive digits.
+          continue;
         }else if(sensitive(value))return false;
       }
       const hash=decodeURIComponent(url.hash);
@@ -116,6 +126,29 @@
       for(const part of hash.replace(/^#/,'').split(/[?&]/)){const at=part.indexOf('=');if(at>=0&&PRIVATE_KEYS.has(part.slice(0,at).toLowerCase()))return false;}
       return true;
     }catch{return false;}
+  }
+  // Event identifiers only. Never truncate an unknown value into an allowed
+  // one. Search terms and creative text are not needed in measurement events.
+  const campaignWords=new Set([
+    'gfs','toledo','ohio','michigan','local','brand','nonbrand','search','display','pmax',
+    'fence','fences','fencing','wood','cedar','vinyl','aluminum','chain','link','chainlink',
+    'privacy','residential','commercial','install','installation','quote','estimate','leads',
+    'spring','summer','fall','winter','google','ads','bing','facebook','instagram','nextdoor',
+    'yelp','gbp','organic','paid','social','cpc','ppc','referral','email','qr',
+    'conquest','superior','competitor','remarketing','retargeting','video','reels','brochure',
+    'flyer','yardsign','sign','truck','door','hanger','postcard','chatgpt','openai','tiktok',
+    'youtube','monroe','perrysburg','maumee','sylvania','oregon','split','rail','gate','gates',
+    'repair','near','me'
+  ]);
+  function eventCampaign(values){
+    const out={};
+    for(const key of ['utm_source','utm_medium','utm_campaign']){
+      const value=values?.[key];
+      if(typeof value!=='string'||value.length>40||!/^[a-zA-Z]+(?:[-_][a-zA-Z]+)*(?:[-_]20[0-9]{2})?$/.test(value))continue;
+      const words=value.toLowerCase().split(/[-_]/);
+      if(words.every(word=>campaignWords.has(word)||/^20[0-9]{2}$/.test(word)))out[key]=value;
+    }
+    return out;
   }
   function safeFields(value){
     try{return Object.entries(value||{}).every(([key,v])=>typeof v!=='string'||(key==='transaction_id'&&/^web_[a-zA-Z0-9_-]{16,80}$/.test(v))||(!sensitive(v)&&!/^https?:\/\//i.test(v)));}catch{return false;}
@@ -132,13 +165,43 @@
     }catch{return false;}
   }
   function allowed(purpose='analytics'){return contextAllowed()&&window.GFSConsent?.allows(purpose)===true;}
+  // Both the captured state and the current policy must permit a receipt.
+  function matchesReceipt(permissions){
+    const choice=window.GFSConsent?.snapshot();
+    if(!choice || permissions?.noticeVersion!==choice.noticeVersion || permissions.choiceId!==choice.choiceId)return false;
+    return Boolean(choice.choiceId) || (permissions.defaultOn===true && choice.authority==='not_recorded' && choice.analytics && choice.advertising);
+  }
   function anyAllowed(){return allowed('analytics')||allowed('advertising');}
   function consentSignals(kind='update'){
     const context=contextAllowed();
     if(!context&&!window.dataLayer&&typeof window.fbq!=='function')return;
+    const analytics=allowed('analytics'),advertising=allowed('advertising');
     // Basic consent: commands are local until an allowed tag is initialized.
     window.dataLayer=window.dataLayer||[];
-    (function(){window.dataLayer.push(arguments);})('consent',kind,{analytics_storage:allowed('analytics')?'granted':'denied',ad_storage:allowed('advertising')?'granted':'denied',ad_user_data:allowed('advertising')?'granted':'denied',ad_personalization:'denied'});
+    (function(){window.dataLayer.push(arguments);})('consent',kind,{analytics_storage:analytics?'granted':'denied',ad_storage:advertising?'granted':'denied',ad_user_data:advertising?'granted':'denied',ad_personalization:'denied'});
+    // Do not let an automatic Google page view copy raw query strings,
+    // fragments or a previous page's query into measurement.
+    // Replace any previous click-bearing location even on full withdrawal.
+    if(context && (analytics||advertising||kind==='update')){
+      const url=new URL(location.href), query={};
+      for(const [key,value] of url.searchParams){
+        if(key.startsWith('utm_') && url.searchParams.getAll(key).length===1)query[key]=value;
+      }
+      const page=new URL(url.origin);
+      page.pathname=url.pathname;
+      if(analytics||advertising){
+        for(const [key,value] of Object.entries(eventCampaign(query)))page.searchParams.set(key,value);
+      }
+      if(advertising){
+        for(const key of googleClickKeys){
+          const values=url.searchParams.getAll(key);
+          if(values.length===1 && validAttributionId(key,values[0]))page.searchParams.set(key,values[0]);
+        }
+      }
+      (function(){window.dataLayer.push(arguments);})('set',{
+        page_location:page.href,page_referrer:document.referrer?new URL(document.referrer,url).origin:''
+      });
+    }
     // Meta measurement stays disabled until its separate account/data-use review.
     if(typeof window.fbq==='function')window.fbq('consent','revoke');
   }
@@ -171,7 +234,7 @@
       if(typeof Event==='function')window.dispatchEvent(new Event('gfs-tracking-ready'));
     }
   }
-  window.GFSTrackingPolicy={allowed,anyAllowed,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
+  window.GFSTrackingPolicy={allowed,anyAllowed,matchesReceipt,eventCampaign,contextAllowed,enforce,initialize,safeUrl,safeFields,attributionIdKeys,validAttributionId};consentSignals('default');enforce();
   for(const event of ['storage','gfs-consent-changed','gfs-owner-mode-changed','hashchange','popstate','pageshow'])window.addEventListener?.(event,refresh);
   document.addEventListener?.('DOMContentLoaded',()=>{
     enforce();if(typeof MutationObserver==='function'&&document.body)new MutationObserver(refresh).observe(document.body,{attributes:true,attributeFilter:['class']});

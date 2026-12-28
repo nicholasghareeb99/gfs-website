@@ -294,6 +294,10 @@
     const privacy=window.GFSConsent?.snapshot();
     parts.push('privacy_context='+ (window.GFSTrackingPolicy?.contextAllowed()?'public':'excluded'));
     parts.push('privacy_state='+ (privacy?.choiceId?'browser_choice_unverified':'not_recorded'));
+    // Never describe an opt-out default as explicit consent. Old requests
+    // without this marker (including GPC requests) stay unmeasured.
+    if(privacy?.authority==='not_recorded' && privacy.analytics && privacy.advertising)
+      parts.push('privacy_default_on='+encodeURIComponent(privacy.noticeVersion));
     if(privacy?.choiceId){parts.push('privacy_choice_id='+encodeURIComponent(privacy.choiceId),'privacy_notice='+encodeURIComponent(privacy.noticeVersion),'privacy_recorded_at_client='+privacy.recordedAtClient,'privacy_analytics='+ (privacy.analytics?'granted':'denied'),'privacy_ads_measurement='+ (privacy.advertising?'granted':'denied'),'privacy_ad_personalization=denied');}
     return parts.join(' | ');
   }
@@ -400,7 +404,7 @@
     try{delivered=await routeIntake(prepared.record,kind,prepared);}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This request could not be confirmed. Please retry or call our office.']};}
     const {acceptedRecord,...receipt}=delivered;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track&&acceptedRecord.source!=='ballpark-email-estimate'){try{fireAnalytics(acceptedRecord,result.id,kind==='booking'?'booking':'lead');}catch{}}
+    measureAccepted(result,prepared,acceptedRecord,kind);
     return result;
   }
   const filledHoneypot = input => String(input?.['bot-field'] ?? '').trim().length > 0;
@@ -422,13 +426,53 @@
   let conversionTimer = null, conversionPolls = 0;
   function ownerTraffic(){try{return localStorage.getItem('gfs_owner')==='1';}catch{return false;}}
   function publicTrackingHost(){return ['ghareebfencingsolutions.com','www.ghareebfencingsolutions.com','ghareebfence.com','www.ghareebfence.com'].includes(location.hostname)&&window.GFSTrackingPolicy?.contextAllowed()===true;}
+  // A cached policy without the default-on check can only verify saved choices.
+  function matchesReceipt(permissions){
+    if(window.GFSTrackingPolicy.matchesReceipt)return window.GFSTrackingPolicy.matchesReceipt(permissions);
+    const choice=window.GFSConsent?.snapshot();
+    return choice?.choiceId && choice.choiceId===permissions.choiceId && choice.noticeVersion===permissions.noticeVersion;
+  }
   let conversions = [], legacyReceipts = [];
-  try {
-    const saved=window.GFSTrackingPolicy?.anyAllowed()?JSON.parse(sessionStorage.getItem(conversionKey)||'[]'):[];
-    if(Array.isArray(saved))conversions=saved.filter(row=>row?.version===2 && receiptPattern.test(row.receipt||'') && row.host===location.hostname && Number.isFinite(row.at) && row.at<=Date.now() && Date.now()-row.at<conversionTTL && row.event?.receipt===row.receipt && row.data?.transaction_id===row.receipt && typeof row.permissions?.analytics==='boolean' && typeof row.permissions?.advertising==='boolean' && row.permissions.choiceId===window.GFSConsent?.snapshot().choiceId && row.permissions.noticeVersion===window.GFSConsent?.noticeVersion).slice(-100);
-    const legacy=JSON.parse(sessionStorage.getItem('gfs_conversion_receipts')||'[]');
-    if(Array.isArray(legacy))legacyReceipts=legacy.filter(id=>receiptPattern.test(id));
-  }catch{}
+  function eventCampaign(values){
+    return window.GFSTrackingPolicy?.eventCampaign?.(values)||{};
+  }
+  function restoreConversion(row){
+    // A previous page or release may have queued unscreened campaign text.
+    const attr=row.event.attribution;
+    row.event.attribution={...eventCampaign(attr),googlePaid:!!attr?.googlePaid,facebook:!!attr?.facebook};
+    const campaign=eventCampaign(row.data);
+    for(const key of campaignKeys)delete row.data[key];
+    Object.assign(row.data,campaign);
+    return row;
+  }
+  function refreshConversions(){
+    // Back/forward cache restores the old heap, while sessionStorage reflects
+    // what later pages already attempted. Merge before sending OR persisting.
+    if(!window.GFSTrackingPolicy?.anyAllowed())return;
+    try{
+      const legacy=JSON.parse(sessionStorage.getItem('gfs_conversion_receipts')||'[]');
+      if(Array.isArray(legacy))legacyReceipts=legacy.filter(id=>receiptPattern.test(id));
+      const saved=JSON.parse(sessionStorage.getItem(conversionKey)||'[]');
+      if(!Array.isArray(saved))return;
+      const byId=new Map(conversions.map(row=>[row.receipt,row]));
+      for(const row of saved.slice(-100)){
+        if(row?.version!==2 || !receiptPattern.test(row.receipt||'') || row.host!==location.hostname ||
+          !Number.isFinite(row.at) || row.at>Date.now() || Date.now()-row.at>=conversionTTL ||
+          row.event?.receipt!==row.receipt || row.data?.transaction_id!==row.receipt ||
+          typeof row.permissions?.analytics!=='boolean' || typeof row.permissions?.advertising!=='boolean' ||
+          !matchesReceipt(row.permissions))continue;
+        const prior=byId.get(row.receipt);
+        if(!prior)byId.set(row.receipt,restoreConversion(row));
+        else {
+          prior.invocations={...prior.invocations,...row.invocations};
+          if(row.ads)prior.ads=row.ads;
+        }
+      }
+      conversions=[...byId.values()].filter(row=>!legacyReceipts.includes(row.receipt) &&
+        row.at<=Date.now() && Date.now()-row.at<conversionTTL && matchesReceipt(row.permissions)).slice(-100);
+    }catch{} // Storage may be unavailable. Keep this page's in-memory flags.
+  }
+  refreshConversions();
   // Restore captured receipt context for first-party analytics after navigation.
   const restoredReceipts=window.GFS_ACCEPTED_RECEIPTS=window.GFS_ACCEPTED_RECEIPTS||[];
   for(const row of conversions)if(!restoredReceipts.some(event=>event.receipt===row.receipt))restoredReceipts.push(JSON.parse(JSON.stringify(row.event)));
@@ -441,8 +485,7 @@
       if(![...attributionKeys,'page','ref'].includes(key))continue;
       try{values[key]=decodeURIComponent(part.slice(at+1));}catch{}
     }
-    const clean=cleanAttribution(values),attribution={};
-    for(const key of ['utm_source','utm_medium','utm_campaign'])attribution[key]=String(clean[key]||'').slice(0,60);
+    const clean=cleanAttribution(values),attribution=eventCampaign(clean);
     attribution.googlePaid=Boolean(clean.gclid||clean.gbraid||clean.wbraid);
     attribution.facebook=Boolean(clean.fbclid);
     let ref='';try{ref=new URL(values.ref).hostname.slice(0,80);}catch{}
@@ -460,10 +503,9 @@
   }
   function flushConversionEvents(){
     if(!publicTrackingHost()||ownerTraffic())return;
-    conversions=conversions.filter(row=>row.at<=Date.now()&&Date.now()-row.at<conversionTTL);
+    refreshConversions();
     for(const row of conversions){
-      const choice=window.GFSConsent?.snapshot();
-      if(!choice?.choiceId||row.permissions.choiceId!==choice.choiceId||row.permissions.noticeVersion!==choice.noticeVersion)continue;
+      if(!matchesReceipt(row.permissions))continue;
       if(legacyReceipts.includes(row.receipt))continue; // Legacy markers cannot identify which platforms ran.
       if(window.GFSTrackingPolicy&&(!window.GFSTrackingPolicy.safeUrl(row.event.path)||!window.GFSTrackingPolicy.safeFields(row.data)))continue;
       if(row.permissions.analytics&&window.GFSTrackingPolicy.allowed('analytics')){
@@ -497,15 +539,31 @@
   function recordPermissions(record){
     const fields={},duplicates=new Set();
     for(const part of String(record.meta||'').split(' | ')){const at=part.indexOf('='),key=part.slice(0,at);if(!key.startsWith('privacy_'))continue;if(Object.hasOwn(fields,key))duplicates.add(key);try{fields[key]=decodeURIComponent(part.slice(at+1));}catch{duplicates.add(key);}}
-    const choice=window.GFSConsent?.snapshot(),sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId;
+    const choice=window.GFSConsent?.snapshot();
+    if(fields.privacy_state==='not_recorded'){
+      const permissions={choiceId:null,noticeVersion:fields.privacy_default_on,defaultOn:true};
+      const eligible=duplicates.size===0 && fields.privacy_context==='public' &&
+        Object.keys(fields).length===3 && matchesReceipt(permissions);
+      return {...permissions,analytics:eligible&&window.GFSTrackingPolicy.allowed('analytics'),advertising:eligible&&adsAllowed()};
+    }
+    const sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId&&fields.privacy_notice===choice.noticeVersion;
     return {choiceId:choice?.choiceId||null,noticeVersion:choice?.noticeVersion||null,analytics:Boolean(sameChoice&&fields.privacy_analytics==='granted'&&window.GFSTrackingPolicy.allowed('analytics')),advertising:Boolean(sameChoice&&fields.privacy_ads_measurement==='granted'&&adsAllowed())};
   }
-  function fireAnalytics(lead, receipt, kind='lead') {
+  function measureAccepted(result,prepared,record,kind){
+    if(!result.ok || record?.source==='ballpark-email-estimate')return;
+    // A visit linked to an earlier request is a visit, never a second acquisition.
+    const linkedVisit=kind==='booking' && prepared.action==='appointment_request';
+    if(!prepared.track && !linkedVisit)return;
+    try{fireAnalytics(record,result.id,kind==='booking'?'booking':'lead',linkedVisit);}catch{}
+  }
+  function fireAnalytics(lead, receipt, kind, linkedVisit) {
     if(!window.GFSTrackingPolicy?.anyAllowed())return;
     if(!receiptPattern.test(receipt||'')||ownerTraffic()||/^SYSTEM[ _-]*TEST\b/i.test(lead.name||'')||/system[ _-]*test/i.test(lead.source||''))return;
+    refreshConversions();
     const prior=conversions.find(row=>row.receipt===receipt);
     const event=prior?.event||receiptContext(lead,receipt,kind);
     const permissions=prior?.permissions||recordPermissions(lead);
+    if(linkedVisit && !permissions.analytics)return;
     if(!permissions.analytics&&!permissions.advertising)return;
     event.permissions={...permissions};
     if(event.trackingAllowed===false)return;
@@ -514,9 +572,9 @@
     if(!queue.some(row=>row.receipt===receipt))queue.push(event);
     if(queue.length>100)queue.shift();
     try{window.dispatchEvent(new CustomEvent('gfs-intake-accepted',{detail:event}));}catch{}
-    if(!publicTrackingHost()||legacyReceipts.includes(receipt))return;
+    if(linkedVisit||!publicTrackingHost()||legacyReceipts.includes(receipt))return;
     if(!prior){
-      conversions.push({version:2,receipt,permissions,host:location.hostname,at:event.at,event:JSON.parse(JSON.stringify(event)),data:{fence_type:String(lead.fenceType||'').slice(0,200),source:event.label,source_page:event.path,transaction_id:receipt,utm_source:event.attribution.utm_source,utm_medium:event.attribution.utm_medium,utm_campaign:event.attribution.utm_campaign},invocations:{}});
+      conversions.push({version:2,receipt,permissions,host:location.hostname,at:event.at,event:JSON.parse(JSON.stringify(event)),data:{fence_type:String(lead.fenceType||'').slice(0,200),source:event.label,source_page:event.path,transaction_id:receipt,...eventCampaign(event.attribution)},invocations:{}});
       conversions=conversions.slice(-100);persistConversions();
     }
     retryConversionEvents();
@@ -571,7 +629,7 @@
     let delivered;try{delivered=await routeIntake(row.record,row.kind,{...prepared,retryId:id});}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};}
     const {acceptedRecord,...receipt}=delivered;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track)try{fireAnalytics(acceptedRecord,result.id,row.kind==='booking'?'booking':'lead');}catch{}
+    measureAccepted(result,prepared,acceptedRecord,row.kind);
     return result;
   }
   function showPendingRecovery(){
