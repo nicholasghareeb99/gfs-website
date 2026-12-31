@@ -281,8 +281,8 @@ test('a stalled receipt check times out and recovers with Send still disabled', 
   expect(world.intakeAttempts).toHaveLength(1);
 });
 
-test('public-price Ballpark tells the visitor when a retry kept the original note', async ({page,context}) => {
-  const world = await mockSite(context,{pricing:'public',loseFirstReply:true});
+for (const pricing of ['public','private']) test(pricing + '-price Ballpark tells the visitor when a retry kept the original note', async ({page,context}) => {
+  const world = await mockSite(context,{pricing,loseFirstReply:true});
   await page.goto(calculator);
   await cedar(page);
   await page.locator('#bp-linear-feet').fill('151');

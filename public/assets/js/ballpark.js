@@ -1249,13 +1249,17 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     serverPrice.runId++;
     if (serverPrice.controller) { try { serverPrice.controller.abort(); } catch (e) { /* already finished */ } serverPrice.controller = null; }
   }
+  const unsentNoteWarning = ' Your new note was not sent. Call (419) 214-2107 to add it.';
   function serverPriceSettle(key, phase, result) {
     if (serverPrice.key !== key) return;   // the project changed: latest wins
     clearTimeout(serverPrice.deadline); serverPrice.deadline = 0;
     serverPrice.runId++;                   // anything still in flight for this ask is finished with
     serverPrice.phase = phase; serverPrice.result = result; serverPrice.controller = null;
     const note = el('bp-success');
-    if (note && note.classList.contains('show')) note.textContent = phase === 'ok' ? 'Your price range is ready.' : 'Your request has been received. We will get your price to you.';
+    if (note && note.classList.contains('show')) {
+      const warning = note.textContent.endsWith(unsentNoteWarning) ? unsentNoteWarning : '';
+      note.textContent = (phase === 'ok' ? 'Your price range is ready.' : 'Your request has been received. We will get your price to you.') + warning;
+    }
     try { updateAll(); } catch (e) { console.warn('[Ghareeb Ballpark] redraw skipped:', e); }
   }
   // This ask did not give a range. When it may work later (service busy or down,
@@ -2261,7 +2265,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         pricingReceiptAt = result.reused ? (nextPricing === pricingReceipt ? pricingReceiptAt : 0) : Date.now();
         pricingReceipt = nextPricing;
         successEl.textContent=result.reused?'This project request has already been received.':result.requestAction==='project_update'?'Your project update has been received for review.':price.requiresReview?(price.reason==='server'?'Your request has been received.':price.reason==='prices'||price.reason==='request'||price.reason==='selection'?'Your request has been received. We will get your price to you.':'Your quote request has been received. Our team will review your selected height and project details, then follow up with you.'):'Your price range is ready.';
-        if (result.noteChanged) successEl.textContent += ' Your new note was not sent. Call (419) 214-2107 to add it.';
+        if (result.noteChanged) successEl.textContent += unsentNoteWarning;
         const emailInput = el('bp-email-address');
         if (emailInput && !emailInput.value) emailInput.value = String(fd.get('email') || '').trim();
         // UNLOCK the price reveal
