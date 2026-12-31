@@ -294,6 +294,10 @@
     const privacy=window.GFSConsent?.snapshot();
     parts.push('privacy_context='+ (window.GFSTrackingPolicy?.contextAllowed()?'public':'excluded'));
     parts.push('privacy_state='+ (privacy?.choiceId?'browser_choice_unverified':'not_recorded'));
+    // Never describe an opt-out default as explicit consent. Old requests
+    // without this marker (including GPC requests) stay unmeasured.
+    if(privacy?.authority==='not_recorded' && privacy.analytics && privacy.advertising)
+      parts.push('privacy_default_on='+encodeURIComponent(privacy.noticeVersion));
     if(privacy?.choiceId){parts.push('privacy_choice_id='+encodeURIComponent(privacy.choiceId),'privacy_notice='+encodeURIComponent(privacy.noticeVersion),'privacy_recorded_at_client='+privacy.recordedAtClient,'privacy_analytics='+ (privacy.analytics?'granted':'denied'),'privacy_ads_measurement='+ (privacy.advertising?'granted':'denied'),'privacy_ad_personalization=denied');}
     return parts.join(' | ');
   }
@@ -333,7 +337,7 @@
   // creates the matching Firestore intake independently of the visitor's browser.
   const inflight=new Map();
   // Requests not yet confirmed, kept in this tab's memory too: when this browser cannot save (storage blocked or
-  // full), a retry of the same unchanged request must still send the same receipt id, or a request whose reply
+  // full), a retry of the same request must still send the same receipt id, or a request whose reply
   // was lost would reach the office twice. Cleared when confirmed; never outlives the tab.
   const memoryPending=new Map();
   function readPending(key){try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows:[];}catch{return[];}}
@@ -343,13 +347,85 @@
     if (record.estimate_email_opt_in) fields.push(record.estimate_email_opt_in);
     return JSON.stringify(fields);
   }
+  // The first paragraph is generated from the project answers. What the
+  // visitor types after it can change while the original is still pending.
+  function retryFingerprint(kind, record) {
+    const notes = (record.notes || '').split('\n\n')[0];
+    return intakeFingerprint(kind, {...record, notes});
+  }
+
+  const checkingKey = 'gfs-checking-v1:' + location.pathname;
+  function activeCheck() {
+    try { return JSON.parse(sessionStorage.getItem(checkingKey)); } catch { return null; }
+  }
+  function finishCheck(id) {
+    try { if (activeCheck()?.id === id) sessionStorage.removeItem(checkingKey); } catch {}
+  }
+  async function confirmedIntake(row, poll) {
+    const receipt = 'web_' + row.id;
+    const confirm = row.kind === 'booking' ? 'booking' : 'estimate';
+    // After a POST the office may still be writing. Before a POST, only a
+    // matching "waiting" reply authorizes another attempt at delivery.
+    for (const delay of poll ? [0, 600, 1500, 3000, 4000, 5000] : [0]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      let response, result;
+      try {
+        response = await fetch('/.netlify/functions/ballpark-price', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({confirm, receipt}), signal: AbortSignal.timeout(6000)
+        });
+        if (poll && (response.status === 408 || response.status === 429 || response.status >= 500)) continue;
+        result = await response.json();
+      } catch (error) {
+        // A fetch rejection or interrupted body read is transient. A
+        // completed reply with invalid JSON is not an office receipt.
+        if (poll && (!response || ['TypeError', 'TimeoutError', 'AbortError', 'NetworkError'].includes(error?.name))) continue;
+        throw error;
+      }
+      if (response.ok && result?.received === receipt) return true;
+      if (response.status !== 409 || result?.waiting !== receipt) throw Error('Confirmation unavailable');
+    }
+    return false;
+  }
+  function waitingMessage(sent, durable) {
+    const state = sent
+      ? 'We sent your request but could not confirm it yet. You can check again or call (419) 214-2107.'
+      : 'Please retry with the same reference or call (419) 214-2107.';
+    return 'Waiting for confirmation. ' + state + (durable
+      ? ' Your details are saved in this browser.'
+      : ' Your details are kept only in this open tab. Closing or reloading it loses them.');
+  }
+  async function reuseReceipt(result, kind) {
+    if (result.sync === 'confirmed') return result;
+    // Older tabs saved a reference on transport success alone. Check it
+    // without ever making another submission for that reference.
+    try {
+      if (await confirmedIntake({id:result.id.slice(4), kind}, false)) {
+        window.GFSRequestFlow?.confirmSaved?.(result.flowId, result.id);
+        return {...result, sync:'confirmed'};
+      }
+    } catch { /* Keep the same reference for the next check. */ }
+    return {ok:false, errors:['Waiting for confirmation. Please retry or call (419) 214-2107.']};
+  }
+  function acceptedIntake(row, noteChanged = false) {
+    memoryPending.delete(row.id);
+    try {
+      const current = pendingRows();
+      if (current.some(item => item?.id === row.id)) {
+        localStorage.setItem(pendingKey, JSON.stringify(current.filter(item => item?.id !== row.id)));
+      }
+    } catch {}
+    return {ok:true, id:'web_'+row.id, receipt:'netlify', sync:'confirmed', acceptedRecord:row.record, acceptedKey:row.flowKey, noteChanged};
+  }
   async function routeIntake(record,kind,requestScope={}){
     const baseFingerprint=intakeFingerprint(kind,record);
     const scopeSuffix=requestScope.scope?'|flow='+requestScope.scope:'';
     const fingerprint=baseFingerprint+scopeSuffix;
     const legacyFingerprint=intakeFingerprint(kind,record,true)+scopeSuffix;
     const matchesPricing=row=>(row.record.pricing_project||'')===(record.pricing_project||'')&&(row.record.price_range_shown||'')===(record.price_range_shown||'');
-    if(inflight.has(fingerprint))return inflight.get(fingerprint);
+    const project = retryFingerprint(kind, record);
+    const retryKey = project + scopeSuffix;
+    if(inflight.has(retryKey))return inflight.get(retryKey);
     const run=(async()=>{
       const storageKey='gfs-intake-pending-v1';const pending=readPending(storageKey),remembered=[...memoryPending.values()];
       const find=test=>pending.find(test)||remembered.find(test);
@@ -357,6 +433,11 @@
       let row=requestScope.retryId?find(x=>x.id===requestScope.retryId&&matches(x)):find(matches);
       if(requestScope.retryId&&!row)return{ok:false,errors:['This saved request changed or is no longer pending. Review the form before sending.']};
       if(!row&&requestScope.scope&&requestScope.legacyRecoveryAllowed)row=find(x=>x.fingerprint===baseFingerprint);
+      // Keep the exact original submission and attribution. Never collapse
+      // different projects, visit times, drawings or displayed ranges.
+      if (!row) row = find(x => x?.kind === kind && recoveryScope(x) === (requestScope.scope || '') &&
+        x.record.source === record.source && retryFingerprint(kind, x.record) === project);
+      const retrying = Boolean(row);
       if(!row){row={id:crypto.randomUUID(),kind,record,fingerprint,at:Date.now(),origin:location.origin};if(requestScope.flowId&&/^[a-f0-9]{64}$/.test(requestScope.key||''))row.flowKey=requestScope.key;}
       memoryPending.delete(row.id);memoryPending.set(row.id,row);while(memoryPending.size>25)memoryPending.delete(memoryPending.keys().next().value);
       if(!pending.some(x=>x.id===row.id))pending.push(row);
@@ -377,30 +458,43 @@
         body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value??''));
         body.append('photo',new Blob([bytes],{type:prefix.slice(5,prefix.indexOf(';'))}),'customer-property.'+(prefix.includes('jpeg')?'jpg':prefix.includes('png')?'png':'webp'));headers={};
       }
+      const noteChanged = submittedRecord.notes !== record.notes;
+      let sent = false;
       try{
-        const response=await fetch('/_netlify-forms.html',{method:'POST',headers,body,signal:AbortSignal.timeout(18000)});
-        if(!response.ok)throw Error('Form delivery failed');
-        memoryPending.delete(row.id);
-        try{const current=readPending(storageKey);if(current.some(x=>x&&x.id===row.id))localStorage.setItem(storageKey,JSON.stringify(current.filter(x=>x.id!==row.id)));}catch{}
-        return {ok:true,id:'web_'+row.id,receipt:'netlify',sync:'pending',acceptedRecord:submittedRecord};
+        // A lost reply may follow a successful write. Check before resending.
+        if (!retrying || !await confirmedIntake(row, false)) {
+          const response=await fetch('/_netlify-forms.html',{method:'POST',headers,body,signal:AbortSignal.timeout(18000)});
+          if (!response.ok) throw Error('Delivery unavailable');
+          sent = true;
+          if (durable && requestScope.flowId) {
+            try { sessionStorage.setItem(checkingKey, JSON.stringify({id:row.id, at:Date.now()})); } catch {}
+          }
+          if (!await confirmedIntake(row, true)) throw Error('Still waiting');
+        }
+        return acceptedIntake(row, noteChanged);
       }catch{
         // The reply may have been lost after the office received it: a retry from here sends the same receipt id.
-        return {ok:false,pendingRetention:durable?'browser':'tab',errors:[durable
-          ?'Your request has not been confirmed. Please retry or call (419) 214-2107. Your details are saved in this browser, and retrying resends the same request rather than a new one.'
-          :'Your request has not been confirmed. Please retry from this page or call (419) 214-2107. This browser is not saving your details: they are kept only in this open tab, so closing or reloading it loses them.']};
+        return {ok:false,pendingRetention:durable?'browser':'tab',errors:[waitingMessage(sent, durable)]};
+      } finally {
+        finishCheck(row.id);
       }
-    })();inflight.set(fingerprint,run);try{return await run;}finally{inflight.delete(fingerprint);}
+    })();inflight.set(retryKey,run);try{return await run;}finally{inflight.delete(retryKey);}
   }
   async function submitRecordWithFlow(record,kind,options={}){
     let prepared={record,kind,track:record.source!=='ballpark-email-estimate'&&!/(?:request_action=)(?:email_estimate|appointment_request|project_update)(?:\s*\||$)/.test(record.meta||'')};
     try{if(window.GFSRequestFlow)prepared=await window.GFSRequestFlow.prepare(record,kind,options);}catch{return{ok:false,errors:['We could not prepare this project request. Please retry or call our office.']};}
     if(prepared.decision)return{ok:false,requiresDecision:prepared.decision,errors:prepared.errors};
-    if(prepared.reuse)return prepared.reuse;
+    if(prepared.reuse)return reuseReceipt(prepared.reuse,kind);
     let delivered;
     try{delivered=await routeIntake(prepared.record,kind,prepared);}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This request could not be confirmed. Please retry or call our office.']};}
-    const {acceptedRecord,...receipt}=delivered;
+    return finishSubmission(prepared, delivered);
+  }
+  function finishSubmission(prepared, delivered) {
+    const {acceptedRecord,acceptedKey,...receipt}=delivered;
+    // Commit the original answers, never the edited note that stayed here.
+    if (acceptedKey && /^[a-f0-9]{64}$/.test(acceptedKey)) prepared.key = acceptedKey;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track&&acceptedRecord.source!=='ballpark-email-estimate'){try{fireAnalytics(acceptedRecord,result.id,kind==='booking'?'booking':'lead');}catch{}}
+    measureAccepted(result,prepared,acceptedRecord,prepared.kind);
     return result;
   }
   const filledHoneypot = input => String(input?.['bot-field'] ?? '').trim().length > 0;
@@ -422,13 +516,53 @@
   let conversionTimer = null, conversionPolls = 0;
   function ownerTraffic(){try{return localStorage.getItem('gfs_owner')==='1';}catch{return false;}}
   function publicTrackingHost(){return ['ghareebfencingsolutions.com','www.ghareebfencingsolutions.com','ghareebfence.com','www.ghareebfence.com'].includes(location.hostname)&&window.GFSTrackingPolicy?.contextAllowed()===true;}
+  // A cached policy without the default-on check can only verify saved choices.
+  function matchesReceipt(permissions){
+    if(window.GFSTrackingPolicy.matchesReceipt)return window.GFSTrackingPolicy.matchesReceipt(permissions);
+    const choice=window.GFSConsent?.snapshot();
+    return choice?.choiceId && choice.choiceId===permissions.choiceId && choice.noticeVersion===permissions.noticeVersion;
+  }
   let conversions = [], legacyReceipts = [];
-  try {
-    const saved=window.GFSTrackingPolicy?.anyAllowed()?JSON.parse(sessionStorage.getItem(conversionKey)||'[]'):[];
-    if(Array.isArray(saved))conversions=saved.filter(row=>row?.version===2 && receiptPattern.test(row.receipt||'') && row.host===location.hostname && Number.isFinite(row.at) && row.at<=Date.now() && Date.now()-row.at<conversionTTL && row.event?.receipt===row.receipt && row.data?.transaction_id===row.receipt && typeof row.permissions?.analytics==='boolean' && typeof row.permissions?.advertising==='boolean' && row.permissions.choiceId===window.GFSConsent?.snapshot().choiceId && row.permissions.noticeVersion===window.GFSConsent?.noticeVersion).slice(-100);
-    const legacy=JSON.parse(sessionStorage.getItem('gfs_conversion_receipts')||'[]');
-    if(Array.isArray(legacy))legacyReceipts=legacy.filter(id=>receiptPattern.test(id));
-  }catch{}
+  function eventCampaign(values){
+    return window.GFSTrackingPolicy?.eventCampaign?.(values)||{};
+  }
+  function restoreConversion(row){
+    // A previous page or release may have queued unscreened campaign text.
+    const attr=row.event.attribution;
+    row.event.attribution={...eventCampaign(attr),googlePaid:!!attr?.googlePaid,facebook:!!attr?.facebook};
+    const campaign=eventCampaign(row.data);
+    for(const key of campaignKeys)delete row.data[key];
+    Object.assign(row.data,campaign);
+    return row;
+  }
+  function refreshConversions(){
+    // Back/forward cache restores the old heap, while sessionStorage reflects
+    // what later pages already attempted. Merge before sending OR persisting.
+    if(!window.GFSTrackingPolicy?.anyAllowed())return;
+    try{
+      const legacy=JSON.parse(sessionStorage.getItem('gfs_conversion_receipts')||'[]');
+      if(Array.isArray(legacy))legacyReceipts=legacy.filter(id=>receiptPattern.test(id));
+      const saved=JSON.parse(sessionStorage.getItem(conversionKey)||'[]');
+      if(!Array.isArray(saved))return;
+      const byId=new Map(conversions.map(row=>[row.receipt,row]));
+      for(const row of saved.slice(-100)){
+        if(row?.version!==2 || !receiptPattern.test(row.receipt||'') || row.host!==location.hostname ||
+          !Number.isFinite(row.at) || row.at>Date.now() || Date.now()-row.at>=conversionTTL ||
+          row.event?.receipt!==row.receipt || row.data?.transaction_id!==row.receipt ||
+          typeof row.permissions?.analytics!=='boolean' || typeof row.permissions?.advertising!=='boolean' ||
+          !matchesReceipt(row.permissions))continue;
+        const prior=byId.get(row.receipt);
+        if(!prior)byId.set(row.receipt,restoreConversion(row));
+        else {
+          prior.invocations={...prior.invocations,...row.invocations};
+          if(row.ads)prior.ads=row.ads;
+        }
+      }
+      conversions=[...byId.values()].filter(row=>!legacyReceipts.includes(row.receipt) &&
+        row.at<=Date.now() && Date.now()-row.at<conversionTTL && matchesReceipt(row.permissions)).slice(-100);
+    }catch{} // Storage may be unavailable. Keep this page's in-memory flags.
+  }
+  refreshConversions();
   // Restore captured receipt context for first-party analytics after navigation.
   const restoredReceipts=window.GFS_ACCEPTED_RECEIPTS=window.GFS_ACCEPTED_RECEIPTS||[];
   for(const row of conversions)if(!restoredReceipts.some(event=>event.receipt===row.receipt))restoredReceipts.push(JSON.parse(JSON.stringify(row.event)));
@@ -441,8 +575,7 @@
       if(![...attributionKeys,'page','ref'].includes(key))continue;
       try{values[key]=decodeURIComponent(part.slice(at+1));}catch{}
     }
-    const clean=cleanAttribution(values),attribution={};
-    for(const key of ['utm_source','utm_medium','utm_campaign'])attribution[key]=String(clean[key]||'').slice(0,60);
+    const clean=cleanAttribution(values),attribution=eventCampaign(clean);
     attribution.googlePaid=Boolean(clean.gclid||clean.gbraid||clean.wbraid);
     attribution.facebook=Boolean(clean.fbclid);
     let ref='';try{ref=new URL(values.ref).hostname.slice(0,80);}catch{}
@@ -460,10 +593,9 @@
   }
   function flushConversionEvents(){
     if(!publicTrackingHost()||ownerTraffic())return;
-    conversions=conversions.filter(row=>row.at<=Date.now()&&Date.now()-row.at<conversionTTL);
+    refreshConversions();
     for(const row of conversions){
-      const choice=window.GFSConsent?.snapshot();
-      if(!choice?.choiceId||row.permissions.choiceId!==choice.choiceId||row.permissions.noticeVersion!==choice.noticeVersion)continue;
+      if(!matchesReceipt(row.permissions))continue;
       if(legacyReceipts.includes(row.receipt))continue; // Legacy markers cannot identify which platforms ran.
       if(window.GFSTrackingPolicy&&(!window.GFSTrackingPolicy.safeUrl(row.event.path)||!window.GFSTrackingPolicy.safeFields(row.data)))continue;
       if(row.permissions.analytics&&window.GFSTrackingPolicy.allowed('analytics')){
@@ -497,15 +629,31 @@
   function recordPermissions(record){
     const fields={},duplicates=new Set();
     for(const part of String(record.meta||'').split(' | ')){const at=part.indexOf('='),key=part.slice(0,at);if(!key.startsWith('privacy_'))continue;if(Object.hasOwn(fields,key))duplicates.add(key);try{fields[key]=decodeURIComponent(part.slice(at+1));}catch{duplicates.add(key);}}
-    const choice=window.GFSConsent?.snapshot(),sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId;
+    const choice=window.GFSConsent?.snapshot();
+    if(fields.privacy_state==='not_recorded'){
+      const permissions={choiceId:null,noticeVersion:fields.privacy_default_on,defaultOn:true};
+      const eligible=duplicates.size===0 && fields.privacy_context==='public' &&
+        Object.keys(fields).length===3 && matchesReceipt(permissions);
+      return {...permissions,analytics:eligible&&window.GFSTrackingPolicy.allowed('analytics'),advertising:eligible&&adsAllowed()};
+    }
+    const sameChoice=duplicates.size===0&&fields.privacy_state==='browser_choice_unverified'&&fields.privacy_context==='public'&&choice?.choiceId&&fields.privacy_choice_id===choice.choiceId&&fields.privacy_notice===choice.noticeVersion;
     return {choiceId:choice?.choiceId||null,noticeVersion:choice?.noticeVersion||null,analytics:Boolean(sameChoice&&fields.privacy_analytics==='granted'&&window.GFSTrackingPolicy.allowed('analytics')),advertising:Boolean(sameChoice&&fields.privacy_ads_measurement==='granted'&&adsAllowed())};
   }
-  function fireAnalytics(lead, receipt, kind='lead') {
+  function measureAccepted(result,prepared,record,kind){
+    if(!result.ok || record?.source==='ballpark-email-estimate')return;
+    // A visit linked to an earlier request is a visit, never a second acquisition.
+    const linkedVisit=kind==='booking' && prepared.action==='appointment_request';
+    if(!prepared.track && !linkedVisit)return;
+    try{fireAnalytics(record,result.id,kind==='booking'?'booking':'lead',linkedVisit);}catch{}
+  }
+  function fireAnalytics(lead, receipt, kind, linkedVisit) {
     if(!window.GFSTrackingPolicy?.anyAllowed())return;
     if(!receiptPattern.test(receipt||'')||ownerTraffic()||/^SYSTEM[ _-]*TEST\b/i.test(lead.name||'')||/system[ _-]*test/i.test(lead.source||''))return;
+    refreshConversions();
     const prior=conversions.find(row=>row.receipt===receipt);
     const event=prior?.event||receiptContext(lead,receipt,kind);
     const permissions=prior?.permissions||recordPermissions(lead);
+    if(linkedVisit && !permissions.analytics)return;
     if(!permissions.analytics&&!permissions.advertising)return;
     event.permissions={...permissions};
     if(event.trackingAllowed===false)return;
@@ -514,9 +662,9 @@
     if(!queue.some(row=>row.receipt===receipt))queue.push(event);
     if(queue.length>100)queue.shift();
     try{window.dispatchEvent(new CustomEvent('gfs-intake-accepted',{detail:event}));}catch{}
-    if(!publicTrackingHost()||legacyReceipts.includes(receipt))return;
+    if(linkedVisit||!publicTrackingHost()||legacyReceipts.includes(receipt))return;
     if(!prior){
-      conversions.push({version:2,receipt,permissions,host:location.hostname,at:event.at,event:JSON.parse(JSON.stringify(event)),data:{fence_type:String(lead.fenceType||'').slice(0,200),source:event.label,source_page:event.path,transaction_id:receipt,utm_source:event.attribution.utm_source,utm_medium:event.attribution.utm_medium,utm_campaign:event.attribution.utm_campaign},invocations:{}});
+      conversions.push({version:2,receipt,permissions,host:location.hostname,at:event.at,event:JSON.parse(JSON.stringify(event)),data:{fence_type:String(lead.fenceType||'').slice(0,200),source:event.label,source_page:event.path,transaction_id:receipt,...eventCampaign(event.attribution)},invocations:{}});
       conversions=conversions.slice(-100);persistConversions();
     }
     retryConversionEvents();
@@ -552,8 +700,9 @@
     return null;
     }catch{return null;}
   }
-  async function retryPendingRequest(id){
-    if(!recoveryAllowed())return{ok:false,errors:['Saved requests can only be reviewed on the public website.']};
+  function retryPendingRequest(id) { return recoverRequest(id, false); }
+  async function recoverRequest(id, checkOnly){
+    if(!checkOnly && !recoveryAllowed())return{ok:false,errors:['Saved requests can only be reviewed on the public website.']};
     const matches=pendingRows().filter(row=>row?.id===id),row=matches.length===1?matches[0]:null,scope=recoveryScope(row);
     if(scope===null||scope&&!window.GFSRequestFlow)return{ok:false,errors:['This saved request needs manual review. Please call (419) 214-2107 with its reference before sending another request.']};
     // Use the original flow, not whichever project happens to be open now.
@@ -563,16 +712,60 @@
     let prepared={record:row.record,kind:row.kind,track:!followup};
     try{if(window.GFSRequestFlow)prepared=await window.GFSRequestFlow.prepare(row.record,row.kind,{flowId:scope||undefined,mode:followup?'update':'initial'});}catch{return{ok:false,errors:['We could not prepare this saved request. Please retry or call (419) 214-2107 with its reference.']};}
     if(prepared.decision)return{ok:false,requiresDecision:prepared.decision,errors:prepared.errors};
-    if(prepared.reuse)return prepared.reuse.id==='web_'+id?prepared.reuse:{ok:false,errors:['This project already has a different received request. Please call our office before retrying.']};
+    if(prepared.reuse)return prepared.reuse.id==='web_'+id?reuseReceipt(prepared.reuse,row.kind):{ok:false,errors:['This project already has a different received request. Please call our office before retrying.']};
     if(Boolean(prepared.action)!==followup&&scope){window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This project context changed. Please call our office with the saved reference.']};}
     // prepare reserves the original flow; its decorated follow-up record must
     // not replace the exact payload already sent under this request UUID.
     prepared={...prepared,record:row.record,key:row.flowKey||prepared.key,track:!followup&&prepared.track};
-    let delivered;try{delivered=await routeIntake(row.record,row.kind,{...prepared,retryId:id});}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};}
-    const {acceptedRecord,...receipt}=delivered;
-    const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    if(result.ok&&prepared.track)try{fireAnalytics(acceptedRecord,result.id,row.kind==='booking'?'booking':'lead');}catch{}
-    return result;
+    let delivered;
+    if (checkOnly) {
+      // This path cannot send a form, even when the lookup says "waiting".
+      try {
+        if (await confirmedIntake(row, true)) delivered = acceptedIntake(row);
+      } catch { /* Still unconfirmed. Leave the saved form for manual review. */ }
+      if (!delivered) delivered = {ok:false, errors:[waitingMessage(true, true)]};
+    } else {
+      try { delivered = await routeIntake(row.record, row.kind, {...prepared, retryId:id}); }
+      catch {
+        window.GFSRequestFlow?.cancel(prepared);
+        return {ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};
+      }
+    }
+    return finishSubmission(prepared, delivered);
+  }
+  // A reload interrupts the receipt lookup. Resume only a recent lookup
+  // from this tab, path and project. Never post saved form data on load.
+  async function resumeCheck() {
+    const active = activeCheck();
+    if (!active || !Number.isFinite(active.at)) return;
+    const age = Date.now() - active.at;
+    if (age < 0 || age >= 120000) return;
+    const row = pendingRows().find(item => item?.id === active.id);
+    const scope = recoveryScope(row);
+    if (!scope) return;
+    const form = document.querySelector('[data-lead-form], #bp-form');
+    const flow = window.GFSRequestFlow;
+    if (!form || flow?.optionsFor(form).flowId !== scope) return;
+    const button = form.querySelector('[type="submit"]');
+    if (!button) return;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Checking your request…';
+    flow.setBusy(form, true);
+    try {
+      const result = await recoverRequest(active.id, true);
+      flow.showResult(form, result);
+      const message = form.querySelector(result.ok ? '.form-success' : '.form-error');
+      if (message) {
+        message.textContent = result.ok ? 'We received your request. We will contact you about the next step.' : result.errors.join(' ');
+        message.classList.add('show');
+      }
+    } finally {
+      finishCheck(active.id);
+      flow.setBusy(form, false);
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
   function showPendingRecovery(){
     if(!recoveryAllowed()||!document.createElement||!document.querySelector||document.getElementById?.('gfs-pending-recovery'))return;
@@ -736,7 +929,7 @@
       if(submitBtn?.disabled)return;
       const successEl = form.querySelector('.form-success');
       const errorEl = form.querySelector('.form-error');
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label = submitBtn.textContent; submitBtn.textContent = 'Sending...'; }
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label ||= submitBtn.textContent; submitBtn.textContent = 'Sending and checking…'; }
       if (successEl) successEl.classList.remove('show');
       if (errorEl) errorEl.classList.remove('show');
       window.GFSRequestFlow?.setBusy(form,true);
@@ -763,6 +956,7 @@
           successEl.textContent = isBooking
             ? '\u2713 We received your preferred date and time. We will ' + how + ' to confirm the visit.'
             : '\u2713 Thanks! Your request has been received. We will review your project and ' + how + ' about the next step.';
+          if (result.noteChanged) successEl.textContent += ' Your new note was not sent. Call (419) 214-2107 to add it.';
           successEl.classList.add('show');
         }
         if(!window.GFSRequestFlow)form.reset();
@@ -779,17 +973,48 @@
 
       if (submitBtn) {
         submitBtn.disabled = false;
-        submitBtn.textContent = submitBtn.dataset.label || 'Submit';
+        submitBtn.textContent = result.pendingRetention ? 'Retry with the same reference' : submitBtn.dataset.label || 'Submit';
       }
     });
     const button = form.querySelector('[type="submit"]');
-    if (button) button.disabled = false;
+    if (button) {
+      button.setAttribute('aria-live', 'polite');
+      button.disabled = false;
+    }
     form.querySelector('[data-form-fallback]')?.setAttribute('hidden', '');
   }
 
+  const otherStates = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MN MS MO MT NE NV NH NJ NM NY NC ND OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
+  const otherNames = /(?:^|[\s,])(?:Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|District of Columbia|Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)$/i;
+  function addressHint(input) {
+    if (!input?.parentElement) return;
+    const end = input.value.trim().replace(/,?\s+(?:USA|United States)$/i,'').replace(/,?\s+\d{5}(?:-\d{4})?$/,'').trim();
+    const code = end.match(/(?:^|[\s,])([a-z]{2})$/i)?.[1];
+    const outside = otherStates.has(code?.toUpperCase()) || otherNames.test(end);
+    let note = input.parentElement.querySelector('[data-coverage-note]');
+    if (outside && !note) {
+      note = document.createElement('small');
+      note.dataset.coverageNote = '';
+      note.id = input.id + '-coverage';
+      note.setAttribute('role','status');
+      note.style.cssText = 'display:block;margin-top:6px;line-height:1.5';
+      input.after(note);
+      input.setAttribute('aria-describedby', [input.getAttribute('aria-describedby'), note.id].filter(Boolean).join(' '));
+    }
+    if (note) note.textContent = outside ? "We work in Northwest Ohio and Southeast Michigan. We'll check your address before we confirm a visit." : '';
+  }
+
   function init() {
+    document.querySelectorAll('input[name="address"]').forEach(input => {
+      input.addEventListener('input', () => addressHint(input));
+      input.addEventListener('change', () => addressHint(input));
+    });
     document.querySelectorAll('[data-lead-form]').forEach(bindForm);
-    showPendingRecovery();
+    document.querySelectorAll('input[name="address"]').forEach(addressHint);
+    // Allow the calculator to bind its form before resolving its project.
+    if (activeCheck() && document.querySelector('#bp-form')) {
+      setTimeout(() => resumeCheck().finally(showPendingRecovery), 0);
+    } else resumeCheck().finally(showPendingRecovery);
     retryConversionEvents();
   }
 
@@ -849,5 +1074,5 @@
   }
 
   // Public API
-  window.GFSLeads = { submit, submitBooking, buildLead, validate, bindForm, getAttribution, retryConversionEvents, retryPendingRequest, wireReach, flagReach, reachOf, collectForm };
+  window.GFSLeads = { addressHint, submit, submitBooking, buildLead, validate, bindForm, getAttribution, retryConversionEvents, retryPendingRequest, wireReach, flagReach, reachOf, collectForm };
 })();

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<link rel="preload" as="image" fetchpriority="high" imagesrcset="/assets/img/performance-v12/7048233f435867bf-480.webp 480w, /assets/img/performance-v12/7048233f435867bf-800.webp 800w" imagesizes="(max-width: 480px) 240px, 100vw">
 <meta name="theme-color" content="#1A2E40">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -240,7 +241,7 @@
 <main id="main">
 <aside class="studio-quote-context" id="studio-quote-context" aria-label="Selected fence style" hidden></aside>
 <section class="page-header page-header--photo">
-  <div class="ph__bg" data-editable-img="pagehero.img" aria-hidden="true"><img src="/assets/img/performance-v12/7048233f435867bf-1600.webp" alt="Pine privacy fence around a Toledo pool yard" loading="eager" decoding="async" srcset="/assets/img/performance-v12/7048233f435867bf-480.webp 480w, /assets/img/performance-v12/7048233f435867bf-960.webp 960w, /assets/img/performance-v12/7048233f435867bf-1600.webp 1600w" sizes="100vw" width="1600" height="1200"></div>
+  <div class="ph__bg" data-editable-img="pagehero.img" aria-hidden="true"><img src="/assets/img/performance-v12/7048233f435867bf-1600.webp" alt="Pine privacy fence around a Toledo pool yard" loading="eager" decoding="async" fetchpriority="high" srcset="/assets/img/performance-v12/7048233f435867bf-480.webp 480w, /assets/img/performance-v12/7048233f435867bf-800.webp 800w" sizes="(max-width: 480px) 240px, 100vw" width="1600" height="1200"></div>
   <div class="ph__scrim" aria-hidden="true"></div>
   <div class="container ph__content">
     <div class="breadcrumbs"><a href="../../">Home</a> <span>/</span> <a href="../../quote/">Quote</a> <span>/</span> Book Consultation</div>
@@ -291,20 +292,20 @@
 <div class="form-grid" style="margin-top: 20px;">
             <div>
               <label class="form-label" for="bk-date">Preferred date *</label>
-              <input id="bk-date" name="date" type="date" class="form-input" required>
+              <input id="bk-date" aria-describedby="bk-date-note" name="date" type="date" class="form-input" required>
               <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-date-note">
-                We measure Monday&ndash;Saturday.
+                Pick the day you would like us to come.
               </p>
             </div>
             <div>
               <label class="form-label" for="bk-time">Preferred time *</label>
-              <select id="bk-time" name="time" class="form-select" required>
+              <select id="bk-time" aria-describedby="bk-slot-note" name="time" class="form-select" required>
                 <option value="">Select a time</option>
                 <option>Morning (8 am &ndash; 12 pm)</option>
                 <option>Afternoon (12 &ndash; 5 pm)</option>
                 <option>Evening (5 &ndash; 6 pm)</option>
               </select>
-              <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-slot-note"></p>
+              <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-slot-note" aria-live="polite"></p>
             </div>
             <div>
               <label class="form-label" for="fld-project-type-6">Project Type</label>
@@ -466,7 +467,7 @@
 <script src="/assets/js/project-context.js?v=downriver-20260920" defer></script>
 <script src="/assets/js/request-flow.js?v=kit-eea9b3ca797f" defer></script>
 <script src="../../assets/js/leads.js?v=site-use-1" defer></script>
-<script src="../../assets/js/availability.js?v=20261120" defer></script>
+<script src="../../assets/js/availability.js?v=visit-preferences-2" defer></script>
 <script src="../../assets/js/sanitize-overrides.js?v=20260920-empty-image" defer></script>
 <script src="../../assets/js/cms-core.js?v=photos-20260919" defer></script>
 <script src="../../assets/js/edit-mode.js?v=20261114-nopw" defer></script>

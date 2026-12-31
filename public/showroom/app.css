@@ -1421,3 +1421,18 @@ body:not(.open-book) :is(.book-photo,.book-info,.book-contents),
   #v-ar .ar-row{gap:5px}
   #v-ar .ar-row .chip{font-size:13px;padding-inline:9px}
 }
+
+/* Keep the brochure controls clear of the bottom of the printed page. */
+@media (any-pointer:coarse){
+  .top .pill,.overview .chip,.overview .ov-close,.toc-close{min-height:44px;min-width:44px}
+  .pager button,.br-full .pager button{width:44px;height:44px;border-radius:50%;flex:none}
+  body:not(.br-full):not(.chrome-hidden) #v-brochure .stage{padding-bottom:calc(var(--dock-clear,100px) + 56px)}
+  body.br-full:not(.chrome-hidden) #v-brochure .stage{padding-bottom:calc(var(--sab) + 70px)}
+}
+@media (any-pointer:coarse) and (max-width:699px){
+  .pager .pg-btns{gap:clamp(0px,calc((100vw - 380px)/7),6px)}
+  .pager,.br-full .pager{padding:6px;flex-direction:column;gap:4px}
+  .pager .pg-btns{max-width:calc(100vw - 28px);overflow-x:auto}
+  body:not(.br-full):not(.chrome-hidden) #v-brochure .stage{padding-bottom:calc(var(--dock-clear,100px) + 84px)}
+  body.br-full:not(.chrome-hidden) #v-brochure .stage{padding-bottom:calc(var(--sab) + 94px)}
+}

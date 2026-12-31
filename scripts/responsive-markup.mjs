@@ -14,6 +14,21 @@ function desktopHero(html, photoKey, filename) {
     .replace(/(<source type="image\/avif" media="\(max-width: 800px\)"[^>]*>)(?=<img\b)/, '$1' + desktopSource);
 }
 
+// Gallery and Book already have a phone WebP pair. Keep both the preload
+// and the fallback img intact on phones, and use one wide file above 800px.
+function widePageHero(html, photoKey) {
+  const wide = responsiveFolder + photoKey + '-1600.avif';
+  const media = 'type="image/avif" media="(width > 800px)"';
+  const preload = `<link rel="preload" as="image" ${media} href="${wide}" imagesrcset="${wide} 1600w" imagesizes="100vw" fetchpriority="high">`;
+  const source = `<source ${media} srcset="${wide} 1600w" sizes="100vw">`;
+  const original = photoFolder + photoKey;
+  return html
+    .replace(/<link rel="preload" as="image"[^>]*>/, tag => tag.includes(original)
+      ? tag.replace('as="image"', 'as="image" media="(max-width: 800px)"') + preload : tag)
+    .replace(/(<div class="ph__bg"[^>]*>)(<img [^>]*>)/, (tag, container, img) =>
+      img.includes(original) ? container + '<picture>' + source + img + '</picture>' : tag);
+}
+
 function intermediateHeroWidth(html, photoKey, filename) {
   // The preload and the image must describe exactly the same candidates.
   const medium = `${photoFolder}${photoKey}-960.webp 960w`;
@@ -65,9 +80,60 @@ function ballparkLayout(html) {
     .replace('ballpark.js?v=20261126-touch', 'ballpark.js?v=20261129-rail');
 }
 
+// Only match these copies to their original photo IDs. A replacement in
+// the editor can remove the source and keep using the original img element.
+const phoneHeroes = {
+  'quote/index.html': '0aad320032716ad0',
+  'quote/form/index.html': 'f7521019d79b0186',
+  'fences/index.html': '600812dfc9d1dcfd',
+  'fences/aluminum/index.html': '5e3e27622d34167c',
+  'fences/cedar/index.html': 'd398bddf2d6fecb7',
+  'fences/chainlink/index.html': '02a91de7787f6ed8',
+  'fences/no-dig/index.html': '6ef54f461b547881',
+  'fences/pet-fencing/index.html': '6216b49c4d24f8b0',
+  'fences/pool-fencing/index.html': '80848200310b54f8',
+  'fences/replacement/index.html': '10ee7f73df70de9f',
+  'fences/split-rail/index.html': 'af6c290321fd0f27',
+  'fences/vinyl/index.html': '262a9366dc0192ec',
+};
+const phoneCards = {
+  'index.html': ['7b29998db19a45dd'],
+  'fences/index.html': ['7b29998db19a45dd', '80cbe7ffd7419d97'],
+  'fences/compare/index.html': ['62e4b0b12485dd80', 'f5bfdb53643c6e47'],
+};
+
+function phoneMarkup(path, html) {
+  const hero = phoneHeroes[path], cards = phoneCards[path] || [];
+  if (!hero && !cards.length && path !== 'quote/book/index.html' && path !== 'fences/wood/index.html') return html;
+  html = html.replace(/edit-mode\.js\?v=[\w-]+/, 'edit-mode.js?v=keep-photos-1');
+  const phone = '(max-width: 520px)';
+  for (const id of [hero, ...cards].filter(Boolean)) {
+    const folder = id === 'd398bddf2d6fecb7' ? '/assets/img/speed-round-2/' : responsiveFolder;
+    const url = folder + id + (id === hero ? '-840.avif' : '-740.avif');
+    // Leave the WebP fallback and larger screens alone. A phone must not
+    // preload the larger file before it encounters the picture.
+    const image = new RegExp('<img[^>]* src="' + photoFolder + id + '-[^>]*>');
+    if (!image.test(html)) continue;
+    html = html.replace(image, img => '<picture><source type="image/avif" media="' + phone + '" srcset="' + url + '">' + img + '</picture>');
+    if (id !== hero) continue;
+    const hint = '<link rel="preload" as="image" type="image/avif" media="' + phone + '" href="' + url + '" fetchpriority="high">';
+    const preload = /<link rel="preload" as="image"[^>]+>/;
+    if (preload.test(html)) {
+      html = html.replace(preload, tag => hint + tag.replace('as="image"', 'as="image" media="(width > 520px)"'));
+    } else {
+      html = html.replace(/<meta name="viewport"[^>]*>/, '$&' + hint);
+    }
+  }
+  const mark = '<img class="brand-mark" src="' + photoFolder + 'ghareeb-logo-396.webp"';
+  return html.replace(mark + ' alt=', mark + ' srcset="/assets/img/performance-t09/ghareeb-logo-156.webp 156w, /assets/img/performance-t09/ghareeb-logo-300.webp 300w, /assets/img/performance-v12/ghareeb-logo-396.webp 396w" sizes="(max-width: 600px) 78px, (max-width: 768px) 110px, 165px" alt=');
+}
+
 export function applyResponsiveMarkup(relativePath, html) {
+  html = phoneMarkup(relativePath, html);
   switch (relativePath) {
     case 'index.html': return desktopHero(html, 'd398bddf2d6fecb7', 'wood-privacy-1600.avif');
+    case 'gallery/index.html': return widePageHero(html, 'f84fae316e3c60bb');
+    case 'quote/book/index.html': return widePageHero(html, '7048233f435867bf');
     case 'quote/index.html': return intermediateHeroWidth(html, '0aad320032716ad0', 'quote-fence-1200.webp');
     case 'brochure/index.html':
     case 'brochure/read/index.html': return intermediateHeroWidth(html, '2520da0b8b513b31', 'brochure-fence-1200.webp');

@@ -185,7 +185,15 @@
   function restoreOriginals(){
     document.querySelectorAll('[data-gfsdup],.gfs-block').forEach(el=>el.remove());
     document.querySelectorAll('.gfs-hidden-edit').forEach(el=>el.classList.remove('gfs-hidden-edit'));
-    for(const o of originalParents){if(o.el.isConnected){for(const child of o.children)if(child.parentNode===o.el)o.el.appendChild(child);o.el.style.cssText=o.style;}}
+    for (const {el, children, style} of originalParents) {
+      if (!el.isConnected) continue;
+      // Moving an unchanged picture detaches its sources and starts a second
+      // download for the fallback image. Restore order only if it changed.
+      if (children.length !== el.childNodes.length || children.some((child, i) => child !== el.childNodes[i])) {
+        for (const child of children) if (child.parentNode === el) el.appendChild(child);
+      }
+      if (el.style.cssText !== style) el.style.cssText = style;
+    }
     for(const o of originals){if(!o.el.isConnected)continue;if(o.html!==null)o.el.innerHTML=o.html;if(o.text!==null)o.el.textContent=o.text;if(o.href!==null)o.el.setAttribute('href',o.href);if(o.img){o.img.setAttribute('src',o.src||'');for(const attr of ['srcset','sizes']){if(o[attr]===null||o[attr]===undefined)o.img.removeAttribute(attr);else o.img.setAttribute(attr,o[attr]);}o.img.alt=o.alt||'';o.img.style.cssText=o.imgStyle||'';for(const [source,srcset] of o.sources)source.setAttribute('srcset',srcset);}}
   }
   const safeHTML=value=>window.GFSSanitize.html(String(value||''));

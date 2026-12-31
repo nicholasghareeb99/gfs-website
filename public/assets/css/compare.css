@@ -25,7 +25,7 @@
 .cmp-swatches i{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1px #0000001f,0 1px 2px #0000001a;display:inline-block}
 .cmp-card__go{margin-top:auto;display:flex;align-items:center;justify-content:center;min-height:46px;border-radius:10px;background:var(--cedar,#225fbe);color:#fff;font-weight:700;text-decoration:none}
 .cmp-card__go:hover{filter:brightness(.93);color:#fff}
-.cmp-card__more{font-size:13.5px;text-align:center}
+.cmp-card__more{display:grid;place-items:center;min-height:44px;font-size:13.5px;text-align:center}
 .cmp-foot{margin-top:18px;font-size:12px;line-height:1.5;color:#52647a;max-width:760px}
 /* Height visualizer */
 .hv{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:24px;align-items:start;background:#fff;border-radius:16px;padding:22px;box-shadow:0 1px 2px #102b4612,0 10px 30px #102b4614}

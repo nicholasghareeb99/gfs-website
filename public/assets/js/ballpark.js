@@ -1231,12 +1231,12 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       state.removeOldFence && state.existingFenceMaterial, state.sections, state.siteNotes, state.address, collectGeometry()]);
   }
   function projectChanged() {
-    return Boolean(state.acceptedProject && state.acceptedProject.key !== projectSnapshot());
+    return Boolean(state.acceptedProject && (state.contactChanged || state.acceptedProject.key !== projectSnapshot()));
   }
   function displayPrice() {
     if (projectChanged()) return null;
     if (!state.acceptedProject) return calculatePrice();
-    return state.acceptedProject.server ? serverPriceNow() : state.acceptedProject.price;
+    return state.acceptedProject.server ? serverPriceNow() : state.acceptedProject.price || (pricesLive ? calculatePrice() : null);
   }
   function serverPriceKey() {
     if (!serverPriceExpected() || !state.priceUnlocked || !pricingReceipt || projectChanged() || state.acceptedProject?.server === false) return '';
@@ -1249,13 +1249,17 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     serverPrice.runId++;
     if (serverPrice.controller) { try { serverPrice.controller.abort(); } catch (e) { /* already finished */ } serverPrice.controller = null; }
   }
+  const unsentNoteWarning = ' Your new note was not sent. Call (419) 214-2107 to add it.';
   function serverPriceSettle(key, phase, result) {
     if (serverPrice.key !== key) return;   // the project changed: latest wins
     clearTimeout(serverPrice.deadline); serverPrice.deadline = 0;
     serverPrice.runId++;                   // anything still in flight for this ask is finished with
     serverPrice.phase = phase; serverPrice.result = result; serverPrice.controller = null;
     const note = el('bp-success');
-    if (note && note.classList.contains('show')) note.textContent = phase === 'ok' ? 'Your price range is ready.' : 'Your request has been received. We will get your price to you.';
+    if (note && note.classList.contains('show')) {
+      const warning = note.textContent.endsWith(unsentNoteWarning) ? unsentNoteWarning : '';
+      note.textContent = (phase === 'ok' ? 'Your price range is ready.' : 'Your request has been received. We will get your price to you.') + warning;
+    }
     try { updateAll(); } catch (e) { console.warn('[Ghareeb Ballpark] redraw skipped:', e); }
   }
   // This ask did not give a range. When it may work later (service busy or down,
@@ -1535,7 +1539,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   function bindStep1() {
     const lfInput = el('bp-linear-feet');
     if (!lfInput) return;
-    lfInput.addEventListener('input', () => {
+    const readLength = () => {
       state.linearFeet = Number(lfInput.value) || 0;
       const invalid = !!lfInput.validity?.badInput || (lfInput.value !== '' && (!Number.isFinite(state.linearFeet) || state.linearFeet <= 0 || state.linearFeet > 2000));
       const notice = el('bp-length-status');
@@ -1543,7 +1547,9 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       if (invalid) lfInput.setAttribute('aria-invalid', 'true'); else lfInput.removeAttribute('aria-invalid');
       el('bp-summary-length').textContent = Number.isFinite(state.linearFeet) && state.linearFeet > 0 ? state.linearFeet + ' ft' : '—';
       updateAll();
-    });
+    };
+    lfInput.addEventListener('input', readLength);
+    if (lfInput.value || lfInput.validity?.badInput) readLength();
     const formAddress=el('bp-form-address');if(formAddress)formAddress.addEventListener('input',()=>setProjectAddress(formAddress.value));
     const search=el('bp-map-search');if(search)search.addEventListener('input',handleMapSearchInput);
     const addrInput = el('bp-address');
@@ -1787,6 +1793,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   }
   function finishStylePickerClose() {
     if(!stylePickerWasOpen||el('bp-style-dialog')?.open)return;stylePickerWasOpen=false;pickerTarget=null;
+    if (!document.body.classList.contains('editing')) el('bp-fence-options')?.replaceChildren();
     overlayClosed('picker');
     document.body.style.overflow=styleBodyOverflow;
     styleFallbackInert.forEach(([node,value])=>{node.inert=value;});styleFallbackInert=[];
@@ -1798,14 +1805,25 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     // `target` is an added style from state.sections; anything else (a click
     // event, nothing) means the main fence.
     pickerTarget=target&&state.sections.includes(target)?target:null;
-    const pickerTitle=el('bp-style-dialog-title');if(pickerTitle)pickerTitle.textContent=pickerTarget?'Choose the style for this part':'Choose your fence';
+    const pickerTitle = el('bp-style-dialog-title');
+    const title = pickerTarget ? 'Choose the style for this part' : 'Choose your fence';
+    if (pickerTitle && pickerTitle.textContent !== title) pickerTitle.textContent = title;
     const pickerSelect=el('bp-fence-select');if(pickerSelect)pickerSelect.value=FENCE_PRICING[pickerSelectedId()]?pickerSelectedId():'';
     styleReturnFocus=document.activeElement;styleBodyOverflow=document.body.style.overflow;stylePickerWasOpen=true;
-    document.body.style.overflow='hidden';
+    const filters = el('bp-style-filter-slot');
+    filters.hidden = true;
     if(typeof dialog.showModal==='function')dialog.showModal();
     else{dialog.setAttribute('open','');styleFallbackInert=[...document.body.children].filter(node=>node!==dialog).map(node=>[node,node.inert]);styleFallbackInert.forEach(([node])=>{node.inert=true;});}
     overlayOpened('picker',closeStylePicker);
-    renderMaterialFilter();renderStyleGrid();el('bp-style-search').focus({preventScroll:true});
+    if (document.activeElement !== el('bp-style-search')) el('bp-style-search').focus({preventScroll:true});
+    // Paint the search box before building the photo list.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (dialog.open) {
+        document.body.style.overflow='hidden';
+        filters.hidden = false;
+        renderStyleGrid();
+      }
+    }));
   }
   function ensureStylePicker() {
     if(el('bp-style-dialog'))return;
@@ -1814,10 +1832,15 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     summary.innerHTML='<div class="bp-style-summary-copy"><span class="bp-style-kicker">YOUR FENCE</span><h3 id="bp-style-selected-name"></h3><p id="bp-style-selected-detail"></p><div id="bp-style-variants" class="bp-variants" data-gfs-protected></div><button type="button" class="btn btn-primary" id="bp-style-browse" aria-haspopup="dialog" aria-controls="bp-style-dialog">Browse fence styles</button></div><div id="bp-style-selected-gallery" class="bp-style-selected-gallery" hidden></div>';
     filter.before(summary);
     const dialog=document.createElement('dialog');dialog.id='bp-style-dialog';dialog.className='bp-style-dialog';dialog.setAttribute('aria-labelledby','bp-style-dialog-title');dialog.setAttribute('aria-describedby','bp-style-dialog-hint');dialog.setAttribute('aria-modal','true');
-    dialog.innerHTML='<header class="bp-style-dialog-header"><div><span class="bp-style-kicker">FENCE COLLECTION</span><h2 id="bp-style-dialog-title">Choose your fence</h2><p id="bp-style-dialog-hint">Compare styles without changing your measurements.</p></div><button type="button" id="bp-style-close" aria-label="Close fence styles">×</button></header><div class="bp-style-dialog-tools"><label class="form-label" for="bp-style-search">Search styles</label><input id="bp-style-search" type="search" class="form-input" placeholder="Try Wellington, cedar, black, or 6ft" autocomplete="off"><div id="bp-style-filter-slot"></div><details class="bp-style-quick"><summary>Choose by name</summary><div id="bp-style-select-slot"></div></details></div><p id="bp-style-results" class="bp-style-results" role="status" aria-live="polite"></p>';
+    dialog.innerHTML='<header class="bp-style-dialog-header"><div><span class="bp-style-kicker">FENCE COLLECTION</span><h2 id="bp-style-dialog-title">Choose your fence</h2><p id="bp-style-dialog-hint">Compare styles without changing your measurements.</p></div><button type="button" id="bp-style-close" aria-label="Close fence styles">×</button></header><div class="bp-style-dialog-tools"><label class="form-label" for="bp-style-search">Search styles</label><input id="bp-style-search" autofocus type="search" class="form-input" placeholder="Try Wellington, cedar, black, or 6ft" autocomplete="off"><div id="bp-style-filter-slot"></div><details class="bp-style-quick"><summary>Choose by name</summary><div id="bp-style-select-slot"></div></details></div><p id="bp-style-results" class="bp-style-results" role="status" aria-live="polite"></p>';
     dialog.querySelector('#bp-style-filter-slot').append(filter);
     const selectWrap=select.parentElement;selectWrap.querySelector('label').textContent='All available styles';dialog.querySelector('#bp-style-select-slot').append(selectWrap);
     dialog.append(grid);document.body.append(dialog);
+    grid.addEventListener('change', e => {
+      if (e.target.type !== 'radio' || !e.target.checked) return;
+      applyPickedStyle(e.target.value);
+      if (!document.body.classList.contains('editing')) closeStylePicker();
+    });
     grid.setAttribute('aria-label','Available fence styles');grid.setAttribute('role','group');
     el('bp-style-browse').addEventListener('click',()=>openStylePicker());el('bp-style-close').addEventListener('click',closeStylePicker);
     grid.addEventListener('click',event=>{if(document.body.classList.contains('editing')&&event.target.closest?.('[data-editable-img]'))closeStylePicker();},true);
@@ -1926,7 +1949,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       grid.innerHTML = '<div style="grid-column:1/-1;padding:32px;text-align:center;color:var(--galv);">No styles match. Try another name or material.</div>';
       return;
     }
-    grid.innerHTML = cards.map(card => {
+    const tile = card => {
       const id = card.id, fence = FENCE_PRICING[id];
       return `
         <label class="ballpark-photo-opt" data-id="${esc(id)}" style="position:relative;cursor:pointer;border-radius:6px;overflow:hidden;border:2px solid var(--gray-300);transition:all 0.2s ease;display:flex;flex-direction:column;background:var(--white);">
@@ -1943,15 +1966,21 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
           <div class="bp-check" style="position:absolute;top:10px;right:10px;width:28px;height:28px;border-radius:50%;background:var(--gold);color:var(--navy);font-weight:700;display:none;align-items:center;justify-content:center;font-size:16px;">✓</div>
         </label>
       `;
-    }).join('');
-
-    grid.querySelectorAll('.ballpark-photo-opt').forEach(label => {
-      label.addEventListener('change', (e) => {
-        if(e.target.type!=='radio'||!e.target.checked)return;
-        applyPickedStyle(label.dataset.id);
-        if(!document.body.classList.contains('editing'))closeStylePicker();
+    };
+    const first = grouped ? 4 : cards.length;
+    grid.innerHTML = cards.slice(0, first).map(tile).join('');
+    const start = grid.firstElementChild;
+    // A new search replaces the first card and cancels the older batches.
+    function appendBatch(offset) {
+      if (offset >= cards.length) return;
+      requestAnimationFrame(() => {
+        if (!el('bp-style-dialog')?.open || grid.firstElementChild !== start) return;
+        grid.insertAdjacentHTML('beforeend', cards.slice(offset, offset + 4).map(tile).join(''));
+        paintStylePickerSelection();
+        appendBatch(offset + 4);
       });
-    });
+    }
+    appendBatch(first);
     // Re-apply the selected state after a re-render
     paintStylePickerSelection();
     if (window.GFSEdit && window.GFSEdit.refresh) window.GFSEdit.refresh();
@@ -2116,12 +2145,28 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     return price;
   }
 
+  function showReceivedProject() {
+    const form = el('bp-form');
+    form.style.display = 'none';
+    const note = el('bp-success');
+    note.textContent = 'Your project request has been received.';
+    note.classList.add('show');
+    window.GFSRequestFlow?.showResult(form, {ok:true, restored:true});
+    updateAll();
+  }
+
   function bindStep4() {
     const form = el('bp-form');
     if (!form) return;
+    form.addEventListener('input', event => {
+      if (!state.priceUnlocked || event.target.name === 'address' || state.contactChanged) return;
+      state.contactChanged = true;
+      updateAll();
+    });
     window.GFSRequestFlow?.bindForm(form,'ballpark',{
+      onView(){el('bp-price-card')?.scrollIntoView({block:'center'});},
       onUpdate(){const button=form.querySelector('button[type="submit"]');if(button)button.disabled=false;resetEmailRequest();},
-      onNew(){acceptedBallparkReceipt='';pricingReceipt='';pricingReceiptAt=0;keepPricingSession(null);state.priceUnlocked=false;state.acceptedProject=null;resetEmailRequest();el('bp-success')?.classList.remove('show');updateAll();}
+      onNew(){acceptedBallparkReceipt='';pricingReceipt='';pricingReceiptAt=0;keepPricingSession(null);state.priceUnlocked=false;state.contactChanged=false;state.acceptedProject=null;resetEmailRequest();el('bp-success')?.classList.remove('show');updateAll();}
     });
     function resetEmailRequest(){const emailButton=el('bp-action-email'),emailInput=el('bp-email-address');if(emailButton){emailButton.disabled=false;emailButton.textContent='Email me this estimate';}if(emailInput)emailInput.disabled=false;const status=el('bp-email-status');if(status){status.textContent='';status.style.display='none';}}
 
@@ -2220,16 +2265,18 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         pricingReceiptAt = result.reused ? (nextPricing === pricingReceipt ? pricingReceiptAt : 0) : Date.now();
         pricingReceipt = nextPricing;
         successEl.textContent=result.reused?'This project request has already been received.':result.requestAction==='project_update'?'Your project update has been received for review.':price.requiresReview?(price.reason==='server'?'Your request has been received.':price.reason==='prices'||price.reason==='request'||price.reason==='selection'?'Your request has been received. We will get your price to you.':'Your quote request has been received. Our team will review your selected height and project details, then follow up with you.'):'Your price range is ready.';
+        if (result.noteChanged) successEl.textContent += unsentNoteWarning;
         const emailInput = el('bp-email-address');
         if (emailInput && !emailInput.value) emailInput.value = String(fd.get('email') || '').trim();
         // UNLOCK the price reveal
         state.priceUnlocked = true;
+        state.contactChanged = false;
         state.acceptedProject = { key: requestedProject, server: Boolean(requestedServerProject), price: shownPrice };
         resetEmailRequest();
         if(!result.reused&&!result.requestAction&&(!price.requiresReview||price.reason==='server'))track('unlocked');
         clearDraft();
-        updateAll();
         successEl.classList.add('show');
+        updateAll();
         // Replace form with success message but keep the price visible
         form.style.display = 'none';
         markComplete('bp-step-4');
@@ -2240,9 +2287,12 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         errorEl.textContent = (result.errors || ['Submission failed']).join('. ');
         errorEl.classList.add('show');
         submitBtn.disabled = false;
-        submitBtn.textContent = quoteSubmitLabel();
+        submitBtn.textContent = result.pendingRetention ? 'Retry with the same reference' : quoteSubmitLabel();
         if (result.field === 'contactMethod' && window.GFSLeads.flagReach) window.GFSLeads.flagReach(form);
       }
+    });
+    window.addEventListener('pageshow', event => {
+      if (event.persisted && state.priceUnlocked && !projectChanged()) showReceivedProject();
     });
     const button = form.querySelector('button[type="submit"]');
     if (button) button.disabled = false;
@@ -2266,7 +2316,15 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       reviewNotice.textContent = reviewHeight ? 'Your '+state.height+' ft height needs a quote review. Keep your selections and send the form below; our team will confirm options and pricing.' : '';
     }
     const submitButton = el('bp-form')?.querySelector('button[type="submit"]');
-    if (submitButton && !submitButton.disabled) submitButton.textContent = quoteSubmitLabel();
+    if (submitButton && !submitButton.disabled) submitButton.textContent = state.priceUnlocked ? 'Send project update' : quoteSubmitLabel();
+    const note = el('bp-success');
+    if (note?.classList.contains('show')) {
+      window.GFSRequestFlow?.markChanges?.(el('bp-form'),projectChanged());
+      if (projectChanged()) note.textContent = 'Changes not sent yet';
+      else if (note.textContent === 'Changes not sent yet') note.textContent = 'Your project request has been received.';
+    }
+    if (projectChanged()) el('bp-step-4')?.classList.add('bp-unsent');
+    else el('bp-step-4')?.classList.remove('bp-unsent');
     const formTitle = el('bp-contact-title'), formHint = el('bp-contact-hint');
     if (formTitle) formTitle.textContent = state.priceUnlocked ? 'Your request is in.' : reviewHeight || noPrices ? 'Request your free quote.' : 'Unlock your estimate.';
     if (formHint) formHint.textContent = state.priceUnlocked ? 'We have your details and will reach out the way you asked.' : reviewHeight ? 'Send your selections to our team for a height and price review. No automatic price range is available for this height.' : noPrices ? (pricesOnRequest() ? 'Send your plan and our team will get your price to you.' : 'Our price list is not loading right now. Send your details and we will get your price to you.') : 'Share your details to view the range and request a project review from our team.';
@@ -2278,9 +2336,11 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     if (!priceCard) return;
 
     if (projectChanged()) {
+      if (formTitle) formTitle.textContent = 'Changes not sent yet';
+      if (formHint) formHint.textContent = 'Send your changes so we can review them.';
       if (priceRange) priceRange.textContent = 'Send your project update to see its range';
       if (priceHint) priceHint.textContent = window.GFSRequestFlow
-        ? 'Choose Update this project in step 4 to send the changed details.'
+        ? 'Review your changes in step 4 and send the update.'
         : 'Send the changed details in step 4.';
       const form = el('bp-form');
       if (form && !window.GFSRequestFlow) {
@@ -2806,7 +2866,9 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     }
     state.address=next;
     for(const id of ['bp-address','bp-form-address']){const input=el(id);if(input&&input.value!==next)input.value=next;}
-    if(typeof saveDraft==='function')saveDraft();
+    if (state.priceUnlocked && draftSettled) updateAll();
+    else if(typeof saveDraft==='function')saveDraft();
+    window.GFSLeads?.addressHint?.(el('bp-form-address'));
     if(activeDrawingEngine)renderMapMeasurements(activeDrawingEngine);
   }
   function confirmDrawingAddress(){
@@ -4636,7 +4698,8 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     };
     const name = fence ? displayStyle(fence.name) + (state.sections.length ? ' + ' + state.sections.length + ' more' : '') : '';
     let view;
-    if (state.priceUnlocked) {
+    if (projectChanged()) view = ['Your project', 'Changes not sent yet', 'Review changes', jump('bp-step-4')];
+    else if (state.priceUnlocked) {
       const price = heightNeedsReview() ? null : displayPrice();
       view = [price ? 'Your price range' : 'Your request', price ? formatRange(price.low, price.high) : 'Request received', 'Book a free measure', () => { location.href = (window.GFSRequestFlow && window.GFSRequestFlow.bookingUrl(el('bp-form'))) || '/quote/book/'; }];
     } else if (!feet) view = ['Step 1 of 4', 'How long is the fence?', 'Enter length', jump('bp-step-1', 'bp-linear-feet')];
@@ -4743,7 +4806,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
   // ---- PROGRESS: STEP RAIL, DONE CHECKS, PRICE-CARD CHECKLIST ----------------------------
   const RAIL = [['bp-step-1', 'Length'], ['bp-step-2', 'Style'], ['bp-step-3', 'Gates & details'], ['bp-step-4', 'Your price']];
   function stepsDone() {
-    return [Number(state.linearFeet) > 0, !!FENCE_PRICING[state.fenceId] && !sectionsIssue(), !!state.sawDetails, !!state.priceUnlocked];
+    return [Number(state.linearFeet) > 0, !!FENCE_PRICING[state.fenceId] && !sectionsIssue(), !!state.sawDetails, !!state.priceUnlocked && !projectChanged()];
   }
   function ensureProgress() {
     const first = el('bp-step-1');
@@ -5153,6 +5216,10 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     try {
       const geometry=captureDraftGeometry()||(pendingLayoutDraft&&pendingLayoutDraft.snapshot===draftInputSnapshot()?pendingLayoutDraft.geometry:null);
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
+        received: state.priceUnlocked && pricingReceipt ? {
+          id: pricingReceipt, at: pricingReceiptAt, key: state.acceptedProject?.key,
+          server: state.acceptedProject?.server
+        } : null,
         version:2,geometry,geometryAddress:geometry?draftAddress(state.address):'',unit:mapMeasurementUnit,
         fenceId: state.fenceId || pendingDraftStyle,
         linearFeet: state.linearFeet,
@@ -5169,7 +5236,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     } catch (e) { /* private mode or storage full — not worth surfacing */ }
   }
 
-  function restoreDraft() {
+  function readDraft() {
     let d;
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
@@ -5178,6 +5245,11 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     } catch (e) { return false; }
     if (!d || typeof d!=='object' || Array.isArray(d) || (!d.linearFeet && !d.fenceId && !d.geometry)) return false;
 
+    return d;
+  }
+
+  function restoreDraft(d) {
+    if (!d) return false;
     if (d.fenceId) {
       pendingDraftStyle = d.fenceId;
       if (FENCE_PRICING[d.fenceId]) selectFenceStyle(d.fenceId, true);
@@ -5214,6 +5286,17 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     }
     syncStep3();
     queueDraftGeometry(d);
+    const form = el('bp-form');
+    const saved = d.received;
+    const flow = window.GFSRequestFlow;
+    if (saved?.id && typeof saved.key === 'string' && flow?.matchesBallpark?.(form, saved.id)) {
+      acceptedBallparkReceipt = flow.summary(form).receipt;
+      pricingReceipt = saved.id;
+      pricingReceiptAt = saved.at;
+      state.acceptedProject = {key:saved.key, server:saved.server, price:null};
+      state.priceUnlocked = true;
+      showReceivedProject();
+    }
     return true;
   }
 
@@ -5384,9 +5467,54 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     return false;
   }
 
-  function init() {
+  // Ask before replacing a tab's draft. Nothing writes to storage while the
+  // dialog is open, including the map and late catalogue callbacks.
+  function chooseDraft(d, earlyLength) {
+    if (!d) return null;
+    const feet = Number(earlyLength) || requestedFeet;
+    const family = d.fenceId && familyOf(d.fenceId);
+    const incoming = [];
+    if (feet && feet !== Number(d.linearFeet)) incoming.push(feet + ' ft');
+    if (requestedFamily && requestedFamily !== family) incoming.push(FAMILY_LABELS[requestedFamily]);
+    if (!incoming.length) return null;
+    const saved = [Number(d.linearFeet) && Number(d.linearFeet) + ' ft', FAMILY_LABELS[family]].filter(Boolean);
+    const dialog = document.createElement('dialog');
+    dialog.className = 'bp-draft-choice';
+    dialog.setAttribute('aria-label', 'Which project do you want to use?');
+    const use = document.createElement('button'), keep = document.createElement('button');
+    use.type = keep.type = 'button';
+    use.className = 'btn btn-primary';
+    keep.className = 'btn btn-outline';
+    use.textContent = 'Use ' + incoming.join(', ');
+    keep.textContent = 'Continue my saved project' + (saved.length ? ' (' + saved.join(', ') + ')' : '');
+    dialog.append(use, keep);
+    document.body.append(dialog);
+    return new Promise(resolve => {
+      function finish(resume) {
+        dialog.close();
+        dialog.remove();
+        // Don't ask again on Back or reload for the same incoming link.
+        try {
+          const url = new URL(location.href);
+          for (const key of ['feet','material','style','height']) url.searchParams.delete(key);
+          history.replaceState(history.state, '', url);
+        } catch { /* Navigation history may be disabled. */ }
+        if (resume) requestedFamily = requestedStyle = '';
+        else window.GFSRequestFlow?.newProject?.(el('bp-form'));
+        resolve(resume ? d : null);
+      }
+      use.onclick = () => finish(false);
+      keep.onclick = () => finish(true);
+      dialog.oncancel = event => { event.preventDefault(); finish(true); };
+      dialog.showModal();
+    });
+  }
+
+  function init() { return startCalculator(); }
+
+  async function startCalculator() {
     if (!el('bp-step-1')) return;
-    setTimeout(() => { draftSettled = true; }, 4000);  // failsafe unlock  // not on ballpark page
+    const earlyLength = el('bp-linear-feet')?.value;
     // Idempotence guard — a second init() would stack a second map into the
     // same container, double every listener, and double the Firestore reads.
     if (initialized) return;
@@ -5416,7 +5544,9 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
     // until/unless the remote pricing arrives.
     // Bring back anything the visitor had already built in this tab
     try {
-      const resumed = restoreDraft();
+      const draft = readDraft();
+      const choice = chooseDraft(draft, earlyLength);
+      const resumed = restoreDraft(choice ? await choice : draft);
       // A valid saved drawing resumes on its chosen map; plain saved numbers need no SDK.
       if (pendingLayoutDraft) requestMap();
       // A landing-page choice narrows browsing only; never replace a saved style.
@@ -5427,8 +5557,8 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
       }
       draftSettled = true;          // saves allowed from here on
       saveDraft();                  // persist the restored state once
-      if (resumed) {
-        track('resumed');
+      if (resumed) track('resumed');
+      if (resumed && !state.priceUnlocked) {
         // Let the visitor know their earlier numbers came back.
         var note = document.createElement('div');
         note.textContent = '\u2713 Picked up where you left off \u2014 review your saved measurements and selections before continuing.';
@@ -5438,6 +5568,7 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         setTimeout(function () { note.remove(); }, 4800);
       }
     } catch (e) { console.warn('[Ghareeb Ballpark] draft restore skipped:', e); }
+    finally { draftSettled = true; }
 
     if (window.GFS_DB) {
       syncPricingFromFirestore();

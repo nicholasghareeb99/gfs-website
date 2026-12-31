@@ -11,6 +11,15 @@ fs.cpSync('public', 'dist', { recursive: true });
 const redirects = path.join('dist', '_redirects');
 fs.writeFileSync(redirects, expandViewerRedirects(fs.readFileSync(redirects, 'utf8')));
 
+// Ballpark has long maintenance notes beside the drawing and pricing logic.
+// Only drop blocks of three or more full-line notes from this first-party
+// module. Keep line numbers, short comments, notices and editable source.
+const calculator = 'dist/assets/js/ballpark.js';
+const source = fs.readFileSync(calculator, 'utf8');
+const built = source.replace(/^(?:[ \t]*\/\/ [^\r\n]*\r?\n){3,}/gm, notes =>
+  /copyright|@license|@preserve|SPDX/i.test(notes) ? notes : notes.replace(/[^\r\n]/g, ''));
+fs.writeFileSync(calculator, built);
+
 // 2. Merge each run of back-to-back local stylesheets into one file.
 //    Order is kept exactly, so the cascade is unchanged. public/ is never touched.
 const LINK = /<link rel="stylesheet" href="((?:\.{1,2}\/|\/)(?:\.\.\/)*assets\/css\/[^"?#]+\.css)(?:\?[^"]*)?">/;
@@ -114,6 +123,21 @@ for (const file of walk('dist')) {
   if (!changed) continue;
   fs.writeFileSync(file, nextHead + html.slice(end));
   headPages++;
+}
+// The home, estimate and fence pages share the same loading order.
+// Preload the blocking sheet ahead of photos and font hints without
+// moving its actual link (and changing the cascade). Some pages already
+// had one sheet before step 3.
+for (const file of walk('dist')) {
+  const relative = path.relative('dist', file).split(path.sep).join('/');
+  if (!/^(?:fences\/(?:[^/]+\/)?|quote\/(?:book\/|form\/)?)?index\.html$/.test(relative)) continue;
+  const html = fs.readFileSync(file, 'utf8');
+  const sheet = html.match(HEAD_LINK)?.[1];
+  if (!sheet) continue;
+  const output = html
+    .replace(/<meta name="viewport"[^>]*>/, '$&<link rel="preload" as="style" href="' + sheet + '">')
+    .replaceAll('as="font" type=', 'as="font" fetchpriority="low" type=');
+  fs.writeFileSync(file, output);
 }
 // 4. Drop bundles that step 3 replaced everywhere.
 const used = new Set();

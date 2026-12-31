@@ -38,6 +38,11 @@ export function loadLeads({ pathname = '/quote/form/', requestFlow = false, fetc
     navigator: { onLine: true, userAgent: 'node-test' },
     crypto: globalThis.crypto,
     fetch: fetcher ?? (async (url, options = {}) => {
+      if (url === '/.netlify/functions/ballpark-price') {
+        const {receipt} = JSON.parse(options.body);
+        return sent.map(s => s.fields).some(fields => 'web_' + fields.submission_id === receipt)
+          ? Response.json({received:receipt}) : Response.json({waiting:receipt}, {status:409});
+      }
       sent.push({ url: String(url), fields: Object.fromEntries(new URLSearchParams(String(options.body || ''))) });
       return new Response('', { status: 200 });
     }),
@@ -49,7 +54,12 @@ export function loadLeads({ pathname = '/quote/form/', requestFlow = false, fetc
   };
   const context = vm.createContext({
     window, document, console, URL, URLSearchParams, FormData, Blob, File, Response, TextEncoder, AbortSignal, atob, btoa,
-    setTimeout: (...args) => setTimeout(...args).unref(), clearTimeout,
+    // Keep awaited receipt checks alive. Only long background timers
+    // (the two-hour contact expiry) should outlive the test process.
+    setTimeout(callback, delay, ...args) {
+      const timer = setTimeout(callback, delay, ...args);
+      return delay >= 60000 ? timer.unref() : timer;
+    }, clearTimeout,
     location: window.location, navigator: window.navigator, sessionStorage: window.sessionStorage, localStorage: window.localStorage,
     crypto: globalThis.crypto, fetch: window.fetch, CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
   });
@@ -98,4 +108,36 @@ export function fakeGoogle({ pricing, receipts = [], factors = { remWood: 5, rem
     return receipts.includes(lead) ? new Response(JSON.stringify({ fields: { createdAtMs: { doubleValue: createdAtMs } } })) : new Response('{}', { status: 404 });
   };
   return { calls, fetcher, counts, commits };
+}
+// Plain values as Firestore's REST answer writes them.
+export function asFirestore(value) {
+  if (Array.isArray(value)) return { arrayValue: { values: value.map(asFirestore) } };
+  if (value && typeof value === 'object') return { mapValue: { fields: firestoreMap(value) } };
+  if (typeof value === 'boolean') return { booleanValue: value };
+  if (typeof value === 'number') return { integerValue: String(value) };
+  return { stringValue: String(value) };
+}
+export const firestoreMap = map => Object.fromEntries(Object.entries(map).map(([key, value]) => [key, asFirestore(value)]));
+// The two records the open visit times are read from. settings: undefined = no document. Every request is kept in calls.
+export function fakeSchedule({ settings, bookings = [], hoursStatus = 200, searchStatus = 200 } = {}) {
+  const calls = [];
+  const world = { settings, bookings, hoursStatus, searchStatus, calls };
+  world.fetcher = async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body });
+    if (url.includes('oauth2')) return Response.json({ access_token: 'token', expires_in: 3600 });
+    if (options.headers?.Authorization !== 'Bearer token') return new Response('{}', { status: 403 });
+    if (url.includes('/settings/bookingAvailability?')) {
+      if (world.hoursStatus !== 200) return new Response('{}', { status: world.hoursStatus });
+      return world.settings ? Response.json({ fields: firestoreMap(world.settings) }) : new Response('{}', { status: 404 });
+    }
+    if (url.endsWith('/documents:runQuery')) {
+      if (world.searchStatus !== 200) return new Response('{}', { status: world.searchStatus });
+      const { select, where } = JSON.parse(options.body).structuredQuery;
+      const wanted = select.fields.map(f => f.fieldPath), from = where.fieldFilter.value.stringValue;
+      const rows = world.bookings.filter(b => b.date >= from).map(b => ({ document: { fields: firestoreMap(Object.fromEntries(Object.entries(b).filter(([key]) => wanted.includes(key)))) } }));
+      return Response.json(rows.length ? rows : [{ readTime: '2027-01-01T00:00:00Z' }]);
+    }
+    throw Error('Unexpected request ' + url);
+  };
+  return world;
 }

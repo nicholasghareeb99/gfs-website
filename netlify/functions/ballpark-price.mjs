@@ -20,6 +20,11 @@
 //                                                     or 200 {needsQuote:true}
 //   { renew:true, receipt }                        -> 200 {session, expiresIn}   (a returning customer; see docs)
 //   { receipt, session, parts, ... }               -> as above, priced under the session instead of the 24 hour lead age
+//   { confirm:'estimate'|'booking', receipt } -> 200 {received:receipt} only after the matching office write.
+//   { openTimes:true }                             -> 200 {hoursSet:true, weekdays:['Mon', ...], days:[{date, times}]}: the open visit
+//                                                     times, for the booking page. Nothing about prices; see
+//                                                     ../lib/open-times.mjs. While the office has no hours saved:
+//                                                     200 {hoursSet:false, weekdays:[], days:[]}.
 // A price is only given for a receipt that exists in websiteLeads (and is
 // under a day old, or comes with a session this function issued for it), so a
 // price always leaves a lead behind. Each receipt gets at most 60 priced ranges
@@ -30,6 +35,7 @@
 // The answer never carries a total, a per-foot figure, billable feet or
 // anything else a rate follows from directly.
 import crypto from 'node:crypto';
+import { readOpenTimes, tooManyCalls } from '../lib/open-times.mjs';
 import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectionSize, parseRange, positiveRate, priceBand, pricingRows, roundPrice } from '../../public/assets/js/ballpark-pricing-rules.mjs';
 
 const SCOPE = 'https://www.googleapis.com/auth/datastore';
@@ -135,12 +141,19 @@ const isObject = v => v && typeof v === 'object' && !Array.isArray(v);
 const onlyKeys = (obj, keys) => Object.keys(obj).every(k => keys.includes(k));
 const wholeNumber = (v, max) => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max;
 
-// Returns {ping:true}, {renew:true, receipt}, a clean request, or null. Never throws.
+// Returns {ping:true}, {openTimes:true}, {renew:true, receipt}, a clean request, or null. Never throws.
 export function readRequest(body) {
   let data;
   try { data = JSON.parse(body); } catch { return null; }
   if (!isObject(data)) return null;
+  // A form post and its office write are asynchronous. Only confirm a
+  // browser-generated reference, and never return the customer record.
+  if (data.confirm === 'booking' || data.confirm === 'estimate') {
+    return onlyKeys(data, ['confirm','receipt']) && typeof data.receipt === 'string' &&
+      /^web_[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(data.receipt) ? data : null;
+  }
   if (data.ping === true) return Object.keys(data).length === 1 ? { ping: true } : null;
+  if (data.openTimes === true) return Object.keys(data).length === 1 ? { openTimes: true } : null;
   if (data.renew === true) return onlyKeys(data, ['renew', 'receipt']) && typeof data.receipt === 'string' && RECEIPT_RE.test(data.receipt) ? { renew: true, receipt: data.receipt } : null;
   if (!onlyKeys(data, ['receipt', 'parts', 'removal', 'compare', 'session', 'saved'])) return null;
   if (typeof data.receipt !== 'string' || !RECEIPT_RE.test(data.receipt)) return null;
@@ -399,6 +412,7 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   const input = readRequest(body);
   if (!input) return reply(400, { error: 'Check the project details and try again.' });
   if (input.ping) return reply(200, { ok: true });
+  if (input.openTimes) return visitTimes(request, { fetcher, config, now });
   // A session is checked before any network call: it is a signature, not a lookup.
   let session = false;
   if (input.session) {
@@ -408,6 +422,20 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   }
   try {
     const token = await accessToken(fetcher, config.key, now);
+    if (input.confirm) {
+      const collection = input.confirm === 'booking' ? 'bookings' : 'websiteLeads';
+      const url = docUrl(config.project, collection + '/' + input.receipt);
+      const check = await fetcher(url + '?mask.fieldPaths=createdAtMs', {
+        headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(5000)
+      });
+      if (check.status === 404) return reply(409, { waiting: input.receipt });
+      if (!check.ok) return reply(503, { error: 'Confirmation unavailable' });
+      const saved = await check.json();
+      if (!saved.name?.endsWith('/documents/' + collection + '/' + input.receipt) || !saved.fields?.createdAtMs) {
+        return reply(503, { error: 'Confirmation unavailable' });
+      }
+      return reply(200, { received: input.receipt });
+    }
     // The intake function writes the lead a few seconds after the form is
     // sent; the page retries on 409.
     const lead = await fetchLead(fetcher, config.project, token, input.receipt, now);
@@ -456,6 +484,21 @@ export async function handle(request, { fetcher = fetch, env = process.env, now 
   } catch (e) {
     console.error('ballpark-price', e && e.message);
     return reply(503, { error: 'Pricing is unavailable right now.' });
+  }
+}
+
+// The open visit times. Read only: nothing is counted or written.
+async function visitTimes(request, { fetcher, config, now }) {
+  if (tooManyCalls(request.headers.get('x-nf-client-connection-ip') || 'unknown', now * 1000)) {
+    return reply(429, { error: 'Too many requests. Please try again in a minute.' }, { 'Retry-After': '60' });
+  }
+  try {
+    const token = await accessToken(fetcher, config.key, now);
+    const { weekdays, days, source } = await readOpenTimes({ fetcher, project: config.project, token, now: new Date(now * 1000) });
+    return reply(200, { hoursSet: days !== null, weekdays: weekdays || [], days: days || [] }, { 'X-Open-Times': source });
+  } catch (e) {
+    console.error('open times', e && e.message);
+    return reply(503, { error: 'Open times are unavailable right now.' });
   }
 }
 
