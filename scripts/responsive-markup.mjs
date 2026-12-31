@@ -14,6 +14,21 @@ function desktopHero(html, photoKey, filename) {
     .replace(/(<source type="image\/avif" media="\(max-width: 800px\)"[^>]*>)(?=<img\b)/, '$1' + desktopSource);
 }
 
+// Gallery and Book already have a phone WebP pair. Keep both the preload
+// and the fallback img intact on phones, and use one wide file above 800px.
+function widePageHero(html, photoKey) {
+  const wide = responsiveFolder + photoKey + '-1600.avif';
+  const media = 'type="image/avif" media="(width > 800px)"';
+  const preload = `<link rel="preload" as="image" ${media} href="${wide}" imagesrcset="${wide} 1600w" imagesizes="100vw" fetchpriority="high">`;
+  const source = `<source ${media} srcset="${wide} 1600w" sizes="100vw">`;
+  const original = photoFolder + photoKey;
+  return html
+    .replace(/<link rel="preload" as="image"[^>]*>/, tag => tag.includes(original)
+      ? tag.replace('as="image"', 'as="image" media="(max-width: 800px)"') + preload : tag)
+    .replace(/(<div class="ph__bg"[^>]*>)(<img [^>]*>)/, (tag, container, img) =>
+      img.includes(original) ? container + '<picture>' + source + img + '</picture>' : tag);
+}
+
 function intermediateHeroWidth(html, photoKey, filename) {
   // The preload and the image must describe exactly the same candidates.
   const medium = `${photoFolder}${photoKey}-960.webp 960w`;
@@ -117,6 +132,8 @@ export function applyResponsiveMarkup(relativePath, html) {
   html = phoneMarkup(relativePath, html);
   switch (relativePath) {
     case 'index.html': return desktopHero(html, 'd398bddf2d6fecb7', 'wood-privacy-1600.avif');
+    case 'gallery/index.html': return widePageHero(html, 'f84fae316e3c60bb');
+    case 'quote/book/index.html': return widePageHero(html, '7048233f435867bf');
     case 'quote/index.html': return intermediateHeroWidth(html, '0aad320032716ad0', 'quote-fence-1200.webp');
     case 'brochure/index.html':
     case 'brochure/read/index.html': return intermediateHeroWidth(html, '2520da0b8b513b31', 'brochure-fence-1200.webp');

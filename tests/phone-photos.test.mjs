@@ -26,3 +26,28 @@ test('small-screen photos match the original, preserve the fallback and never pr
     assert.ok(hints.every(h => h.includes('media=')), path);
   }
 });
+
+for (const [page,key] of [['gallery','f84fae316e3c60bb'],['quote/book','7048233f435867bf']]) {
+  test(page + ' keeps its phone hero and preloads the same wide AVIF it displays', () => {
+    const path = page + '/index.html';
+    const source = readFileSync(new URL('../public/' + path, import.meta.url), 'utf8');
+    const built = applyResponsiveMarkup(path,source);
+    const hints = built.match(/<link rel="preload" as="image"(?:[^">]|"[^"]*")*>/g);
+    assert.equal(hints.length,2);
+    const phone = hints.find(h => h.includes('media="(max-width: 800px)"'));
+    const wide = hints.find(h => h.includes('media="(width > 800px)"'));
+    assert.ok(phone && wide);
+    assert.ok(source.includes(phone.replace(' media="(max-width: 800px)"','')));
+    const hero = built.match(/<div class="ph__bg"[^>]*><picture>(<source (?:[^">]|"[^"]*")*>)(<img [^>]*>)<\/picture>/);
+    assert.ok(hero && source.includes(hero[2]));
+    const file = '/assets/img/responsive/' + key + '-1600.avif';
+    assert.ok(wide.includes('href="' + file + '"'));
+    assert.ok(existsSync(new URL('../public' + file, import.meta.url)));
+    for (const tag of [hero[1],wide]) {
+      assert.ok(tag.includes('type="image/avif"'));
+      assert.ok(tag.includes('media="(width > 800px)"'));
+      assert.ok(tag.includes('srcset="' + file + ' 1600w"'));
+      assert.ok(tag.includes('sizes="100vw"'));
+    }
+  });
+}
