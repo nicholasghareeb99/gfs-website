@@ -154,3 +154,64 @@ test('a device in another part of the world shows the same Toledo days', async (
     await context.close();
   }
 });
+
+const starts = ['9:00 AM','10:00 AM','11:00 AM','12:00 PM','1:00 PM','2:00 PM','3:00 PM','4:00 PM','5:00 PM'];
+for (const source of ['full', 'hours-only']) {
+  test('saved weekdays, one-hour starts and honest availability with ' + source, async ({page,context}, info) => {
+    const week = Object.fromEntries(['Mon','Tue','Wed','Thu','Fri'].map(d => [d, {enabled:true, slots:starts}]));
+    await mockSite(context, {schedule:{
+      settings:{availability:week, blockedDates:[first], bookedSlots:{[second]:starts}},
+      bookings:[{date:workdays[3],time:'1:00 PM'}], searchStatus:source === 'full' ? 200 : 403
+    }});
+    const response = page.waitForResponse('**/.netlify/functions/ballpark-price');
+    const {day,time,other} = await open(page);
+    expect((await response).headers()['x-open-times']).toBe(source);
+    await expect(day).toHaveJSProperty('tagName','SELECT');
+    expect((await texts(day))[0]).toBe(third);
+    await day.selectOption(third);
+    expect(await texts(time)).toEqual(starts);
+    await time.selectOption('5:00 PM');
+    await picture(page, info, source);
+    await day.selectOption(workdays[3]);
+    expect(await texts(time)).toEqual(source === 'full' ? starts.filter(t => t !== '1:00 PM') : starts);
+    const note = page.locator('#bk-slot-note');
+    if (source === 'hours-only') {
+      await expect(note).toContainText('may already be taken');
+      await expect(page.locator('#bk-date-note')).not.toContainText('open');
+      await other.click();
+      await expect(other).not.toContainText('open');
+      await page.reload();
+      await day.selectOption(third);
+      await expect(note).toContainText('may already be taken');
+    } else await expect(note).toContainText('open');
+    await expect(time).toHaveAttribute('aria-describedby','bk-slot-note');
+  });
+}
+
+test('a slow response leaves a usable request and does not replace a preference', async ({page,context}) => {
+  await mockSite(context, {schedule:schedule(), responseDelay:6800});
+  const {day,time} = await open(page);
+  await day.fill(first);
+  await time.selectOption(WINDOWS[1]);
+  await page.waitForTimeout(7000);
+  await expect(day).toHaveValue(first);
+  await expect(time).toHaveValue(WINDOWS[1]);
+  await expect(page.locator('#bk-slot-note')).toContainText('preference');
+});
+
+test('coming back after the last openings disappear never advertises the old list', async ({page,context}) => {
+  await page.clock.install();
+  const world = await mockSite(context, {schedule:schedule()});
+  const {day,time} = await open(page);
+  await expect(day).toHaveJSProperty('tagName','SELECT');
+  await day.selectOption(first);
+  await time.selectOption('3:00 PM');
+  world.schedule.settings.blockedDates = Array.from({length:90}, (_,i) => addDays(today, i+1));
+  forgetOpenTimes();
+  await page.clock.fastForward(61000);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.locator('#bk-slot-note')).toContainText('may be taken');
+  expect(await texts(day)).toEqual([first]);
+  expect(await texts(time)).toEqual(['3:00 PM']);
+  await expect(time).toHaveValue('3:00 PM');
+});

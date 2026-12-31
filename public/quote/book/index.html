@@ -292,20 +292,20 @@
 <div class="form-grid" style="margin-top: 20px;">
             <div>
               <label class="form-label" for="bk-date">Preferred date *</label>
-              <input id="bk-date" name="date" type="date" class="form-input" required>
+              <input id="bk-date" aria-describedby="bk-date-note" name="date" type="date" class="form-input" required>
               <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-date-note">
                 Pick the day you would like us to come.
               </p>
             </div>
             <div>
               <label class="form-label" for="bk-time">Preferred time *</label>
-              <select id="bk-time" name="time" class="form-select" required>
+              <select id="bk-time" aria-describedby="bk-slot-note" name="time" class="form-select" required>
                 <option value="">Select a time</option>
                 <option>Morning (8 am &ndash; 12 pm)</option>
                 <option>Afternoon (12 &ndash; 5 pm)</option>
                 <option>Evening (5 &ndash; 6 pm)</option>
               </select>
-              <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-slot-note"></p>
+              <p class="spec" style="margin-top:6px;text-transform:none;letter-spacing:0.04em;color:var(--galv);" id="bk-slot-note" aria-live="polite"></p>
             </div>
             <div>
               <label class="form-label" for="fld-project-type-6">Project Type</label>
@@ -467,7 +467,7 @@
 <script src="/assets/js/project-context.js?v=downriver-20260920" defer></script>
 <script src="/assets/js/request-flow.js?v=kit-eea9b3ca797f" defer></script>
 <script src="../../assets/js/leads.js?v=site-use-1" defer></script>
-<script src="../../assets/js/availability.js?v=open-times-1" defer></script>
+<script src="../../assets/js/availability.js?v=visit-preferences-2" defer></script>
 <script src="../../assets/js/sanitize-overrides.js?v=20260920-empty-image" defer></script>
 <script src="../../assets/js/cms-core.js?v=photos-20260919" defer></script>
 <script src="../../assets/js/edit-mode.js?v=20261114-nopw" defer></script>

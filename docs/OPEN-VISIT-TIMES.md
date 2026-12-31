@@ -36,3 +36,14 @@ An answer 503 means that the hours could not be read at all.
 ## Turning it off
 
 Publish the website release before it. Nothing is stored, so there is nothing to clean up.
+
+The browser keeps the answer type with the times for that minute. Only a
+`full` answer can call them open. With `hours-only` the page still lists the
+office's hours, but warns that another request may have taken a time. When the
+whole list goes away, the page keeps a visitor's choice as a request and stops
+offering the other old times. Without a list, the visitor can say morning,
+afternoon or evening. The office receives the same part-of-day values as before.
+
+Save weekday starts and block holidays in the staff app. The website has no
+fixed holiday calendar, weekday schedule or last start time. If a one-hour
+visit must end by 6 PM, the last start saved in the app should be 5 PM.

@@ -215,3 +215,14 @@ test('switching visit modes restores each time without moving it to another day'
   swap.click();
   assert.equal(time.value, '');
 });
+
+test('late in Toledo, skip today, a blocked holiday, the weekend and a full Monday', () => {
+  const starts = ['9:00 AM', '10:00 AM', '11:00 AM', '12:00 PM', '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM', '5:00 PM'];
+  const availability = Object.fromEntries(['Mon','Tue','Wed','Thu','Fri'].map(day => [day, {enabled:true, slots:starts}]));
+  const settings = {availability, blockedDates:['2027-01-01'], bookedSlots:{'2027-01-04':starts}};
+  const late = new Date('2027-01-01T04:55:00Z'); // Thursday, 11:55 PM in Toledo
+  assert.equal(officeToday(late), '2026-12-31');
+  assert.deepEqual(openTimes(settings, [], late)[0], {date:'2027-01-05', times:starts});
+  availability.Tue.slots = ['11:30 AM'];
+  assert.deepEqual(openTimes(settings, [], late)[0].times, ['11:30 AM']);
+});

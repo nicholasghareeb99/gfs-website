@@ -31,6 +31,7 @@
   const dateInput = dateField;             // the plain date field, put back for "another day or time"
   let days = null;                         // [{date, times}] while the open times are on the page
   let weekdays = null;                     // the weekdays he goes out on, from the same settings; null = not known
+  let checkedBookings = false;            // hours-only cannot rule out other requests
   let askOther = false;
   let asked = 0;                           // when the server was last asked
   let sent = false;
@@ -75,10 +76,10 @@
   function showWindows() {
     if (dateField !== dateInput) { dateField.replaceWith(dateInput); dateField = dateInput; }
     const before = timeSelect.value;
-    timeSelect.replaceChildren(option('', 'Select a time'), ...DEFAULT_TIMES.map(t => option(t, t)));
+    timeSelect.replaceChildren(option('', 'Select a time'), ...DEFAULT_TIMES.map(t => option(t, t.split(' (')[0])));
     if (DEFAULT_TIMES.includes(before)) timeSelect.value = before;
     validateDate();
-    note(slotNote, "We'll confirm the exact time when we call.");
+    note(slotNote, "Choose a preference. We'll call to confirm a day and time.");
   }
 
   // ---- Only the open days and hours --------------------------------------------------------------------------------
@@ -110,7 +111,11 @@
     const open = days.find(d => d.date === day)?.times || [];
     timeSelect.replaceChildren(option('', day ? 'Select a time' : 'Select a day first'), ...open.map(t => option(t, t)));
     timeSelect.value = open.includes(before) ? before : '';
-    note(slotNote, day ? 'These times are open. We confirm the visit with you before we come.' : 'Pick a day to see its open times.');
+    if (!checkedBookings) {
+      note(slotNote, "Some times may already be taken. We'll call to confirm your visit.");
+    } else {
+      note(slotNote, day ? 'These times are open. We confirm the visit with you before we come.' : 'Pick a day to see its open times.');
+    }
   }
   // The hour this customer picked left the list while the page was open. It stays picked: they can
   // send it, and the office sorts it out with both.
@@ -130,7 +135,8 @@
     fillDays();
     fillTimes();
     keepPicked(day, time);
-    note(dateNote, 'Only days with open times are listed.');
+    note(dateNote, !days.length ? 'We kept your preferred day.' :
+      checkedBookings ? 'Only days with open times are listed.' : 'Pick a day to request a visit.');
   }
 
   // ---- Another day or time -----------------------------------------------------------------------------------------
@@ -157,23 +163,27 @@
     dateField.focus();
   });
 
+  function returnLabel() {
+    if (!days.length) return 'Show my preference';
+    return checkedBookings ? 'Show the open times' : 'Show visit times';
+  }
   function draw() {
     if (!days || askOther) showWindows(); else showOpenTimes();
     if (!days) { swap.remove(); return; }
-    swap.textContent = askOther ? 'Show the open times' : 'Ask for another day or time';
+    swap.textContent = askOther ? returnLabel() : 'Ask for another day or time';
     const cell = timeSelect.parentElement;
     if (swap.previousElementSibling !== cell) cell.after(swap);
   }
 
   // ---- Asking the server -------------------------------------------------------------------------------------------
   // {days, weekdays}; days is null when there is nothing to list.
-  function clean(answer) {
+  function clean(answer, source) {
     if (!answer || answer.hoursSet !== true || !Array.isArray(answer.days)) return null;
     const today = toledoToday(), known = ORDER.filter(d => Array.isArray(answer.weekdays) && answer.weekdays.includes(d));
     const good = answer.days.filter(d => d && /^\d{4}-\d{2}-\d{2}$/.test(d.date) && d.date > today && Array.isArray(d.times))
       .map(d => ({ date: d.date, times: d.times.filter(t => typeof t === 'string' && /^\d{1,2}:\d{2} [AP]M$/.test(t)) }))
       .filter(d => d.times.length);
-    return { days: good.length ? good : null, weekdays: known.length ? known : null };
+    return { checkedBookings: source === 'full', days: good.length ? good : null, weekdays: known.length ? known : null };
   }
   function readKept() {
     try {
@@ -184,7 +194,7 @@
   function forget() { try { sessionStorage.removeItem(KEPT); } catch (e) {} }
   async function ask() {
     const kept = readKept();
-    if (kept) { asked = kept.at; return clean(kept.answer); }
+    if (kept) { asked = kept.at; return clean(kept.answer, kept.source); }
     asked = Date.now();
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), WAIT_MS);
     try {
@@ -193,8 +203,9 @@
       });
       if (!response.ok) return null;
       const answer = await response.json();
-      try { sessionStorage.setItem(KEPT, JSON.stringify({ at: asked, answer })); } catch (e) {}
-      return clean(answer);
+      const source = response.headers.get('X-Open-Times');
+      try { sessionStorage.setItem(KEPT, JSON.stringify({ at: asked, answer, source })); } catch (e) {}
+      return clean(answer, source);
     } catch (e) {
       return null;   // offline, too slow, or not there: the page keeps the three parts of the day
     } finally { clearTimeout(timer); }
@@ -204,6 +215,7 @@
     const answer = await ask();
     // Someone who is in the day or time field already, or picked one while we were asking, keeps what they see.
     if (!answer || sent || dateInput.value || timeSelect.value || [dateInput, timeSelect].includes(document.activeElement)) return;
+    checkedBookings = answer.checkedBookings;
     days = answer.days;
     weekdays = answer.weekdays;
     draw();
@@ -212,10 +224,15 @@
   async function again() {
     if (!days || sent || document.visibilityState === 'hidden' || Date.now() - asked < KEEP_MS) return;
     const answer = await ask();
-    if (!answer?.days || sent) return;
-    days = answer.days;
-    weekdays = answer.weekdays;
+    if (sent) return;
+    checkedBookings = answer?.checkedBookings === true;
+    weekdays = answer?.weekdays || null;
+    // Never leave a stale list marked open. An empty list keeps just their
+    // choice, so it can still be sent as a request or changed to a window.
+    days = answer?.days || (daySelect.value ? [] : null);
     if (!askOther) draw();
+    else if (!days) { askOther = false; swap.remove(); }
+    else swap.textContent = returnLabel();
   }
 
   function init() {
