@@ -54,7 +54,12 @@ export function loadLeads({ pathname = '/quote/form/', requestFlow = false, fetc
   };
   const context = vm.createContext({
     window, document, console, URL, URLSearchParams, FormData, Blob, File, Response, TextEncoder, AbortSignal, atob, btoa,
-    setTimeout: (...args) => setTimeout(...args).unref(), clearTimeout,
+    // Keep awaited receipt checks alive. Only long background timers
+    // (the two-hour contact expiry) should outlive the test process.
+    setTimeout(callback, delay, ...args) {
+      const timer = setTimeout(callback, delay, ...args);
+      return delay >= 60000 ? timer.unref() : timer;
+    }, clearTimeout,
     location: window.location, navigator: window.navigator, sessionStorage: window.sessionStorage, localStorage: window.localStorage,
     crypto: globalThis.crypto, fetch: window.fetch, CustomEvent: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
   });

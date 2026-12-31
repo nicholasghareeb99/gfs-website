@@ -95,10 +95,20 @@ test('storage working: the message says the details are saved in this browser, a
   assert.ok(!String(local.data.get('gfs-intake-pending-v1') || '').includes(sent[0].submission_id), 'cleared once confirmed');
 });
 
-test('a changed request after a lost reply is a different request (a new receipt id)', async () => {
+test('editing notes after a lost reply still retries the original record, even without storage', async () => {
   const { leads, sent } = page({ mode: 'quota', replies: ['lost', 'ok'] });
   await leads.submit(quote);
-  await leads.submit({ ...quote, notes: 'Gate on the right side.' });
+  const result = await leads.submit({ ...quote, notes: 'Gate on the right side.' });
+  assert.equal(result.ok, true);
+  assert.equal(sent[1].submission_id, sent[0].submission_id);
+  assert.equal(sent[1].notes, sent[0].notes);
+  assert.equal(result.noteChanged, true);
+});
+
+test('a different property after a lost reply is a different request (a new receipt id)', async () => {
+  const { leads, sent } = page({ mode: 'quota', replies: ['lost', 'ok'] });
+  await leads.submit(quote);
+  await leads.submit({ ...quote, address: '2 Sample Street, Toledo, OH' });
   assert.notEqual(sent[1].submission_id, sent[0].submission_id);
 });
 
@@ -115,4 +125,14 @@ test('the same receipt id is what keeps the office from a second lead: the intak
   const fn = read('netlify/functions/submission-created.mjs');
   assert.match(fn, /documentId='\+encodeURIComponent\(intake\.id\)/);
   assert.match(fn, /response\.status===409\)return\{id:intake\.id,duplicate:true\}/);
+});
+
+test('a visit note can change during a retry, but a different visit time stays separate', async () => {
+  const visit = {...quote, date:'2030-05-10', time:'10:00 AM', source:'website-booking'};
+  const {leads, sent} = page({replies:['lost','lost','ok']});
+  await leads.submitBooking(visit);
+  await leads.submitBooking({...visit, notes:'Please use the other gate.'});
+  await leads.submitBooking({...visit, time:'11:00 AM'});
+  assert.equal(sent[1].submission_id, sent[0].submission_id);
+  assert.notEqual(sent[2].submission_id, sent[0].submission_id);
 });

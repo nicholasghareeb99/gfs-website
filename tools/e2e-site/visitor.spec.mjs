@@ -107,11 +107,19 @@ test('unrelated reply stays pending, retry confirms once, distant addresses can 
   }, {times:1});
   const send = form.locator('[type=submit]');
   await press(send);
-  await expect(form.locator('.form-error')).toContainText('Waiting for confirmation');
+  await expect(send).toBeDisabled();
+  await expect(send).toContainText(/checking/i);
+  // All six lookups, including the last one at 14.1 seconds, must finish.
+  const error = form.locator('.form-error');
+  await expect(error).toContainText('Waiting for confirmation', {timeout:25000});
+  await expect(error).toContainText(/sent.*could not confirm.*\(419\) 214-2107/i);
+  await expect(send).toBeEnabled();
   await expect(form.locator('.form-success')).toBeHidden();
   expect(world.documents.size).toBe(0);
+  await form.locator('[name=notes]').fill('Use the side gate.');
   await press(send);
   await expect(form.locator('.form-success')).toBeVisible();
+  await expect(form.locator('.form-success')).toContainText('Your new note was not sent');
   expect(world.intakeAttempts).toEqual([first]);
   expect(world.documents.size).toBe(1);
 });
@@ -209,4 +217,66 @@ test('readable next steps on the home and estimate pages', async ({ page, contex
   await checkText('.sync-step', 3);
   await page.goto('/quote/form/');
   await checkText('aside span[style*="28px"]', 4);
+});
+
+test('reload during receipt checks resumes only the lookup and keeps Send off', async ({page,context}) => {
+  const world = await mockSite(context);
+  const checks = [];
+  let ready = false;
+  await page.route('**/.netlify/functions/ballpark-price', async route => {
+    const {receipt} = route.request().postDataJSON();
+    if (!receipt) return route.fallback();
+    checks.push(receipt);
+    if (ready) return route.fallback();
+    return route.fulfill({status:409,json:{waiting:receipt}});
+  });
+  await page.goto('/quote/form/');
+  const form = page.locator('form[data-lead-form]');
+  await details(form,false);
+  await form.locator('[name=projectType]').selectOption({index:1});
+  const send = form.locator('[type=submit]');
+  await press(send);
+  await expect.poll(() => checks.length).toBeGreaterThan(0);
+  await expect(send).toBeDisabled();
+  const before = checks.length;
+  await page.reload();
+  await expect.poll(() => checks.length).toBeGreaterThan(before);
+  await expect(send).toBeDisabled();
+  await expect(send).toContainText(/checking/i);
+  await expect(form.locator('.form-success')).toBeHidden();
+  ready = true;
+  await expect(form.locator('.form-success')).toBeVisible();
+  await expect(send).toBeEnabled();
+  expect(world.intakeAttempts).toHaveLength(1);
+  expect(world.documents.size).toBe(1);
+  expect([...new Set(checks)]).toEqual(['web_' + world.intakeAttempts[0]]);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gfs-intake-pending-v1')))).toEqual([]);
+  await page.reload();
+  await expect(page.locator('.gfs-request-context')).toContainText('has been received');
+  expect(world.intakeAttempts).toHaveLength(1);
+});
+
+test('a stalled receipt check times out and recovers with Send still disabled', async ({page,context}) => {
+  const world = await mockSite(context);
+  let checks = 0;
+  await page.route('**/.netlify/functions/ballpark-price', async route => {
+    if (!route.request().postDataJSON().receipt) return route.fallback();
+    // Leave the first response outstanding until the browser aborts it.
+    if (++checks === 1) return;
+    await route.fallback();
+  });
+  await page.goto('/quote/form/');
+  const form = page.locator('form[data-lead-form]');
+  await details(form,false);
+  await form.locator('[name=projectType]').selectOption({index:1});
+  const send = form.locator('[type=submit]');
+  await press(send);
+  await expect.poll(() => checks).toBe(1);
+  await expect(send).toBeDisabled();
+  await expect(send).toContainText(/checking/i);
+  await expect(form.locator('.form-success')).toBeVisible({timeout:20000});
+  await expect(form.locator('.form-error')).toBeHidden();
+  expect(checks).toBe(2);
+  expect(world.documents.size).toBe(1);
+  expect(world.intakeAttempts).toHaveLength(1);
 });

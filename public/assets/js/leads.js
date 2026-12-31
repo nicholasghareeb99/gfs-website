@@ -337,7 +337,7 @@
   // creates the matching Firestore intake independently of the visitor's browser.
   const inflight=new Map();
   // Requests not yet confirmed, kept in this tab's memory too: when this browser cannot save (storage blocked or
-  // full), a retry of the same unchanged request must still send the same receipt id, or a request whose reply
+  // full), a retry of the same request must still send the same receipt id, or a request whose reply
   // was lost would reach the office twice. Cleared when confirmed; never outlives the tab.
   const memoryPending=new Map();
   function readPending(key){try{const rows=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(rows)?rows:[];}catch{return[];}}
@@ -347,20 +347,53 @@
     if (record.estimate_email_opt_in) fields.push(record.estimate_email_opt_in);
     return JSON.stringify(fields);
   }
+  // The first paragraph is generated from the project answers. What the
+  // visitor types after it can change while the original is still pending.
+  function retryFingerprint(kind, record) {
+    const notes = (record.notes || '').split('\n\n')[0];
+    return intakeFingerprint(kind, {...record, notes});
+  }
+
+  const checkingKey = 'gfs-checking-v1:' + location.pathname;
+  function activeCheck() {
+    try { return JSON.parse(sessionStorage.getItem(checkingKey)); } catch { return null; }
+  }
+  function finishCheck(id) {
+    try { if (activeCheck()?.id === id) sessionStorage.removeItem(checkingKey); } catch {}
+  }
   async function confirmedIntake(row, poll) {
     const receipt = 'web_' + row.id;
     const confirm = row.kind === 'booking' ? 'booking' : 'estimate';
-    for (const delay of poll ? [0, 600, 1400, 2600] : [0]) {
+    // After a POST the office may still be writing. Before a POST, only a
+    // matching "waiting" reply authorizes another attempt at delivery.
+    for (const delay of poll ? [0, 600, 1500, 3000, 4000, 5000] : [0]) {
       if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      const response = await fetch('/.netlify/functions/ballpark-price', {
-        method: 'POST', headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({confirm, receipt}), signal: AbortSignal.timeout(6000)
-      });
-      const result = await response.json();
-      if (response.ok && result.received === receipt) return true;
-      if (response.status !== 409 || result.waiting !== receipt) throw Error('Confirmation unavailable');
+      let response, result;
+      try {
+        response = await fetch('/.netlify/functions/ballpark-price', {
+          method: 'POST', headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({confirm, receipt}), signal: AbortSignal.timeout(6000)
+        });
+        if (poll && (response.status === 408 || response.status === 429 || response.status >= 500)) continue;
+        result = await response.json();
+      } catch (error) {
+        // A fetch rejection or interrupted body read is transient. A
+        // completed reply with invalid JSON is not an office receipt.
+        if (poll && (!response || ['TypeError', 'TimeoutError', 'AbortError', 'NetworkError'].includes(error?.name))) continue;
+        throw error;
+      }
+      if (response.ok && result?.received === receipt) return true;
+      if (response.status !== 409 || result?.waiting !== receipt) throw Error('Confirmation unavailable');
     }
     return false;
+  }
+  function waitingMessage(sent, durable) {
+    const state = sent
+      ? 'We sent your request but could not confirm it yet. You can check again or call (419) 214-2107.'
+      : 'Please retry with the same reference or call (419) 214-2107.';
+    return 'Waiting for confirmation. ' + state + (durable
+      ? ' Your details are saved in this browser.'
+      : ' Your details are kept only in this open tab. Closing or reloading it loses them.');
   }
   async function reuseReceipt(result, kind) {
     if (result.sync === 'confirmed') return result;
@@ -374,13 +407,25 @@
     } catch { /* Keep the same reference for the next check. */ }
     return {ok:false, errors:['Waiting for confirmation. Please retry or call (419) 214-2107.']};
   }
+  function acceptedIntake(row, noteChanged = false) {
+    memoryPending.delete(row.id);
+    try {
+      const current = pendingRows();
+      if (current.some(item => item?.id === row.id)) {
+        localStorage.setItem(pendingKey, JSON.stringify(current.filter(item => item?.id !== row.id)));
+      }
+    } catch {}
+    return {ok:true, id:'web_'+row.id, receipt:'netlify', sync:'confirmed', acceptedRecord:row.record, acceptedKey:row.flowKey, noteChanged};
+  }
   async function routeIntake(record,kind,requestScope={}){
     const baseFingerprint=intakeFingerprint(kind,record);
     const scopeSuffix=requestScope.scope?'|flow='+requestScope.scope:'';
     const fingerprint=baseFingerprint+scopeSuffix;
     const legacyFingerprint=intakeFingerprint(kind,record,true)+scopeSuffix;
     const matchesPricing=row=>(row.record.pricing_project||'')===(record.pricing_project||'')&&(row.record.price_range_shown||'')===(record.price_range_shown||'');
-    if(inflight.has(fingerprint))return inflight.get(fingerprint);
+    const project = retryFingerprint(kind, record);
+    const retryKey = project + scopeSuffix;
+    if(inflight.has(retryKey))return inflight.get(retryKey);
     const run=(async()=>{
       const storageKey='gfs-intake-pending-v1';const pending=readPending(storageKey),remembered=[...memoryPending.values()];
       const find=test=>pending.find(test)||remembered.find(test);
@@ -388,6 +433,10 @@
       let row=requestScope.retryId?find(x=>x.id===requestScope.retryId&&matches(x)):find(matches);
       if(requestScope.retryId&&!row)return{ok:false,errors:['This saved request changed or is no longer pending. Review the form before sending.']};
       if(!row&&requestScope.scope&&requestScope.legacyRecoveryAllowed)row=find(x=>x.fingerprint===baseFingerprint);
+      // Keep the exact original submission and attribution. Never collapse
+      // different projects, visit times, drawings or displayed ranges.
+      if (!row) row = find(x => x?.kind === kind && recoveryScope(x) === (requestScope.scope || '') &&
+        x.record.source === record.source && retryFingerprint(kind, x.record) === project);
       const retrying = Boolean(row);
       if(!row){row={id:crypto.randomUUID(),kind,record,fingerprint,at:Date.now(),origin:location.origin};if(requestScope.flowId&&/^[a-f0-9]{64}$/.test(requestScope.key||''))row.flowKey=requestScope.key;}
       memoryPending.delete(row.id);memoryPending.set(row.id,row);while(memoryPending.size>25)memoryPending.delete(memoryPending.keys().next().value);
@@ -409,22 +458,27 @@
         body=new FormData();for(const [key,value] of Object.entries(fields))body.append(key,String(value??''));
         body.append('photo',new Blob([bytes],{type:prefix.slice(5,prefix.indexOf(';'))}),'customer-property.'+(prefix.includes('jpeg')?'jpg':prefix.includes('png')?'png':'webp'));headers={};
       }
+      const noteChanged = submittedRecord.notes !== record.notes;
+      let sent = false;
       try{
         // A lost reply may follow a successful write. Check before resending.
         if (!retrying || !await confirmedIntake(row, false)) {
           const response=await fetch('/_netlify-forms.html',{method:'POST',headers,body,signal:AbortSignal.timeout(18000)});
-          if (!response.ok || !await confirmedIntake(row, true)) throw Error('Still waiting');
+          if (!response.ok) throw Error('Delivery unavailable');
+          sent = true;
+          if (durable && requestScope.flowId) {
+            try { sessionStorage.setItem(checkingKey, JSON.stringify({id:row.id, at:Date.now()})); } catch {}
+          }
+          if (!await confirmedIntake(row, true)) throw Error('Still waiting');
         }
-        memoryPending.delete(row.id);
-        try{const current=readPending(storageKey);if(current.some(x=>x&&x.id===row.id))localStorage.setItem(storageKey,JSON.stringify(current.filter(x=>x.id!==row.id)));}catch{}
-        return {ok:true,id:'web_'+row.id,receipt:'netlify',sync:'confirmed',acceptedRecord:submittedRecord};
+        return acceptedIntake(row, noteChanged);
       }catch{
         // The reply may have been lost after the office received it: a retry from here sends the same receipt id.
-        return {ok:false,pendingRetention:durable?'browser':'tab',errors:[durable
-          ?'Waiting for confirmation. Your details are saved in this browser. Please retry with the same reference or call (419) 214-2107.'
-          :'Waiting for confirmation. Please retry from this page or call (419) 214-2107. This browser is not saving your details: they are kept only in this open tab, so closing or reloading it loses them.']};
+        return {ok:false,pendingRetention:durable?'browser':'tab',errors:[waitingMessage(sent, durable)]};
+      } finally {
+        finishCheck(row.id);
       }
-    })();inflight.set(fingerprint,run);try{return await run;}finally{inflight.delete(fingerprint);}
+    })();inflight.set(retryKey,run);try{return await run;}finally{inflight.delete(retryKey);}
   }
   async function submitRecordWithFlow(record,kind,options={}){
     let prepared={record,kind,track:record.source!=='ballpark-email-estimate'&&!/(?:request_action=)(?:email_estimate|appointment_request|project_update)(?:\s*\||$)/.test(record.meta||'')};
@@ -433,9 +487,14 @@
     if(prepared.reuse)return reuseReceipt(prepared.reuse,kind);
     let delivered;
     try{delivered=await routeIntake(prepared.record,kind,prepared);}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This request could not be confirmed. Please retry or call our office.']};}
-    const {acceptedRecord,...receipt}=delivered;
+    return finishSubmission(prepared, delivered);
+  }
+  function finishSubmission(prepared, delivered) {
+    const {acceptedRecord,acceptedKey,...receipt}=delivered;
+    // Commit the original answers, never the edited note that stayed here.
+    if (acceptedKey && /^[a-f0-9]{64}$/.test(acceptedKey)) prepared.key = acceptedKey;
     const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    measureAccepted(result,prepared,acceptedRecord,kind);
+    measureAccepted(result,prepared,acceptedRecord,prepared.kind);
     return result;
   }
   const filledHoneypot = input => String(input?.['bot-field'] ?? '').trim().length > 0;
@@ -641,8 +700,9 @@
     return null;
     }catch{return null;}
   }
-  async function retryPendingRequest(id){
-    if(!recoveryAllowed())return{ok:false,errors:['Saved requests can only be reviewed on the public website.']};
+  function retryPendingRequest(id) { return recoverRequest(id, false); }
+  async function recoverRequest(id, checkOnly){
+    if(!checkOnly && !recoveryAllowed())return{ok:false,errors:['Saved requests can only be reviewed on the public website.']};
     const matches=pendingRows().filter(row=>row?.id===id),row=matches.length===1?matches[0]:null,scope=recoveryScope(row);
     if(scope===null||scope&&!window.GFSRequestFlow)return{ok:false,errors:['This saved request needs manual review. Please call (419) 214-2107 with its reference before sending another request.']};
     // Use the original flow, not whichever project happens to be open now.
@@ -657,11 +717,55 @@
     // prepare reserves the original flow; its decorated follow-up record must
     // not replace the exact payload already sent under this request UUID.
     prepared={...prepared,record:row.record,key:row.flowKey||prepared.key,track:!followup&&prepared.track};
-    let delivered;try{delivered=await routeIntake(row.record,row.kind,{...prepared,retryId:id});}catch{window.GFSRequestFlow?.cancel(prepared);return{ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};}
-    const {acceptedRecord,...receipt}=delivered;
-    const result=window.GFSRequestFlow?window.GFSRequestFlow.commit(prepared,receipt,acceptedRecord):receipt;
-    measureAccepted(result,prepared,acceptedRecord,row.kind);
-    return result;
+    let delivered;
+    if (checkOnly) {
+      // This path cannot send a form, even when the lookup says "waiting".
+      try {
+        if (await confirmedIntake(row, true)) delivered = acceptedIntake(row);
+      } catch { /* Still unconfirmed. Leave the saved form for manual review. */ }
+      if (!delivered) delivered = {ok:false, errors:[waitingMessage(true, true)]};
+    } else {
+      try { delivered = await routeIntake(row.record, row.kind, {...prepared, retryId:id}); }
+      catch {
+        window.GFSRequestFlow?.cancel(prepared);
+        return {ok:false,errors:['This saved request could not be confirmed. Please retry or call our office.']};
+      }
+    }
+    return finishSubmission(prepared, delivered);
+  }
+  // A reload interrupts the receipt lookup. Resume only a recent lookup
+  // from this tab, path and project. Never post saved form data on load.
+  async function resumeCheck() {
+    const active = activeCheck();
+    if (!active || !Number.isFinite(active.at)) return;
+    const age = Date.now() - active.at;
+    if (age < 0 || age >= 120000) return;
+    const row = pendingRows().find(item => item?.id === active.id);
+    const scope = recoveryScope(row);
+    if (!scope) return;
+    const form = document.querySelector('[data-lead-form], #bp-form');
+    const flow = window.GFSRequestFlow;
+    if (!form || flow?.optionsFor(form).flowId !== scope) return;
+    const button = form.querySelector('[type="submit"]');
+    if (!button) return;
+    const label = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Checking your request…';
+    flow.setBusy(form, true);
+    try {
+      const result = await recoverRequest(active.id, true);
+      flow.showResult(form, result);
+      const message = form.querySelector(result.ok ? '.form-success' : '.form-error');
+      if (message) {
+        message.textContent = result.ok ? 'We received your request. We will contact you about the next step.' : result.errors.join(' ');
+        message.classList.add('show');
+      }
+    } finally {
+      finishCheck(active.id);
+      flow.setBusy(form, false);
+      button.disabled = false;
+      button.textContent = label;
+    }
   }
   function showPendingRecovery(){
     if(!recoveryAllowed()||!document.createElement||!document.querySelector||document.getElementById?.('gfs-pending-recovery'))return;
@@ -825,7 +929,7 @@
       if(submitBtn?.disabled)return;
       const successEl = form.querySelector('.form-success');
       const errorEl = form.querySelector('.form-error');
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label ||= submitBtn.textContent; submitBtn.textContent = 'Sending...'; }
+      if (submitBtn) { submitBtn.disabled = true; submitBtn.dataset.label ||= submitBtn.textContent; submitBtn.textContent = 'Sending and checking…'; }
       if (successEl) successEl.classList.remove('show');
       if (errorEl) errorEl.classList.remove('show');
       window.GFSRequestFlow?.setBusy(form,true);
@@ -852,6 +956,7 @@
           successEl.textContent = isBooking
             ? '\u2713 We received your preferred date and time. We will ' + how + ' to confirm the visit.'
             : '\u2713 Thanks! Your request has been received. We will review your project and ' + how + ' about the next step.';
+          if (result.noteChanged) successEl.textContent += ' Your new note was not sent. Call (419) 214-2107 to add it.';
           successEl.classList.add('show');
         }
         if(!window.GFSRequestFlow)form.reset();
@@ -872,7 +977,10 @@
       }
     });
     const button = form.querySelector('[type="submit"]');
-    if (button) button.disabled = false;
+    if (button) {
+      button.setAttribute('aria-live', 'polite');
+      button.disabled = false;
+    }
     form.querySelector('[data-form-fallback]')?.setAttribute('hidden', '');
   }
 
@@ -903,7 +1011,10 @@
     });
     document.querySelectorAll('[data-lead-form]').forEach(bindForm);
     document.querySelectorAll('input[name="address"]').forEach(addressHint);
-    showPendingRecovery();
+    // Allow the calculator to bind its form before resolving its project.
+    if (activeCheck() && document.querySelector('#bp-form')) {
+      setTimeout(() => resumeCheck().finally(showPendingRecovery), 0);
+    } else resumeCheck().finally(showPendingRecovery);
     retryConversionEvents();
   }
 

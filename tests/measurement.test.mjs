@@ -9,7 +9,7 @@ function storage() {
 }
 const quote = {name:'Example Visitor', phone:'4195550142', address:'123 Example Road', source:'website', contactMethod:'Call', fenceType:'Wood'};
 
-function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='https://ghareebfence.com/quote/form/', owner=false, delayed=false, cached=false}={}) {
+function tab({receiptDocs=new Map(), localStorage=storage(), sessionStorage=storage(), gpc=false, url='https://ghareebfence.com/quote/form/', owner=false, delayed=false, cached=false}={}) {
   const events = new EventTarget(), hits=[], tags=[], posts=[];
   if(owner) localStorage.setItem('gfs_owner','1');
   const document = Object.assign(new EventTarget(), {readyState:'loading',referrer:'',cookie:'',title:'Quote',
@@ -33,7 +33,12 @@ function tab({localStorage=storage(), sessionStorage=storage(), gpc=false, url='
   }
   function ready(){
     const write=async doc=>{hits.push(doc);};
-    page.GFS_DB={collection:()=>({add:write,doc:()=>({set:write})})};
+    page.GFS_DB={collection:()=>({add:write,doc:id=>({set:async doc=>{
+      // First-party hits use a create-only document named for the receipt.
+      if(receiptDocs.has(id))throw Error('Already exists');
+      receiptDocs.set(id,doc);
+      await write(doc);
+    }})})};
     page.GFS_ANALYTICS={logEvent:(name,data)=>tags.push({name,data})};
     page.GFSAdsTag={ready:()=>true,config:()=>({conversionId:'AW-123456',label:'example'})};
     page.gtag=(_,name,data)=>tags.push({name,data});
@@ -301,4 +306,135 @@ test('campaign word list covers local ads, print, social and repair searches',()
     'Monroe_Perrysburg_Maumee','Sylvania_Oregon','split_rail_gate','gates-repair-near-me']){
     assert.equal(eventCampaign({utm_campaign:name}).utm_campaign,name);
   }
+});
+
+// Drive just the receipt pauses with a virtual clock. The office creates at
+// most one document per submission ID, just as the intake function does.
+function delayedOffice(t, readyAt, interruptions = []) {
+  let ms = 0;
+  const ids = new Set(), rows = new Set(), checks = [];
+  t.page.setTimeout = (callback, delay) => { ms += delay; queueMicrotask(callback); };
+  t.page.fetch = async (url, {body}) => {
+    if (url === '/_netlify-forms.html') {
+      t.posts.push(body);
+      ids.add('web_' + new URLSearchParams(body).get('submission_id'));
+      return new Response('');
+    }
+    const {receipt} = JSON.parse(body);
+    checks.push(ms);
+    if (ms >= readyAt) for (const id of ids) rows.add(id);
+    const problem = interruptions.shift();
+    if (problem instanceof Error) throw problem;
+    if (problem) return new Response('Busy', {status:problem});
+    return rows.has(receipt) ? Response.json({received:receipt}) : Response.json({waiting:receipt},{status:409});
+  };
+  return {rows, checks, ids, advance: delay => { ms += delay; }};
+}
+
+for (const [name, readyAt, interruptions] of [
+  ...[1,5,6,7,9,12].map(seconds => [seconds+' seconds',seconds*1000]),
+  ['503 then available',0,[503]], ['429 then available',0,[429]], ['HTTP timeout',0,[408]],
+  ['offline during lookup',1000,[null,new TypeError('offline')]],
+  ['lookup timed out',0,[new DOMException('timeout','TimeoutError')]]
+]) test('one submission and one count after '+name, async () => {
+  const t=tab(), office=delayedOffice(t,readyAt,interruptions);
+  await t.submit();
+  t.ready();
+  assert.equal(t.posts.length,1);
+  assert.equal(office.rows.size,1);
+  assert.deepEqual(t.counts(),[1,1,1]);
+  if(readyAt===12000)assert.deepEqual(office.checks,[0,600,2100,5100,9100,14100]);
+});
+
+test('late confirmation after a note edit checks the original ID before another post', async () => {
+  const t=tab(), office=delayedOffice(t,16000);
+  const first=await t.page.GFSLeads.submit(quote);
+  assert.equal(first.ok,false);
+  assert.deepEqual(t.counts(),[0,0,0]);
+  assert.match(first.errors[0],/sent.*could not confirm.*\(419\) 214-2107/i);
+  assert.doesNotMatch(first.errors[0],/failed/i);
+  office.advance(17000);
+  const result=await t.page.GFSLeads.submit({...quote,notes:'Please use the side gate.'});
+  assert.equal(result.ok,true);
+  assert.equal(t.posts.length,1);
+  assert.equal(office.rows.size,1);
+  assert.equal(result.id,[...office.rows][0]);
+  assert.deepEqual(t.counts(),[1,1,1]);
+});
+
+test('reload during a lookup confirms and counts once without sending the form again', async () => {
+  const receiptDocs=new Map();
+  function open(previous) {
+    const t = tab({...previous?.page,receiptDocs});
+    const {page} = t;
+    vm.runInContext(read('public/assets/js/request-flow.js'),page,{filename:'request-flow.js'});
+    const finished=Promise.withResolvers();
+    const button = {
+      textContent:'Send',
+      set disabled(value) { this.busy=value; if(!value)finished.resolve(); },
+      get disabled() { return this.busy; }
+    };
+    const message = {classList:{add(){}}};
+    const form = {
+      parentElement:{insertBefore(){}},
+      querySelector: selector => selector === '[type="submit"]' ? button : message
+    };
+    page.document.createElement = () => ({
+      style:{}, setAttribute(){}, appendChild(){}, addEventListener(){}, replaceChildren(){}, querySelectorAll:()=>[]
+    });
+    page.document.querySelector = selector => selector === '[data-lead-form], #bp-form' ? form : null;
+    page.GFSRequestFlow.bindForm(form,'estimate');
+    return {...t, form, button, message, finished:finished.promise};
+  }
+  const first=open();
+  const lookup=Promise.withResolvers();
+  const post=first.page.fetch;
+  first.page.fetch=async (url,options)=>{
+    if(url==='/_netlify-forms.html')return post(url,options);
+    lookup.resolve(JSON.parse(options.body).receipt);
+    return new Promise(()=>{}); // Navigation abandons this response.
+  };
+  void first.page.GFSLeads.submit(quote,first.page.GFSRequestFlow.optionsFor(first.form));
+  const receipt=await lookup.promise;
+  assert.equal(first.posts.length,1);
+  assert.deepEqual(first.counts(),[0,0,0]);
+  const next=open(first);
+  const requests=[];
+  next.page.fetch=async (url,{body})=>{
+    requests.push([url,JSON.parse(body)]);
+    return Response.json({received:receipt});
+  };
+  next.page.document.dispatchEvent(new Event('DOMContentLoaded'));
+  assert.equal(next.button.disabled,true);
+  await next.finished;
+  assert.equal(next.button.disabled,false);
+  assert.match(next.message.textContent,/received/);
+  assert.deepEqual(requests,[['/.netlify/functions/ballpark-price',{confirm:'estimate',receipt}]]);
+  assert.deepEqual(next.counts(),[1,1,1]);
+  const last=open(next);
+  last.page.document.dispatchEvent(new Event('DOMContentLoaded'));
+  last.ready();
+  assert.deepEqual(last.counts(),[0,0,0]);
+  assert.equal(last.posts.length,0);
+  assert.deepEqual([...receiptDocs.keys()],['receipt_'+receipt]);
+});
+
+test('an unavailable check before resending never authorizes another post',async()=>{
+  const t=tab();
+  const office=delayedOffice(t,0,[503,503,503,503,503,503,429]);
+  const first=await t.page.GFSLeads.submit(quote);
+  assert.equal(first.ok,false);
+  assert.equal(office.rows.size,1);
+  assert.equal(office.checks.length,6);
+  assert.deepEqual(t.counts(),[0,0,0]);
+  const edited={...quote,notes:'Please call after four.'};
+  const second=await t.page.GFSLeads.submit(edited);
+  assert.equal(second.ok,false);
+  assert.equal(office.checks.length,7);
+  assert.equal(t.posts.length,1);
+  assert.deepEqual(t.counts(),[0,0,0]);
+  await t.submit(edited);
+  assert.equal(t.posts.length,1);
+  assert.equal(office.rows.size,1);
+  assert.deepEqual(t.counts(),[1,1,1]);
 });
