@@ -280,3 +280,26 @@ test('a stalled receipt check times out and recovers with Send still disabled', 
   expect(world.documents.size).toBe(1);
   expect(world.intakeAttempts).toHaveLength(1);
 });
+
+test('public-price Ballpark tells the visitor when a retry kept the original note', async ({page,context}) => {
+  const world = await mockSite(context,{pricing:'public',loseFirstReply:true});
+  await page.goto(calculator);
+  await cedar(page);
+  await page.locator('#bp-linear-feet').fill('151');
+  const form = page.locator('#bp-form');
+  await details(form,true);
+  await press(form.locator('.bp-more summary'));
+  const note = form.locator('[name=notes]');
+  const send = form.locator('[type=submit]');
+  await note.fill('Use the side gate.');
+  await press(send);
+  await expect(form.locator('#bp-error')).toContainText('Waiting for confirmation');
+  await note.fill('Use the back gate.');
+  await press(send);
+  await expect(page.locator('#bp-price-range')).toContainText('$');
+  expect(world.intakeAttempts).toHaveLength(1);
+  expect(world.documents.size).toBe(1);
+  expect(world.deliveries[0].data.notes).toContain('Use the side gate.');
+  await expect(page.locator('#bp-success')).toBeVisible();
+  await expect(page.locator('#bp-success')).toHaveText('Your price range is ready. Your new note was not sent. Call (419) 214-2107 to add it.');
+});
