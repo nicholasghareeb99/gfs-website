@@ -292,7 +292,7 @@ html.bp-map-open,html.bp-map-open body{overflow:hidden!important}
 /* 2j. Phone progress bar */
 #bp-bar{position:fixed;left:0;right:0;bottom:0;z-index:940;display:none;align-items:center;gap:12px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:rgba(14,34,56,.96);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-top:1px solid rgba(255,255,255,.08);color:#fff;box-shadow:0 -4px 18px rgba(16,43,70,.28)}
 #bp-bar .bp-bar__text{flex:1 1 auto;min-width:0}
-#bp-bar .bp-bar__step{display:block;font:600 11px/1.2 var(--bp-mono);letter-spacing:.1em;text-transform:uppercase;color:#a9c4e2}
+#bp-bar .bp-bar__step{display:block;font:600 12px/1.2 var(--bp-mono);letter-spacing:.1em;text-transform:uppercase;color:#a9c4e2}
 #bp-bar .bp-bar__now{display:block;margin-top:3px;font-size:16px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #bp-bar .bp-bar__go{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:52px;max-width:54%;padding:10px 16px;border:0;border-radius:12px;background:#fff;color:#102b46;font-weight:700;font-size:15px;line-height:1.2;font-family:inherit;text-align:center;cursor:pointer}
 #bp-bar .bp-bar__go:focus-visible{outline:3px solid #8cc7ff;outline-offset:2px}

@@ -777,7 +777,7 @@ h1, h2, h3, h4, .display {
 
 /* Compact ballpark style collection: uses the existing website tokens. */
 .bp-style-summary{display:grid;gap:20px;background:var(--vellum);border:1px solid var(--line);border-radius:var(--r-lg);padding:22px}
-.bp-style-kicker{font:500 11px var(--mono);letter-spacing:.13em;color:var(--cedar)}
+.bp-style-kicker{font:500 12px var(--mono);letter-spacing:.13em;color:var(--cedar)}
 .bp-style-summary h3{font:700 21px/1.25 var(--display);color:var(--ink);margin:8px 0}
 .bp-style-summary p{color:var(--galv);font:400 16px/1.5 var(--body);margin:0 0 16px}
 .bp-style-summary .btn{min-height:46px}

@@ -177,3 +177,36 @@ test('lost reply and double Send reuse the office write', async ({page,context})
   expect(world.intakeAttempts).toHaveLength(1);
   expect(world.documents.size).toBe(1);
 });
+
+test('readable next steps on the home and estimate pages', async ({ page, context }) => {
+  await mockSite(context);
+  async function checkText(selector, count) {
+    const labels = page.locator(selector);
+    await expect(labels).toHaveCount(count);
+    // These labels have solid, opaque backgrounds. Use the WCAG relative
+    // luminance calculation on the actual colors after the theme is applied.
+    const values = await labels.evaluateAll(nodes => {
+      function luminance(rgb) {
+        const [r,g,b] = rgb.match(/[\d.]+/g).map(n => Number(n)/255)
+          .map(x => x <= .04045 ? x/12.92 : ((x+.055)/1.055)**2.4);
+        return .2126*r + .7152*g + .0722*b;
+      }
+      return nodes.map(node => {
+        const style = getComputedStyle(node);
+        let box = node;
+        while (box.parentElement && getComputedStyle(box).backgroundColor === 'rgba(0, 0, 0, 0)') box = box.parentElement;
+        const a = luminance(style.color), b = luminance(getComputedStyle(box).backgroundColor);
+        return {size:parseFloat(style.fontSize), ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+      });
+    });
+    for (const {size, ratio} of values) {
+      expect(size,selector).toBeGreaterThanOrEqual(12);
+      expect(ratio,selector).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  await page.goto('/');
+  await checkText('.cta-banner .eyebrow', 1);
+  await checkText('.sync-step', 3);
+  await page.goto('/quote/form/');
+  await checkText('aside span[style*="28px"]', 4);
+});

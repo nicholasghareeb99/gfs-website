@@ -5,7 +5,7 @@
 .fence-tour .ft-tag,.fence-tour .ft-size{font:600 12px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.11em}
 .fence-tour .ft-tag{color:#f1b187;display:flex;align-items:center;gap:10px}
 .ft-tag:before{content:"";width:28px;height:2px;background:currentColor}
-.fence-tour .ft-size{color:#ced8de;margin-top:18px;font-size:11px}
+.fence-tour .ft-size{color:#ced8de;margin-top:18px;font-size:12px}
 .fence-tour .ft-tip,.fence-tour .ft-note{font:400 16px/1.52 var(--body);margin-top:9px;color:#eef1f4}
 .fence-tour .ft-note:not(:empty){border-left:2px solid #d48450;padding-left:14px;font-size:14px}
 .ft-media{min-width:0;grid-row:1;grid-column:1}
