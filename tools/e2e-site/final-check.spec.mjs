@@ -42,6 +42,7 @@ test('Careers waits for an office receipt', async ({page, context}) => {
   await expect(page.locator('#confirmation')).toBeHidden({timeout:500});
   await expect(page.locator('#form-error')).toContainText('confirm');
   await page.reload();
+  await expect(page.locator('#form-error')).toContainText('confirm');
   await page.locator('#back').click();
   await expect(page.locator('[name=notes]')).toHaveValue('Original note');
 });
@@ -86,4 +87,14 @@ test('Careers supplies share details', async ({page, context}) => {
     expect(head).toContain('="' + tag + '"');
     expect(await page.locator('meta[property="'+tag+'"],meta[name="'+tag+'"]').getAttribute('content')).toBeTruthy();
   }
+});
+
+test('Careers rechecks an old unverified receipt', async ({page,context}) => {
+  await mockSite(context);
+  await page.goto('/careers/');
+  await page.evaluate(() => sessionStorage.setItem('gfs-careers-draft-v1', JSON.stringify({submitted:'web_'+crypto.randomUUID()})));
+  await page.reload();
+  await expect(page.locator('#confirmation')).toBeVisible();
+  await expect(page.locator('#confirmation h2')).toContainText('couldn’t confirm',{timeout:1500});
+  await expect(page.locator('.receipt strong')).toHaveText('Reference to check');
 });

@@ -408,6 +408,14 @@
     return {ok:false, errors:['Waiting for confirmation. Please retry or call (419) 214-2107.']};
   }
   function acceptedIntake(row, noteChanged = false) {
+    if (row.kind === 'booking') {
+      // Only the accepted record knows the day and hour that reached the office.
+      try {
+        document.dispatchEvent(new CustomEvent('gfs-visit-requested', {
+          detail: {date:row.record.date, time:row.record.time}
+        }));
+      } catch {}
+    }
     memoryPending.delete(row.id);
     try {
       const current = pendingRows();
@@ -437,6 +445,16 @@
       // different projects, visit times, drawings or displayed ranges.
       if (!row) row = find(x => x?.kind === kind && recoveryScope(x) === (requestScope.scope || '') &&
         x.record.source === record.source && retryFingerprint(kind, x.record) === project);
+      // The form's current project owns its outstanding receipt, even when
+      // contact or project answers change. Never infer that from contact
+      // details alone or apply it to an explicit new project or email request.
+      if (!row && requestScope.flowId && requestScope.scope === requestScope.flowId &&
+          record.source !== 'ballpark-email-estimate') {
+        row = find(x => x?.kind === kind && x.record?.source === record.source &&
+          recoveryScope(x) === requestScope.flowId);
+      }
+      const changesUnsent = Boolean(row && row.flowKey && requestScope.key &&
+        row.flowKey !== requestScope.key && retryFingerprint(kind,row.record) !== project);
       const retrying = Boolean(row);
       if(!row){row={id:crypto.randomUUID(),kind,record,fingerprint,at:Date.now(),origin:location.origin};if(requestScope.flowId&&/^[a-f0-9]{64}$/.test(requestScope.key||''))row.flowKey=requestScope.key;}
       memoryPending.delete(row.id);memoryPending.set(row.id,row);while(memoryPending.size>25)memoryPending.delete(memoryPending.keys().next().value);
@@ -471,7 +489,7 @@
           }
           if (!await confirmedIntake(row, true)) throw Error('Still waiting');
         }
-        return acceptedIntake(row, noteChanged);
+        return {...acceptedIntake(row, noteChanged), changesUnsent};
       }catch{
         // The reply may have been lost after the office received it: a retry from here sends the same receipt id.
         return {ok:false,pendingRetention:durable?'browser':'tab',errors:[waitingMessage(sent, durable)]};
@@ -956,7 +974,9 @@
           successEl.textContent = isBooking
             ? '\u2713 We received your preferred date and time. We will ' + how + ' to confirm the visit.'
             : '\u2713 Thanks! Your request has been received. We will review your project and ' + how + ' about the next step.';
-          if (result.noteChanged) successEl.textContent += ' Your new note was not sent. Call (419) 214-2107 to add it.';
+          if (result.changesUnsent) {
+            successEl.textContent = 'We received your original request. Your changes were not sent. Call (419) 214-2107 to update it.';
+          } else if (result.noteChanged) successEl.textContent += ' Your new note was not sent. Call (419) 214-2107 to add it.';
           successEl.classList.add('show');
         }
         if(!window.GFSRequestFlow)form.reset();

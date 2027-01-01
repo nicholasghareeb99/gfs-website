@@ -11,6 +11,7 @@ const error = document.getElementById('form-error');
 const back = document.getElementById('back');
 const next = document.getElementById('next');
 const nextArrow = next.querySelector('[aria-hidden="true"]');
+const waitingForOffice = 'We couldn’t confirm your application yet. Your answers are still here. Try again or call (419) 214-2107.';
 const storageKey = 'gfs-careers-draft-v1';
 const yesNo = {yes: 'Yes', no: 'No'};
 const roleNotes = {installer: 'Build and install fences', crew: 'Your own truck, tools and insurance',
@@ -338,6 +339,7 @@ function confirmReceipt() {
   confirmation.querySelector('h2').textContent = verified ? 'We got your application.' : 'We couldn’t confirm your earlier application. Call (419) 214-2107 to check.';
   form.hidden = true;
   confirmation.hidden = false;
+  confirmation.querySelector('.receipt strong').textContent = verified ? 'Receipt' : 'Reference to check';
   confirmation.querySelector('.receipt span').textContent = submitted;
   confirmation.querySelector('h2').focus();
 }
@@ -421,7 +423,7 @@ form.onsubmit = async event => {
     persist();
     confirmReceipt();
   } catch {
-    error.textContent = 'We couldn’t confirm your application yet. Your answers are still here. Try again or call (419) 214-2107.';
+    error.textContent = waitingForOffice;
   } finally {
     busy = false;
     question.inert = false;
@@ -450,4 +452,5 @@ if (submitted) {
 else {
   form.hidden = false;
   draw();
+  if (submissionId && current === 'review') error.textContent = waitingForOffice;
 }

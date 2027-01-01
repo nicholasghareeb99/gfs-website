@@ -431,6 +431,7 @@ h1, h2, h3, h4 {
 .form-error.show { display: block; }
 .gfs-field-error { margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: #9d2926; }
 .bp-page .gfs-field-error { color: #ffc7bd; }
+#bp-error.form-error { background: #fff1ed; color: #84251f; }
 .form-input[aria-invalid="true"], .form-select[aria-invalid="true"] { outline: 2px solid currentColor; outline-offset: 2px; }
 
 

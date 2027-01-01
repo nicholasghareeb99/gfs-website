@@ -36,6 +36,21 @@
   let asked = 0;                           // when the server was last asked
   let sent = false;
 
+  // The server may return a cached list for a minute. Remember only the
+  // requested hours in this tab, never contact details or a reservation.
+  const requestedKey = 'gfs-requested-hours-v1';
+  const requested = new Set();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(requestedKey) || '[]');
+    if (Array.isArray(saved)) for (const value of saved) requested.add(value);
+  } catch {}
+  document.addEventListener('gfs-visit-requested', ({detail}) => {
+    if (!detail || !/^\d{4}-\d{2}-\d{2}$/.test(detail.date) || !/^\d{1,2}:\d{2} [AP]M$/.test(detail.time)) return;
+    requested.add(detail.date + ' ' + detail.time);
+    try { sessionStorage.setItem(requestedKey, JSON.stringify([...requested].slice(-30))); } catch {}
+    if (!askOther && days && daySelect.value === detail.date) fillTimes();
+  });
+
   // Days are text such as 2027-01-05 and mean that day in Toledo, whatever the clock of this device says.
   function toledoToday() {
     return new Intl.DateTimeFormat('en-CA', { timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -109,9 +124,17 @@
   function fillTimes() {
     const before = timeSelect.value, day = daySelect.value;
     const open = days.find(d => d.date === day)?.times || [];
-    timeSelect.replaceChildren(option('', day ? 'Select a time' : 'Select a day first'), ...open.map(t => option(t, t)));
+    const askedFor = open.filter(t => requested.has(day + ' ' + t));
+    timeSelect.replaceChildren(option('', day ? 'Select a time' : 'Select a day first'), ...open.map(t => {
+      if (!askedFor.includes(t)) return option(t, t);
+      const hour = option(t, t + ' — requested');
+      hour.disabled = true;
+      return hour;
+    }));
     timeSelect.value = open.includes(before) ? before : '';
-    if (!checkedBookings) {
+    if (askedFor.length) {
+      note(slotNote, 'You requested ' + askedFor.join(', ') + '. We’ll confirm the visit with you.');
+    } else if (!checkedBookings) {
       note(slotNote, "Some times may already be taken. We'll call to confirm your visit.");
     } else {
       note(slotNote, day ? 'These times are open. We confirm the visit with you before we come.' : 'Pick a day to see its open times.');

@@ -2255,6 +2255,15 @@ import { DEFAULT_REMOVAL_RATES, canPriceHeight, formatRange, gateCost, getSectio
         return;
       }
 
+      if (result.changesUnsent) {
+        // The receipt belongs to the earlier answers. Do not price the edits on it.
+        errorEl.textContent = 'We received your original request. Your changes were not sent. Call (419) 214-2107 to update it.';
+        errorEl.classList.add('show');
+        errorEl.scrollIntoView({block:'center'});
+        submitBtn.disabled = false;
+        submitBtn.textContent = quoteSubmitLabel();
+        return;
+      }
       if (result.ok) {
         const originalReceipt=result.acquisitionReceipt||result.id;
         acceptedBallparkReceipt = /^web_[a-zA-Z0-9_-]{16,80}$/.test(originalReceipt || '') ? originalReceipt : '';

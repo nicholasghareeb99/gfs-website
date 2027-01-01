@@ -215,7 +215,9 @@ function init(root) {
   select.onchange = () => show(projects[select.selectedIndex],0);
   find('.fn-step button').onclick = () => move(-1);
   find('.fn-step button:last-child').onclick = () => move(1);
-  const start = params.get('detail') || root.dataset.fieldNotes;
+  const filters = {all:'drive', wood:'drive', cedar:'walk', aluminum:'pool', vinyl:'vinyl', chainlink:'chain', splitrail:'rail'};
+  const restored = gallery && filters[history.state?.gallery?.material];
+  const start = params.get('detail') || restored || root.dataset.fieldNotes;
   const initial = projects.find(p => p.id === start) || projects[0];
   show(initial,Math.max(0,initial.details.findIndex(([id]) => id === params.get('point'))));
   checklist();
@@ -231,7 +233,6 @@ function init(root) {
 
   // Let the material filter choose a related example without opening the guide.
   if (gallery) {
-    const filters = {all:'drive', wood:'drive', cedar:'walk', aluminum:'pool', vinyl:'vinyl', chainlink:'chain', splitrail:'rail'};
     for (const chip of document.querySelectorAll('[data-gfilter]')) {
       chip.addEventListener('click', () => {
         const match = projects.find(p => p.id === filters[chip.dataset.gfilter]);

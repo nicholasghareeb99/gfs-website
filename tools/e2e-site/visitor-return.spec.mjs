@@ -28,6 +28,7 @@ test('Back returns to the filtered photo', async ({page, context}) => {
   await expect(chain).toHaveAttribute('aria-pressed','true',{timeout:1800});
   await expect(card).toHaveAttribute('data-photo-source',source);
   await expect(link).toBeInViewport();
+  await expect(page.locator('#field-notes .fn-toggle')).toContainText('Chain link',{timeout:2500});
 });
 
 test('Clear search restores gallery photos', async ({page, context}) => {
