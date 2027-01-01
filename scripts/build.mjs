@@ -70,10 +70,19 @@ function withCareersLinks(html) {
       footer.replace(/(<div class="project-footer">[\s\S]*?)(<\/div>)/, '$1' + link + '$2'));
 }
 
+// The full footer navigation is already present without the drawer script.
+function withMenuFallback(html) {
+  if (!html.includes('id="navToggle"') || !html.includes('<footer class="footer">')) return html;
+  return html
+    .replace('</head>', '<noscript><style>html{scroll-behavior:auto!important}#navToggle{display:none}#site-links{scroll-margin-top:110px}</style></noscript>\n</head>')
+    .replace('<button class="nav-toggle" id="navToggle"', '<noscript><a class="nav-toggle" href="#site-links">Menu</a></noscript>\n      <button class="nav-toggle" id="navToggle"')
+    .replace('<footer class="footer">', '<footer class="footer" id="site-links" tabindex="-1">');
+}
+
 for (const file of walk('dist')) {
   const source = fs.readFileSync(file, 'utf8');
   const relative = path.relative('dist', file).split(path.sep).join('/');
-  const html = withCareersLinks(applyResponsiveMarkup(relative, source))
+  const html = withMenuFallback(withCareersLinks(applyResponsiveMarkup(relative, source)))
     .replaceAll('>Get My 60-Second Price →</a>', '>Start a fence estimate →</a>')
     .replaceAll('>Get 60-Sec Price →</a>', '>Start estimate →</a>');
   const next = html.replace(RUN, run => {
