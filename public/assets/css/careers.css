@@ -67,7 +67,8 @@ textarea { resize: vertical; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 legend { padding: 0; margin-bottom: 5px; font-weight: 650; }
 .choices { display: flex; flex-wrap: wrap; gap: 7px; }
-.role-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.role-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
+.role-grid .choice > span { min-width: 0; overflow-wrap: anywhere; }
 .choice { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 11px; border-radius: 7px; border: 1px solid var(--border); background: white; cursor: pointer; }
 .choice input { width: 17px; height: 17px; accent-color: #825015; flex: 0 0 auto; }
 .choice:has(input:checked) { background: #f7ebd4; border-color: #a56520; }

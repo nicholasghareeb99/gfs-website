@@ -188,3 +188,14 @@ test('customer forms fail closed with a phone link until the submit handler bind
     assert.match(form, /<p data-form-fallback[^>]*>[^<]*<a href="tel:\+14192142107">/, file);
   }
 });
+
+test('every Text me request shows Quote’s consent and privacy link below Submit', () => {
+  const notice = 'By submitting, you agree to receive a follow-up call, text or email about your request. We use your details to respond to your project request. See our <a href="/privacy/">privacy policy</a>.';
+  for (const path of ['quote/form', 'quote/book', 'quote/ballpark', 'contact']) {
+    const html = read('public/' + path + '/index.html');
+    const form = html.match(/<form\b[^>]*>[\s\S]*?<\/form>/g).find(body => body.includes('name="contactMethod" value="Text"'));
+    assert.ok(form, path);
+    const submit = form.indexOf('type="submit"');
+    assert.ok(submit >= 0 && form.indexOf(notice) > submit, path);
+  }
+});

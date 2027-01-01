@@ -6,6 +6,46 @@
  const controls=document.querySelector('[data-gallery-controls]'),more=document.querySelector('[data-gallery-more]');if(!controls||!more)return;
  controls.hidden=false;const search=controls.querySelector('input'),status=controls.querySelector('p');
  let material='all',limit=18,active=cards;
+ const clear=document.createElement('button');
+ clear.type='button';
+ clear.className='btn btn-outline btn-sm';
+ clear.textContent='Clear search';
+ status.after(clear);
+ clear.addEventListener('click',()=>{
+  search.value='';
+  limit=18;
+  render();
+  search.focus();
+ });
+
+ // Keep the search in this history entry, out of the URL and analytics.
+ const saved=history.state?.gallery;
+ if(saved && chips.some(chip=>chip.dataset.gfilter===saved.material)){
+  material=saved.material;
+  search.value=saved.search;
+  limit=saved.limit;
+ }
+ function remember(link){
+  const photo=link?.closest('.gallery-item');
+  const place=photo?{index:cards.indexOf(photo),top:link.getBoundingClientRect().top}:null;
+  try{
+   history.replaceState({...history.state,gallery:{material,search:search.value,limit,place,scroll:scrollY}},'');
+  }catch{ /* The browser can still restore its own scroll position. */ }
+ }
+ document.addEventListener('click',event=>{
+  const link=event.target.closest('a[href]');
+  if(link && link.target!=='_blank')remember(link);
+ },true);
+ window.addEventListener('pageshow',event=>{
+  if(!saved || event.persisted || location.hash)return;
+  requestAnimationFrame(()=>{
+   const link=cards[saved.place?.index]?.querySelector('.photo-price');
+   if(link){
+    link.focus({preventScroll:true});
+    window.scrollBy({top:link.getBoundingClientRect().top-saved.place.top,behavior:'instant'});
+   }else window.scrollTo({top:saved.scroll,behavior:'instant'});
+  });
+ });
  // Each photo gets a "Price this style" link that opens the ballpark tool on that material.
  const priceMaterial={vinyl:'vinyl',cedar:'cedar',wood:'wood',aluminum:'aluminum',chainlink:'chainlink',splitrail:'split-rail'};
  const materialLabel={vinyl:'Vinyl',cedar:'Cedar',wood:'Wood',aluminum:'Aluminum',chainlink:'Chain link',splitrail:'Split rail'};
@@ -28,7 +68,8 @@
   active=cards.filter(card=>(material==='all'||card.dataset.type===material)&&terms.every(term=>((card.querySelector('.gallery-item-tag')?.textContent||'')+' '+(materialLabel[card.dataset.type]||'')+' '+card.querySelector('img')?.alt).toLowerCase().includes(term)));
   cards.forEach(card=>card.hidden=!editing()&&(!active.includes(card)||active.indexOf(card)>=limit));
   const shown=editing()?cards.length:Math.min(limit,active.length);
-  status.textContent=active.length?`${shown} of ${editing()?cards.length:active.length} photos`:'No photos match. Try another detail or choose All.';
+  status.textContent=active.length?`${shown} of ${editing()?cards.length:active.length} photos`:'No photos match.';
+  clear.hidden=active.length>0 || !terms.length;
   const remaining=Math.min(18,active.length-shown);more.hidden=editing()||shown>=active.length;more.textContent=`Show ${remaining} more photo${remaining===1?'':'s'}`;
   chips.forEach(chip=>{const yes=chip.dataset.gfilter===material;chip.setAttribute('aria-pressed',String(yes));});
  }
