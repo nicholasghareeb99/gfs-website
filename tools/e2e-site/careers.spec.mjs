@@ -18,6 +18,14 @@ for (const [role, label, unit] of [['installer', 'Fence installer', 'hourly'], [
         return route.abort();
       }
       if (request.method() === 'POST') {
+        if (url.pathname === '/.netlify/functions/ballpark-price') {
+          const {confirm, receipt} = request.postDataJSON();
+          assert.equal(confirm, 'estimate');
+          assert.equal(receipt, posts[0].id);
+          return role === 'installer' && posts.length === 1
+            ? route.fulfill({status:409, json:{waiting:receipt}})
+            : route.fulfill({json:{received:receipt}});
+        }
         if (url.pathname !== '/_netlify-forms.html' || url.search) return route.abort();
         const fields = Object.fromEntries(new URLSearchParams(request.postData()));
         assert.equal(Object.hasOwn(fields, 'application'), false);
@@ -146,7 +154,7 @@ for (const [role, label, unit] of [['installer', 'Fence installer', 'hourly'], [
     await page.reload();
     await expect(receipt).toHaveText(posts[0].id);
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('gfs-careers-draft-v1')));
-    assert.deepEqual(saved, {submitted: posts[0].id});
+    assert.deepEqual(saved, {submitted: posts[0].id, verified:true, editsUnconfirmed:false});
   });
 }
 

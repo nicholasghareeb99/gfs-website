@@ -40,6 +40,8 @@ const historyFields = {company: 'Company', role: 'Role', start: 'Start month', e
 let answers = {};
 let current = 'roles';
 let submitted = '';
+let editsUnconfirmed = false;
+let verified = false;
 let submissionId = '';
 let sendFingerprint = '';
 let busy = false;
@@ -53,13 +55,17 @@ try {
     if (applicationSteps(answers.roles).includes(draft.current)) current = draft.current;
     if (/^[a-zA-Z0-9_-]{16,80}$/.test(draft.submissionId || '')) submissionId = draft.submissionId;
     if (/^[a-f0-9]{64}$/.test(draft.sendFingerprint || '')) sendFingerprint = draft.sendFingerprint;
-    if (/^web_[a-zA-Z0-9_-]{16,80}$/.test(draft.submitted || '')) submitted = draft.submitted;
+    if (/^web_[a-zA-Z0-9_-]{16,80}$/.test(draft.submitted || '')) {
+      submitted = draft.submitted;
+      editsUnconfirmed = draft.editsUnconfirmed === true;
+      verified = draft.verified === true;
+    }
   }
 } catch { /* The form works in memory when storage is unavailable. */ }
 
 function persist() {
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify(submitted ? {submitted} : {answers, current, submissionId, sendFingerprint}));
+    sessionStorage.setItem(storageKey, JSON.stringify(submitted ? {submitted, verified, editsUnconfirmed} : {answers, current, submissionId, sendFingerprint}));
   } catch { /* The current tab still retains its answers. */ }
 }
 function set(key, value) {
@@ -302,7 +308,34 @@ function showError(problem) {
     first.focus();
   }
 }
+// Careers and estimates both use websiteLeads. This read returns only the
+// matching receipt, never the application. Only an explicit 409 permits a repost.
+async function officeHasApplication(receipt, poll = false) {
+  for (const delay of poll ? [0, 600, 1500, 3000, 4000, 5000] : [0]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    let response;
+    try {
+      response = await fetch('/.netlify/functions/ballpark-price', {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({confirm:'estimate', receipt}), signal: AbortSignal.timeout(6000),
+        mode: 'same-origin', referrerPolicy: 'origin',
+      });
+    } catch (problem) {
+      if (poll) continue;
+      throw problem;
+    }
+    if (poll && (response.status === 408 || response.status === 429 || response.status >= 500)) continue;
+    const result = await response.json();
+    if (response.ok && result?.received === receipt) return true;
+    if (response.status !== 409 || result?.waiting !== receipt) throw Error();
+  }
+  return false;
+}
+
 function confirmReceipt() {
+  confirmation.querySelector('[data-edits]').hidden = !editsUnconfirmed;
+  confirmation.querySelector('[data-accepted]').hidden = !verified;
+  confirmation.querySelector('h2').textContent = verified ? 'We got your application.' : 'We couldn’t confirm your earlier application. Call (419) 214-2107 to check.';
   form.hidden = true;
   confirmation.hidden = false;
   confirmation.querySelector('.receipt span').textContent = submitted;
@@ -356,32 +389,40 @@ form.onsubmit = async event => {
   question.inert = true;
   next.textContent = 'Sending…';
   error.textContent = '';
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
   try {
     const payload = JSON.stringify(application);
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
     const fingerprint = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
-    if (!submissionId || fingerprint !== sendFingerprint) submissionId = crypto.randomUUID();
-    sendFingerprint = fingerprint;
-    persist();
-    const body = new URLSearchParams({
-      'form-name': formName, 'bot-field': form.elements['bot-field'].value, subject: 'New GFS careers application',
-      gfs_contract: contract, intake_kind: 'careers', submission_id: submissionId, ...applicationFormData(application),
-    });
-    const response = await fetch('/_netlify-forms.html', {method: 'POST', body, signal: controller.signal,
-      mode: 'same-origin', referrerPolicy: 'no-referrer'});
-    if (!response.ok) throw Error();
-    submitted = 'web_' + submissionId;
+    const retry = Boolean(submissionId);
+    if (!retry) {
+      submissionId = crypto.randomUUID();
+      sendFingerprint = fingerprint;
+      persist();
+    }
+    const receipt = 'web_' + submissionId;
+    if (!retry || !await officeHasApplication(receipt)) {
+      const body = new URLSearchParams({
+        'form-name': formName, 'bot-field': form.elements['bot-field'].value, subject: 'New GFS careers application',
+        gfs_contract: contract, intake_kind: 'careers', submission_id: submissionId, ...applicationFormData(application),
+      });
+      const response = await fetch('/_netlify-forms.html', {method: 'POST', body, signal: AbortSignal.timeout(20000),
+        mode: 'same-origin', referrerPolicy: 'no-referrer'});
+      if (!response.ok) throw Error();
+      next.textContent = 'Checking with the office…';
+      if (!await officeHasApplication(receipt, true)) throw Error();
+    }
+    // The first write wins even if it finished while an edited retry was in flight.
+    editsUnconfirmed = fingerprint !== sendFingerprint;
+    verified = true;
+    submitted = receipt;
     answers = {};
     submissionId = '';
     sendFingerprint = '';
     persist();
     confirmReceipt();
   } catch {
-    error.textContent = 'We couldn’t send the application. Your answers are still here. Try again when you’re connected.';
+    error.textContent = 'We couldn’t confirm your application yet. Your answers are still here. Try again or call (419) 214-2107.';
   } finally {
-    clearTimeout(timer);
     busy = false;
     question.inert = false;
     back.disabled = next.disabled = false;
@@ -390,6 +431,7 @@ form.onsubmit = async event => {
 };
 document.getElementById('start-over').onclick = () => {
   submitted = '';
+  verified = editsUnconfirmed = false;
   current = 'roles';
   persist();
   confirmation.hidden = true;
@@ -397,7 +439,14 @@ document.getElementById('start-over').onclick = () => {
   draw({focus: true});
 };
 document.querySelector('[data-fallback]').hidden = true;
-if (submitted) confirmReceipt();
+if (submitted) {
+  // Older versions saved receipts on transport success alone.
+  if (!verified) {
+    verified = await officeHasApplication(submitted).catch(() => false);
+    if (verified) persist();
+  }
+  confirmReceipt();
+}
 else {
   form.hidden = false;
   draw();
